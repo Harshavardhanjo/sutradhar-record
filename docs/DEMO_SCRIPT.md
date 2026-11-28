@@ -1,6 +1,6 @@
 # Demo script for judges (about 90 seconds)
 
-**Live link:** _(Vercel URL goes here once deployed)_. Use Chrome on Android or desktop. No login.
+**Live link:** https://sutradhar-record.vercel.app. Use Chrome on Android or desktop. No login.
 
 1. Open the live link and tap **Try the demo**. The NimbuFresh checklist appears:
    - **6 must-say lines**: brand name, sugar-free + electrolytes, NIMBU20, Link in description, the URL, and the sponsor disclosure;

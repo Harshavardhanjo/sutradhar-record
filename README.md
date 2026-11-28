@@ -3,7 +3,7 @@
 **Never miss a paid line.** A voice-first record mode for creators. Paste or speak a brand brief, then record naturally in Hinglish. Sutradhar ticks off every must-say line live, in your own words, and warns you before you stop: *"promo code abhi tak nahi bola."*
 
 - **Track:** Small business. Creators doing brand deals are micro-businesses.
-- **Live link:** _TBD (Vercel URL)_
+- **Live link:** https://sutradhar-record.vercel.app
 - **Demo video:** _TBD_
 
 ## The problem
