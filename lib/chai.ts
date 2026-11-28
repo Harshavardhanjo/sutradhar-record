@@ -152,3 +152,41 @@ export const CHAI_PREP: { parts: Record<string, { opener: string; targetSec: num
     "s4-p2": "Subscribe · it's watching",
   },
 };
+
+/** The lines a first-timer can read out, part by part (the /try page shows these).
+ *  A plain string is filler; `say` marks a point OnCue checks (in your own words is fine);
+ *  `exact` marks a brand line that must be said exactly. */
+export type ReadBit = string | { say: string; exact?: boolean };
+export const CHAI_READ: Record<string, { lines: ReadBit[][]; note?: string }> = {
+  s1: {
+    lines: [
+      ["Okay. We need to talk about the chai machine."],
+      ["Today I'm reviewing ", { say: "the most dangerous thing in my office" }, "."],
+      ["It's the chai machine, and ", { say: "nobody has ever cleaned it" }, "."],
+    ],
+  },
+  s2: {
+    lines: [
+      ["So, the review."],
+      ["This machine makes about ", { say: "four hundred cups a day" }, "."],
+      [{ say: "Everyone swears they never use it" }, "."],
+      ["And honestly? ", { say: "It has heard every secret in this office" }, "."],
+    ],
+  },
+  s3: {
+    lines: [
+      ["Quick break: ", { say: "this video is sponsored by" }, " ", { say: "ChaiGPT", exact: true }, "."],
+      ["It's an AI that ", { say: "answers every question with a chai recipe" }, "."],
+      ["Use code ", { say: "CHAI42", exact: true }, " for forty-two percent off."],
+      [{ say: "The link is in the description" }, ": ", { say: "chaigpt.example/oncue", exact: true }, "."],
+    ],
+    note: "Say the link as “chai GPT dot example slash on cue”.",
+  },
+  s4: {
+    lines: [
+      ["Before the machine hears this…"],
+      [{ say: "Comment your worst office chai story" }, "."],
+      ["And ", { say: "subscribe" }, ", before the chai machine finds you."],
+    ],
+  },
+};
