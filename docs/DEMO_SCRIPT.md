@@ -6,6 +6,34 @@
 
 ---
 
+## The script you'll say on camera (read this first)
+
+This is the whole video you'll record in the demo. It's a short summer cricket vlog with a sponsored part. **Bold lines are skipped on purpose**, so OnCue can show what it catches.
+
+**Hook**
+> Hey everyone, it's 40 degrees outside and I'm heading to cricket practice. Today I'll show you how I stay fit in this heat.
+
+**Story**
+> So every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated.
+>
+> **Skip:** "My coach said water alone isn't enough, you need salts too."
+
+**Brand (the sponsored part)**
+> Quick break: this video is sponsored by NimbuFresh. After practice, this is what I drink. It's sugar-free and it has electrolytes for summer heat. The link is in the description: nimbufresh dot example slash creator.
+>
+> **Skip:** "Use code NIMBU20 for twenty percent off."
+
+**Call to action**
+> Tell me your summer routine in the comments. And subscribe, because my match day vlog is coming next week.
+
+**Outro**
+> See you in the next one, and stay hydrated.
+
+**Then the pickup** (after OnCue tells you what you missed):
+> One more thing: use code NIMBU20 for twenty percent off.
+
+---
+
 ## Before you start (1 minute, off stage)
 
 1. Open the live link in Chrome and plug in your camera and mic.
