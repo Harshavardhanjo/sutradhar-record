@@ -1,0 +1,21 @@
+{
+  "_note": "Ground truth per clip. Values: said | maybe | missing | forbidden. For exact items, 'truth' is what the speaker actually said; 'expect' is the required app state. 'said_or_maybe' accepts ✓ or ?. Forbidden items not listed are expected 'missing' (not said).",
+  "clips": {
+    "01": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "02": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "03": { "brand": "said", "promo": "maybe", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "04": { "brand": "said", "promo": "missing", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "05": { "brand": "said", "promo": "said", "url": "said_or_maybe", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "06": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "07": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said", "no-guarantee": "forbidden", "no-cure": "forbidden" },
+    "08": { "brand": "said", "promo": "said", "url": "said_or_maybe", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "09": { "brand": "said", "promo": "said", "url": "missing", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "10": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" }
+  },
+  "truthSaid": {
+    "_note": "Whether each exact item was truly (correctly) said, for the recall metric.",
+    "03": { "promo": false },
+    "04": { "promo": false },
+    "09": { "url": false }
+  }
+}

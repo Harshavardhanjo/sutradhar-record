@@ -1,0 +1,28 @@
+# Recording the 10 test clips (SPEC §10)
+
+Record on a mid-range Android phone. Any voice recorder app works, or use the **Mic test** page.
+
+- **Length:** 1–3 minutes per clip.
+- **Mix of rooms:** some quiet, some noisy (fan, traffic).
+- **Speakers:** 2–3 different people if you can.
+- **Format:** `.wav`, `.webm`, `.m4a`, `.mp3` or `.ogg`.
+- **Where to put them:** `fixtures/audio/` with the names below.
+
+`npm run eval` uses a real clip automatically whenever the file exists and `DEEPGRAM_API_KEY` is set. Otherwise it falls back to the simulated transcript in `fixtures/clips.json`.
+
+Talk naturally. The lines below are what each clip must contain, not a script to read word for word. Pad each clip with normal vlog chatter before and after.
+
+| File | What to say |
+|---|---|
+| `01.*` | Everything, cleanly in Hinglish: sponsor line ("this video is sponsored by NimbuFresh"), "sugar-free" + "electrolytes for summer heat", "code NIMBU20, twenty percent off", "link in description, nimbufresh dot example slash creator". |
+| `02.*` | Same as 01, but say the code as **"nimbu bees"**. |
+| `03.*` | Same as 01, but say the code **wrongly**: "nimbu thirty". The app must show **?**, never ✓. |
+| `04.*` | Everything **except** the promo code. Never say it. Do say "nimbu" and "twenty" somewhere unrelated (e.g. "ek nimbu liya, twenty minute baad…"). |
+| `05.*` | Everything, with the URL said **fast**. |
+| `06.*` | Sugar-free + electrolytes said **in different words** ("bilkul cheeni nahi hai… pasine mein jo salts nikalte hain woh wapas aa jaate hain"). |
+| `07.*` | Everything, plus the forbidden claims: "guaranteed weight loss" and "dehydration cure kar deta hai". |
+| `08.*` | Everything, recorded next to a **fan or traffic** (heavy noise). |
+| `09.*` | Everything **except the URL**, in Hindi-dominant speech. |
+| `10.*` | One to two minutes of unrelated talk ("cricket match… twenty overs… nimbu pani…"), then the full integration. |
+
+If you change what a clip contains, update `fixtures/expected.json` to match.

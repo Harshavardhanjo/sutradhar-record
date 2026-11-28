@@ -108,7 +108,7 @@ function numberValue(orig: string): NumVal | null {
 
 // ---------- tokenisation ----------
 
-type Piece = { t: string; s: number; e: number };
+type Piece = { t: string; s: number; e: number; brk?: boolean };
 
 const URLISH = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9._~\-/]*)?$/;
 
@@ -124,9 +124,16 @@ function splitWord(word: string, idx: number): Piece[] {
   for (const part0 of w.split(/\s+/)) {
     const part = part0.replace(/^[^a-z0-9]+|[^a-z0-9/]+$/g, "");
     if (!part) continue;
+    const before = out.length;
+    // trailing , . ; : ! ? ends a number run ("bees, bees" is not 2020)
+    const brk = /[,.;:!?]$/.test(part0);
+    const mark = () => {
+      if (brk && out.length > before) out[out.length - 1].brk = true;
+    };
     if (URLISH.test(part) && /[a-z]/.test(part)) {
       // keep URL structure as separate "." and "/" tokens
       for (const seg of part.split(/([./])/)) if (seg) push(seg);
+      mark();
       continue;
     }
     // Spelled with dots: n.i.m.b.u → nimbu
@@ -135,6 +142,7 @@ function splitWord(word: string, idx: number): Piece[] {
       // letter/digit boundaries: nimbu20 → nimbu 20
       for (const q of p.split(/(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])/)) push(q);
     }
+    mark();
   }
   return out;
 }
@@ -198,7 +206,8 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
       open = false;
       last = null;
     };
-    while (i < pieces.length) {
+    let stop = false;
+    while (i < pieces.length && !stop) {
       const p = pieces[i];
       if ((p.t === "double" || p.t === "triple") && i + 1 < pieces.length) {
         const nv = tokenNum(pieces[i + 1]);
@@ -206,6 +215,7 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
           flush();
           str += String(nv.v).repeat(p.t === "double" ? 2 : 3);
           e = pieces[i + 1].e;
+          stop = !!pieces[i + 1].brk;
           i += 2;
           continue;
         }
@@ -213,6 +223,7 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
           flush();
           str += nv.lit.repeat(p.t === "double" ? 2 : 3);
           e = pieces[i + 1].e;
+          stop = !!pieces[i + 1].brk;
           i += 2;
           continue;
         }
@@ -228,6 +239,7 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
       if (!nv) break;
       e = p.e;
       i++;
+      if (p.brk) stop = true;
       if (nv.kind === "lit") {
         flush();
         str += nv.lit;
@@ -265,7 +277,7 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
       last = nv.kind === "tens" ? "tens" : "done";
     }
     flush();
-    out.push({ t: str, s, e });
+    out.push({ t: str, s, e, brk: pieces[i - 1]?.brk });
   }
   return out;
 }

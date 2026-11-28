@@ -97,7 +97,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     kind: "forbidden_claim",
     textRequired: "That it cures dehydration or any medical condition",
     matchMode: "forbidden",
-    spokenForms: ["cures dehydration", "dehydration theek kar deta"],
+    spokenForms: ["cures dehydration", "dehydration cure", "cure kar deta", "dehydration theek kar deta"],
     aliases: [],
     required: false,
     sourceQuote: "That it cures dehydration or any medical condition.",

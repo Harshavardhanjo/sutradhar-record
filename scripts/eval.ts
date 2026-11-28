@@ -1,0 +1,230 @@
+// npm run eval — replays the SPEC §10 test set through the SAME pipeline the app uses
+// (normalisation → exact matcher → live semantic judge → final pass) with simulated
+// streaming, then prints accuracy. Also checks B1 brief extraction when an LLM key exists.
+//
+// Audio: if fixtures/audio/<id>.{wav,webm,m4a,mp3,ogg} exists and DEEPGRAM_API_KEY is set,
+// the clip is transcribed with Deepgram (pre-recorded API, same model/params as live).
+// Otherwise the simulated ASR transcript in fixtures/clips.json is used.
+
+import { existsSync, readFileSync } from "node:fs";
+import { CoverageEngine, type JudgeRequest } from "../lib/match/engine";
+import { DEMO_BRIEF, DEMO_ITEMS } from "../lib/demo";
+import { isVerbatim } from "../lib/match/transcript";
+import type { ItemStatus, TranscriptSegment, Word } from "../lib/types";
+
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+
+const args = new Set(process.argv.slice(2));
+const NO_LLM = args.has("--no-llm");
+
+type Clip = { id: string; title: string; segments: string[] };
+const clips: Clip[] = JSON.parse(readFileSync("fixtures/clips.json", "utf8")).clips;
+const expected = JSON.parse(readFileSync("fixtures/expected.json", "utf8")) as {
+  clips: Record<string, Record<string, string>>;
+  truthSaid: Record<string, Record<string, boolean>>;
+};
+
+const llmOn = !NO_LLM && !!process.env.ANTHROPIC_API_KEY;
+
+function simulatedSegments(texts: string[]): TranscriptSegment[] {
+  let t = 300;
+  return texts.map((text, k) => {
+    const parts = text.split(/\s+/).filter(Boolean);
+    const words: Word[] = parts.map((w) => {
+      const dur = 220 + Math.min(500, w.length * 40);
+      const word = { w, startMs: t, endMs: t + dur };
+      t += dur + 60;
+      return word;
+    });
+    t += 500;
+    return { id: `s${k}`, text, startMs: words[0].startMs, endMs: words[words.length - 1].endMs, words, isFinal: true };
+  });
+}
+
+async function deepgramSegments(path: string): Promise<TranscriptSegment[]> {
+  const p = new URLSearchParams({ model: "nova-3", language: "multi", smart_format: "true", punctuate: "true", utterances: "true" });
+  for (const k of ["NimbuFresh", "NIMBU20", "nimbufresh.example/creator"]) p.append("keyterm", k);
+  const ext = path.split(".").pop()!;
+  const type = { wav: "audio/wav", webm: "audio/webm", m4a: "audio/mp4", mp3: "audio/mpeg", ogg: "audio/ogg" }[ext] ?? "application/octet-stream";
+  const res = await fetch(`https://api.deepgram.com/v1/listen?${p}`, {
+    method: "POST",
+    headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": type },
+    body: readFileSync(path),
+  });
+  if (!res.ok) throw new Error(`deepgram ${res.status} ${await res.text()}`);
+  const j = (await res.json()) as {
+    results: { utterances?: { start: number; end: number; transcript: string; words: { word: string; punctuated_word?: string; start: number; end: number; confidence: number }[] }[] };
+  };
+  return (j.results.utterances ?? []).map((u, k) => {
+    const words = u.words.map((w) => ({ w: w.punctuated_word ?? w.word, startMs: Math.round(w.start * 1000), endMs: Math.round(w.end * 1000), conf: w.confidence }));
+    return { id: `u${k}`, text: words.map((w) => w.w).join(" "), startMs: Math.round(u.start * 1000), endMs: Math.round(u.end * 1000), words, isFinal: true };
+  });
+}
+
+function audioFor(id: string): string | null {
+  for (const ext of ["wav", "webm", "m4a", "mp3", "ogg"]) {
+    const p = `fixtures/audio/${id}.${ext}`;
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+const STATUS_ICON: Record<ItemStatus, string> = { said: "✓", maybe: "?", missing: "✗", forbidden: "⚠" };
+
+async function main() {
+  const services = llmOn ? await import("../lib/llm/services") : null;
+  const judge = services ? (req: JudgeRequest) => services.judgeLive(req) : undefined;
+
+  console.log(`\nSutradhar Record eval — ${clips.length} clips · LLM ${llmOn ? "ON (haiku judge + sonnet final)" : "OFF (exact items only)"}`);
+  console.log(`STT source: ${process.env.DEEPGRAM_API_KEY ? "Deepgram for clips with audio, simulated otherwise" : "simulated ASR transcripts"}\n`);
+
+  // ---------- B1: brief extraction ----------
+  let b1Ok = true;
+  if (services) {
+    try {
+      const r = await services.extractBrief(DEMO_BRIEF);
+      const fromBrief = r.items.filter((i) => !i.helper);
+      const has = (pred: (t: string, k: string) => boolean) => fromBrief.some((i) => pred(i.textRequired.toLowerCase(), i.kind));
+      const checks: [string, boolean][] = [
+        ["brand NimbuFresh", has((t, k) => k === "brand_name" && t.includes("nimbufresh"))],
+        ["promo NIMBU20", has((t, k) => k === "promo_code" && t.includes("nimbu20"))],
+        ["URL", has((t) => t.includes("nimbufresh.example/creator"))],
+        ["sugar-free / electrolytes", has((t) => t.includes("sugar") || t.includes("electrolyte"))],
+        ["CTA link in description", has((t) => t.includes("link in description"))],
+        ["spoken disclosure", has((t, k) => k === "disclosure" && t.includes("sponsored"))],
+        ["3 forbidden claims", fromBrief.filter((i) => i.matchMode === "forbidden").length === 3],
+        ["every sourceQuote verbatim", fromBrief.every((i) => isVerbatim(i.sourceQuote, DEMO_BRIEF))],
+        ["no invented items (≤ 9 from brief)", fromBrief.length <= 9],
+        ["NIMBU20 spoken forms keep digits", fromBrief.filter((i) => i.kind === "promo_code").every((i) => i.spokenForms.length >= 3)],
+      ];
+      console.log(`B1 brief extraction (${r.ms} ms, ${fromBrief.length} items from brief + ${r.items.length - fromBrief.length} helpers, ${r.dropped} dropped):`);
+      for (const [label, ok] of checks) {
+        console.log(`  ${ok ? "ok  " : "FAIL"} ${label}`);
+        if (!ok) b1Ok = false;
+      }
+      if (r.ms > 15000) console.log(`  WARN extraction took ${r.ms} ms (> 15 s budget)`);
+      console.log();
+    } catch (e) {
+      b1Ok = false;
+      console.log(`B1 brief extraction FAILED: ${(e as Error).message}\n`);
+    }
+  }
+
+  // ---------- B2: live matcher ----------
+  let exactFalseTick = 0;
+  let exactTrulySaid = 0;
+  let exactTrulySaidHit = 0;
+  let exactTotal = 0;
+  let exactCorrect = 0;
+  let semTotal = 0;
+  let semCorrect = 0;
+  let forbTotal = 0;
+  let forbFlagged = 0;
+  let forbFalse = 0;
+  const latencies: number[] = [];
+  const tickDelays: number[] = [];
+  const failures: string[] = [];
+
+  for (const clip of clips) {
+    const audio = audioFor(clip.id);
+    let segs: TranscriptSegment[];
+    let src = "sim";
+    if (audio && process.env.DEEPGRAM_API_KEY) {
+      segs = await deepgramSegments(audio);
+      src = "audio";
+    } else segs = simulatedSegments(clip.segments);
+
+    const engine = new CoverageEngine({ items: DEMO_ITEMS, judge });
+    // Simulated streaming: finals arrive at their end time; judge runs on each final
+    // when ≥ 4 s since the last call (same cadence rule as the app, in audio time).
+    let lastJudgeAudioMs = -Infinity;
+    const firstTickAt: Record<string, number> = {};
+    for (const s of segs) {
+      engine.addFinal(s);
+      if (judge && s.endMs - lastJudgeAudioMs >= 2500) {
+        lastJudgeAudioMs = s.endMs;
+        const before = Object.fromEntries(Object.entries(engine.coverage).map(([k, v]) => [k, v.status]));
+        const t0 = Date.now();
+        await engine.runJudge(Number.MAX_SAFE_INTEGER - 1);
+        const ms = Date.now() - t0;
+        latencies.push(ms);
+        for (const [k, v] of Object.entries(engine.coverage)) {
+          if (before[k] !== v.status && (v.status === "said" || v.status === "forbidden") && firstTickAt[k] === undefined && v.endMs !== undefined) {
+            // delay from end of the evidence words to the tick appearing (audio time + API time)
+            firstTickAt[k] = s.endMs - v.endMs + ms;
+            tickDelays.push(firstTickAt[k]);
+          }
+        }
+      }
+    }
+    if (services) {
+      const live: Record<string, string> = {};
+      for (const [k, v] of Object.entries(engine.coverage)) live[k] = v.status;
+      try {
+        const fin = await services.finalPass({ items: engine.items, live, transcript: engine.text });
+        engine.applyFinal(fin.results);
+      } catch (e) {
+        console.log(`  final pass failed on ${clip.id}: ${(e as Error).message}`);
+      }
+    }
+
+    const exp = expected.clips[clip.id] ?? {};
+    const truth = expected.truthSaid[clip.id] ?? {};
+    const row: string[] = [];
+    for (const item of DEMO_ITEMS) {
+      if (item.nonSpoken) continue;
+      const got = engine.coverage[item.id]?.status ?? "missing";
+      const want = exp[item.id] ?? (item.matchMode === "forbidden" ? "missing" : undefined);
+      if (!want) continue;
+      const ok = want === "said_or_maybe" ? got === "said" || got === "maybe" : got === want;
+      if (item.matchMode === "exact") {
+        exactTotal++;
+        if (ok) exactCorrect++;
+        const trulySaid = truth[item.id] ?? (want === "said" || want === "said_or_maybe");
+        if (got === "said" && !trulySaid) exactFalseTick++;
+        if (trulySaid) {
+          exactTrulySaid++;
+          if (got === "said" || got === "maybe") exactTrulySaidHit++;
+        }
+      } else if (item.matchMode === "forbidden") {
+        if (want === "forbidden") {
+          forbTotal++;
+          if (got === "forbidden") forbFlagged++;
+        } else if (got === "forbidden") forbFalse++;
+      } else if (llmOn) {
+        semTotal++;
+        if (ok || (want === "said" && got === "said")) semCorrect++;
+      }
+      const skip = item.matchMode === "semantic" && !llmOn;
+      row.push(`${item.id}:${skip ? "-" : STATUS_ICON[got]}${ok || skip ? "" : `(want ${want})`}`);
+      if (!ok && !skip) {
+        const c = engine.coverage[item.id];
+        failures.push(`  ${clip.id} ${item.id}: got ${got}, want ${want}${c?.evidenceQuote ? ` — "${c.evidenceQuote}"` : ""}${c?.reason ? ` [${c.reason}]` : ""}`);
+      }
+    }
+    console.log(`${clip.id} [${src}] ${clip.title}\n     ${row.join("  ")}`);
+  }
+
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "n/a");
+  const p = (arr: number[], q: number) => (arr.length ? [...arr].sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor(q * arr.length))] : NaN);
+  console.log("\n— Results —");
+  console.log(`Exact items: ${exactCorrect}/${exactTotal} as expected (${pct(exactCorrect, exactTotal)})`);
+  console.log(`  FALSE ✓ on exact items: ${exactFalseTick}   (target 0)  ${exactFalseTick === 0 ? "PASS" : "FAIL"}`);
+  console.log(`  Truly-said exact items reaching ✓ or ?: ${exactTrulySaidHit}/${exactTrulySaid} (${pct(exactTrulySaidHit, exactTrulySaid)}, target ≥ 85%)  ${exactTrulySaidHit / Math.max(1, exactTrulySaid) >= 0.85 ? "PASS" : "FAIL"}`);
+  console.log(`Forbidden claims flagged: ${forbFlagged}/${forbTotal} ${forbFlagged === forbTotal ? "PASS" : "FAIL"} · false ⚠: ${forbFalse}`);
+  if (llmOn) {
+    console.log(`Semantic items: ${semCorrect}/${semTotal} as expected (${pct(semCorrect, semTotal)})`);
+    console.log(`Judge latency p50 ${p(latencies, 0.5)} ms · p90 ${p(latencies, 0.9)} ms`);
+    console.log(`Semantic tick delay (end of words → ✓) p50 ${p(tickDelays, 0.5)} ms · p90 ${p(tickDelays, 0.9)} ms (target ≈ 4000)`);
+  } else console.log("Semantic items: skipped (no ANTHROPIC_API_KEY or --no-llm)");
+  if (failures.length) console.log(`\nMismatches:\n${failures.join("\n")}`);
+
+  const hardFail = exactFalseTick > 0 || exactTrulySaidHit / Math.max(1, exactTrulySaid) < 0.85 || forbFlagged < forbTotal || !b1Ok;
+  console.log(`\n${hardFail ? "EVAL FAILED" : "EVAL PASSED"}`);
+  process.exit(hardFail ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

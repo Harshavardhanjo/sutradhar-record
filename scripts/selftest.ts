@@ -43,6 +43,9 @@ eq(run("code hai nimbu bees, use karo")["promo"].status, "said", "promo via bees
 eq(run("code hai nimbu thirty use karo")["promo"].status, "maybe", "nimbu thirty → ?");
 eq(run("code hai nimbu 2 0 use karo")["promo"].status, "said", "nimbu 2 0");
 eq(run("code hai nimbu 200 use karo")["promo"].status, "maybe", "nimbu 200 → ?");
+eq(run("code hai nimbu bees, bees percent off")["promo"].status, "said", "comma breaks number run");
+eq(run("code nimbu twenty five use karo")["promo"].status, "maybe", "nimbu 25 → ? never ✓");
+eq(run("code nimbu double zero")["promo"].status, "maybe", "nimbu 00 → ?");
 eq(run("nimbu pani peete hain, bahut fresh lagta hai")["promo"].status, "missing", "no code → ✗");
 eq(run("nimbu pani peete hain")["brand"].status, "missing", "nimbu pani ≠ brand");
 eq(run("aaj ka sponsor hai Nimbu Fresh doston")["brand"].status, "said", "Nimbu Fresh brand");

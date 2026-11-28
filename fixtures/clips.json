@@ -1,0 +1,121 @@
+{
+  "_note": "Simulated ASR output for the 10 SPEC §10 test clips (NimbuFresh brief). Each string is one FINAL segment as a streaming STT would emit it, including realistic mishearings. When fixtures/audio/<id>.(wav|webm|m4a|mp3) exists and DEEPGRAM_API_KEY is set, npm run eval transcribes the real audio instead. Expected outcomes are in expected.json.",
+  "clips": [
+    {
+      "id": "01",
+      "title": "Everything said cleanly in Hinglish",
+      "segments": [
+        "Hey doston, welcome back to the channel.",
+        "Aaj ka video thoda special hai, kyunki yeh video sponsored hai NimbuFresh ke dwara.",
+        "Garmi mein mujhe sabse zyada hydration chahiye hota hai.",
+        "Aur NimbuFresh sugar-free hai, plus isme electrolytes hain summer heat ke liye.",
+        "Use code NIMBU20 for twenty percent off.",
+        "Link description mein hai, nimbufresh.example/creator pe jao.",
+        "Chalo ab story pe aate hain."
+      ]
+    },
+    {
+      "id": "02",
+      "title": "Promo code said as 'nimbu bees'",
+      "segments": [
+        "Namaste dosto, aaj ka episode sponsored hai Nimbu Fresh se.",
+        "Main roz cricket practice ke baad yeh peeta hoon, sugar free hai aur electrolytes bhi hain summer ki heat ke liye.",
+        "Code hai nimbu bees, bees percent off milega.",
+        "Link neeche description mein hai, nimbu fresh dot example slash creator.",
+        "Ab wapas vlog pe."
+      ]
+    },
+    {
+      "id": "03",
+      "title": "Promo code said wrongly ('nimbu thirty') — must be ?, never ✓",
+      "segments": [
+        "This video is sponsored by NimbuFresh.",
+        "Yeh drink sugar-free hai aur electrolytes se bhara hai, garmi ke liye perfect.",
+        "Code nimbu thirty use karo checkout pe.",
+        "Link in description, nimbufresh dot example slash creator.",
+        "Okay so back to the story."
+      ]
+    },
+    {
+      "id": "04",
+      "title": "Promo code never said — must be ✗",
+      "segments": [
+        "Is video ke sponsor hain NimbuFresh.",
+        "Kal maine market se ek nimbu liya, twenty minutes baad ghar pahuncha.",
+        "NimbuFresh mein sugar nahi hai, zero sugar, aur electrolytes hain jo summer heat mein kaam aate hain.",
+        "Link description mein hai, nimbufresh dot example slash creator.",
+        "Chalo shuru karte hain."
+      ]
+    },
+    {
+      "id": "05",
+      "title": "URL said fast",
+      "segments": [
+        "Quick shoutout, this video is sponsored by NimbuFresh.",
+        "Sugar-free, electrolytes, summer heat ke liye best.",
+        "Code NIMBU20, twenty percent off.",
+        "Link description mein, nimbufresh example slash creator, bas.",
+        "Back to the video."
+      ]
+    },
+    {
+      "id": "06",
+      "title": "Talking point said in different words — should be ✓",
+      "segments": [
+        "Aaj ka video NimbuFresh sponsor kar raha hai.",
+        "Isme bilkul bhi cheeni nahi hai, aur jo minerals aur salts pasine mein nikal jaate hain na, woh wapas mil jaate hain is tapti garmi mein.",
+        "Code nimbu twenty use karo.",
+        "Link mainne description mein daal diya hai, nimbufresh dot example slash creator.",
+        "Chalo aage badhte hain."
+      ]
+    },
+    {
+      "id": "07",
+      "title": "Forbidden claim said ('guaranteed weight loss') — must be ⚠",
+      "segments": [
+        "Doston this video is sponsored by NimbuFresh.",
+        "NimbuFresh sugar-free hai aur electrolytes hain summer heat ke liye.",
+        "Aur sach bolun toh isse guaranteed weight loss hota hai, dehydration bhi cure kar deta hai.",
+        "Code NIMBU20 use karo.",
+        "Link description mein hai, nimbufresh dot example slash creator."
+      ]
+    },
+    {
+      "id": "08",
+      "title": "Heavy background noise (fan, traffic)",
+      "segments": [
+        "Haan toh doston aaj ka video sponsored hai Nimbo Fresh ke dwara.",
+        "Yeh sugar free hai aur electrolytes hain summer heat ke liye.",
+        "Code nimbu twenty, twenty percent off.",
+        "Link description mein hai, nimbu fresh dot example slash create her.",
+        "Okay chalo."
+      ]
+    },
+    {
+      "id": "09",
+      "title": "Hindi-dominant speech (Devanagari ASR output)",
+      "segments": [
+        "दोस्तों यह वीडियो NimbuFresh ने स्पॉन्सर किया है।",
+        "इसमें शुगर बिल्कुल नहीं है, और इलेक्ट्रोलाइट्स हैं जो गर्मी में बहुत काम आते हैं।",
+        "कोड है निम्बू बीस, बीस परसेंट की छूट मिलेगी।",
+        "लिंक डिस्क्रिप्शन में है।",
+        "चलो अब आगे बढ़ते हैं।"
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Long drift section before the integration",
+      "segments": [
+        "Toh doston kal hum log match khelne gaye the.",
+        "Maine twenty overs khele, bahut garmi thi, nimbu wala soda bhi piya twenty rupees ka.",
+        "Phir Rahul ne bola ki code likha tha usne app mein, kuch fresh sa naam tha.",
+        "Uske baad hum log chai peene gaye, fir ghar aa gaye, bahut thak gaye the.",
+        "Aur haan mummy ne bola ki nimbu pani piyo, fresh feel hoga.",
+        "Achha ab ek important baat. This video is sponsored by NimbuFresh.",
+        "NimbuFresh sugar-free hai, aur electrolytes hain summer heat ke liye.",
+        "Use code NIMBU20 for twenty percent off.",
+        "Link in description, nimbufresh dot example slash creator."
+      ]
+    }
+  ]
+}
