@@ -299,7 +299,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
               </span>
             ) : (
               snap.spoken.map((w, i) => (
-                <span key={i}>
+                <span key={w.id}>
                   <span className={w.hit ? "rounded bg-emerald-400/20 text-emerald-200" : i < snap.spoken.length - 24 ? "text-zinc-500" : ""}>{w.w}</span>
                   {w.last && w.hit && (
                     <span className="pop mx-1 inline-block rounded-full bg-emerald-400 px-2 align-middle text-xs font-semibold text-zinc-950">

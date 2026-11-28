@@ -120,7 +120,7 @@ export type Snapshot = {
   /** Before the first take: the before-you-start check is on screen. */
   checking: boolean;
   /** Words of the current take said so far; `hit` = the point this word helped tick (for the viewer's transcript). */
-  spoken: { w: string; hit?: string; last?: boolean }[];
+  spoken: { id: string; w: string; hit?: string; last?: boolean }[];
 };
 
 /** Steps the real engine through a sample's takes. Seek backwards = rebuild (cheap). */
@@ -305,14 +305,15 @@ export class Replay {
     const spans = Object.values(s.confirmed)
       .filter((c) => c.status === "said" && c.startMs !== undefined && c.endMs !== undefined)
       .map((c) => ({ id: c.itemId, a: c.startMs!, b: c.endMs! }));
-    const out: { w: string; hit?: string; last?: boolean }[] = [];
+    const out: { id: string; w: string; hit?: string; last?: boolean }[] = [];
     this.def.lines.forEach((l, k) => {
       if (l.start < tk.start || l.end > tk.stop) return;
-      for (const w of this.words[k]) {
+      this.words[k].forEach((w, j) => {
         if (w.startMs > t) return;
         const sp = spans.find((x) => w.startMs >= x.a - 5 && w.endMs <= x.b + 5);
-        out.push({ w: w.w, hit: sp?.id, last: !!sp && Math.abs(w.endMs - sp.b) <= 5 });
-      }
+        // a stable id per spoken word, so the viewer's transcript doesn't rebuild (and re-animate) as it scrolls
+        out.push({ id: `${k}.${j}`, w: w.w, hit: sp?.id, last: !!sp && Math.abs(w.endMs - sp.b) <= 5 });
+      });
     });
     return out.slice(-90);
   }
