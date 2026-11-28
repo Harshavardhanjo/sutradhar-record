@@ -1,137 +1,181 @@
 "use client";
+// Home: neubrutalist studio. The product plays in the hero (the brand-deal sample, on its own, looping).
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { SampleFrame, usePlayer } from "@/components/SampleFrame";
-import { listProjects, newDemoScriptProject, newProject, saveProject } from "@/lib/store/local";
-import { NIMBU } from "@/lib/samples/nimbu";
+import { IconArrowRight, IconCheck, IconPlay, IconRec } from "@/components/Icons";
+import { listProjects, newProject, saveProject } from "@/lib/store/local";
+import { BRAND } from "@/lib/samples/brand";
 import type { Project } from "@/lib/types";
 
-const FEATURES = [
-  {
-    k: "01",
-    title: "Knows where you are",
-    body: "Your script becomes parts (hook, story, the sponsor bit, call to action). OnCue follows you from part to part as you talk, and nudges you back when you drift.",
-  },
-  {
-    k: "02",
-    title: "Ticks as you talk",
-    body: "Each point ticks off the moment you make it, in your own words, in English or Tanglish. Clear matches land instantly on the device; the AI judges the rest in about a second.",
-  },
-  {
-    k: "03",
-    title: "Strict on brand lines",
-    body: "Codes, prices and links must match exactly. Miss one and it stays on screen. Before you pack up you see what's left, record a ten-second pickup, and send the brand proof.",
-  },
+const TICKER = ["Plan your parts", "Check your shot", "Shoot one part at a time", "Ticks as you talk", "Brand lines, exactly", "A verdict after every take", "No more reshoots"];
+
+const PROBLEMS = [
+  { n: "01", t: "You forget a point", b: "Mid-take you drift, skip the line you planned, and only notice in the edit.", bg: "bg-[var(--color-pop)]" },
+  { n: "02", t: "You fluff the brand line", b: "Wrong promo code, missed disclosure. The brand notices. Sometimes they don't pay.", bg: "bg-amber-400" },
+  { n: "03", t: "Teleprompters feel fake", b: "Reading every word sounds robotic. That's not how creators talk.", bg: "bg-sky-400" },
+];
+
+const STEPS = [
+  { t: "Plan", b: "Your parts and points. The AI only adds a short cue for each point and an opening line. You decide everything." },
+  { t: "Check", b: "Before each take: framing, light on your face, room noise, and a 10-second brief. All on your device." },
+  { t: "Shoot", b: "Under the lens, the next point as a cue. Talk naturally; it ticks each point the moment you make it." },
+  { t: "Verdict", b: "After every take: all said, or exactly what's missing. Retake just that part. The editor gets a shot list." },
 ];
 
 export default function Home() {
   const router = useRouter();
   const [recent, setRecent] = useState<Project[]>([]);
   useEffect(() => setRecent(listProjects()), []);
-  // the hero plays the sample's first half on a loop, muted, with no narration
-  const { replay, snap } = usePlayer(NIMBU, { autoplay: true, loop: true });
+  // the hero plays the brand-deal sample by itself, on a loop, muted, with no narration
+  const { replay, snap } = usePlayer(BRAND, { autoplay: true, loop: true });
 
   const startNew = () => {
     const p = newProject({ mode: "script", title: "My video" });
     saveProject(p, { sync: false });
     router.push(`/p/${p.id}/script`);
   };
-  const tryVoice = () => {
-    const p = newDemoScriptProject();
-    saveProject(p);
-    router.push(`/p/${p.id}/script`);
-  };
+  const tryVoice = () => router.push("/try");
 
   return (
-    <main className="min-h-dvh">
+    <main className="min-h-dvh overflow-x-hidden">
       <div className="mx-auto max-w-[1280px] px-5 pt-4 safe-top lg:px-10">
         <nav className="flex items-center justify-between py-2">
           <Logo />
-          <div className="flex items-center gap-1 text-sm">
-            <Link href="/test" className="rounded-xl px-3 py-2 text-zinc-400 hover:bg-white/5 hover:text-zinc-200">
+          <div className="flex items-center gap-2 text-sm">
+            <Link href="/test" className="hidden min-h-11 items-center rounded-xl px-3 font-semibold text-zinc-400 hover:text-zinc-100 sm:flex">
               Mic check
             </Link>
-            <Link href="/sample" className="rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5">
-              Watch the sample
+            <Link href="/sample" className="nb-btn flex min-h-11 items-center gap-2 bg-amber-400 px-4 text-zinc-100">
+              <IconPlay /> Walkthrough
             </Link>
           </div>
         </nav>
 
-        <section className="grid items-center gap-10 py-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)] lg:gap-14 lg:py-16">
+        {/* hero */}
+        <section className="grid items-center gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
           <div>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-red-400">A live teleprompter that listens</p>
-            <h1 className="mt-4 text-[2.7rem] font-semibold leading-[1.02] tracking-[-0.035em] lg:text-[4.2rem]">
-              Shoot your script.
+            <span className="sticker -rotate-3 bg-zinc-100 text-sm text-zinc-950">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden /> A teleprompter that listens
+            </span>
+            <h1 className="font-display mt-6 text-[2.5rem] font-black uppercase leading-[0.98] sm:text-[3.4rem] lg:text-[4.1rem]">
+              Shoot your
               <br />
-              <span className="text-zinc-500">Never miss a brand line.</span>
+              script.
+              <br />
+              <span className="highlight">Never miss</span>
+              <br />a line.
             </h1>
-            <p className="mt-5 max-w-[34rem] text-lg leading-relaxed text-zinc-300">
-              OnCue listens while you record. It knows which part of your script you&apos;re in, ticks off each point as you say it, and won&apos;t let
-              you wrap until every line the brand paid for has landed.
+            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-zinc-400">
+              OnCue listens while you record. It cues you through each part of your video, ticks every point the moment you make it, and won&apos;t let you
+              wrap until every line the brand paid for has landed.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href="/sample" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-zinc-100 px-6 font-semibold text-zinc-950 hover:bg-white">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
-                  <path d="M7 4.5v15l13-7.5z" />
-                </svg>
-                Watch the 90-second sample
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <Link href="/sample" className="nb-btn flex min-h-14 items-center gap-2 bg-[var(--color-pop)] px-6 text-lg text-zinc-100">
+                <IconPlay /> See it in action
               </Link>
-              <button onClick={tryVoice} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-zinc-700 px-6 font-semibold hover:border-zinc-500">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden />
-                Try it with your voice
+              <button onClick={tryVoice} className="nb-btn flex min-h-14 items-center gap-2 bg-zinc-900 px-6 text-lg text-zinc-100">
+                <IconRec className="h-4 w-4 text-red-500" /> Try it with your voice
               </button>
             </div>
-            <p className="mt-4 text-sm text-zinc-500">
-              No sign-up.{" "}
-              <button onClick={startNew} className="text-zinc-300 underline underline-offset-4 hover:text-white">
-                Start with your own script
+            <div className="mt-7 flex flex-wrap gap-3 text-sm">
+              <span className="sticker rotate-2 bg-emerald-500 text-zinc-100">
+                <IconCheck className="h-3.5 w-3.5" /> No sign-up
+              </span>
+              <span className="sticker -rotate-1 bg-sky-400 text-zinc-100">Runs in your browser</span>
+              <span className="sticker rotate-1 bg-amber-400 text-zinc-100">English + Tanglish</span>
+            </div>
+            <p className="mt-6 text-sm text-zinc-500">
+              Got your own plan?{" "}
+              <button onClick={startNew} className="font-semibold text-zinc-100 underline decoration-[3px] underline-offset-4 hover:decoration-[var(--color-pop)]">
+                Start with your script
               </button>
             </p>
           </div>
 
-          <Link href="/sample" aria-label="Watch the sample" className="block transition-transform hover:scale-[1.01]">
-            <div className="rounded-[20px] bg-gradient-to-b from-white/10 to-white/0 p-px shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]">
-              <SampleFrame snap={snap} replay={replay} />
-            </div>
-          </Link>
+          <div className="relative">
+            <Link href="/sample" aria-label="See the walkthrough" className="block rotate-[1.2deg] transition-transform hover:rotate-0">
+              <div className="nb-card stage overflow-hidden !rounded-[22px] p-2.5" style={{ boxShadow: "10px 10px 0 #111", borderColor: "#111" }}>
+                <SampleFrame snap={snap} replay={replay} />
+              </div>
+            </Link>
+            <span className="sticker wobble pointer-events-none absolute -left-4 -top-5 bg-emerald-500 text-sm text-zinc-100" style={{ ["--r" as string]: "-7deg" }}>
+              <IconCheck className="h-3.5 w-3.5" /> ticks as she talks
+            </span>
+            <span className="sticker wobble pointer-events-none absolute -bottom-5 right-6 bg-amber-400 text-sm text-zinc-100" style={{ ["--r" as string]: "5deg" }}>
+              catches &ldquo;CHAI 24&rdquo;!
+            </span>
+            <span className="sticker pointer-events-none absolute -right-3 top-1/3 hidden rotate-6 bg-zinc-900 text-xs text-zinc-100 lg:inline-flex">her screen, live</span>
+          </div>
         </section>
+      </div>
 
-        <section className="grid gap-px overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-800 md:grid-cols-3">
-          {FEATURES.map((f) => (
-            <div key={f.k} className="bg-zinc-950 p-6 lg:p-8">
-              <p className="font-mono text-xs text-zinc-500">{f.k}</p>
-              <h2 className="mt-3 text-xl font-semibold tracking-tight">{f.title}</h2>
-              <p className="mt-2 leading-relaxed text-zinc-400">{f.body}</p>
-            </div>
+      {/* ticker band */}
+      <div className="overflow-hidden border-y-[3px] border-zinc-100 bg-amber-400 py-3" aria-hidden>
+        <div className="marquee flex w-max gap-8 whitespace-nowrap font-display text-lg font-black uppercase">
+          {[...TICKER, ...TICKER, ...TICKER, ...TICKER].map((t, i) => (
+            <span key={i} className="flex items-center gap-8">
+              {t} <span className="text-[var(--color-pop)]">✦</span>
+            </span>
           ))}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-[1280px] px-5 lg:px-10">
+        {/* the problem */}
+        <section className="py-16">
+          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">
+            The reshoot <span className="highlight">problem</span>
+          </h2>
+          <div className="mt-8 grid gap-6 md:grid-cols-3">
+            {PROBLEMS.map((p, i) => (
+              <div key={p.n} className={`nb-card ${p.bg} p-6 ${i === 1 ? "md:rotate-1" : i === 0 ? "md:-rotate-1" : "md:rotate-[0.6deg]"}`}>
+                <p className="font-display text-4xl font-black">{p.n}</p>
+                <p className="mt-3 text-xl font-extrabold">{p.t}</p>
+                <p className="mt-2 font-medium leading-relaxed">{p.b}</p>
+              </div>
+            ))}
+          </div>
         </section>
 
-        <section className="grid gap-6 py-14 md:grid-cols-[1fr_1.2fr] md:items-center">
-          <h2 className="text-3xl font-semibold tracking-tight">Built for the way creators actually shoot.</h2>
-          <ul className="space-y-3 text-zinc-300">
-            <li className="flex gap-3">
-              <span className="text-emerald-400">✓</span> Camera on top of the laptop: the cue sits right under the lens, so reading it looks like eye contact.
-            </li>
-            <li className="flex gap-3">
-              <span className="text-emerald-400">✓</span> Your video never leaves your device. Only audio is sent for transcription.
-            </li>
-            <li className="flex gap-3">
-              <span className="text-emerald-400">✓</span> Framing tips while you shoot: too close, too far, head cut off.
-            </li>
-          </ul>
+        {/* how it works */}
+        <section className="pb-16">
+          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">How OnCue works</h2>
+          <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <li key={s.t} className="nb-card p-6">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border-[3px] border-zinc-100 bg-[var(--color-pop)] font-display text-lg font-black">{i + 1}</span>
+                <p className="mt-4 text-xl font-extrabold">{s.t}</p>
+                <p className="mt-2 leading-relaxed text-zinc-400">{s.b}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* call to action */}
+        <section className="pb-16">
+          <div className="nb-card flex flex-col items-start gap-6 bg-zinc-100 p-8 text-zinc-950 lg:flex-row lg:items-center lg:justify-between lg:p-10" style={{ boxShadow: "8px 8px 0 var(--color-pop)" }}>
+            <div>
+              <p className="font-display text-2xl font-black uppercase lg:text-3xl">See it on a real creator</p>
+              <p className="mt-2 max-w-xl text-zinc-600">A 2-minute brief, then a hands-on walkthrough you drive: fix the light, start the take, try the checks yourself.</p>
+            </div>
+            <Link href="/sample" className="nb-btn flex min-h-14 shrink-0 items-center gap-2 bg-amber-400 px-6 text-lg text-[#111]" style={{ borderColor: "#fff6e5", boxShadow: "4px 4px 0 #fff6e5" }}>
+              Start the walkthrough <IconArrowRight />
+            </Link>
+          </div>
         </section>
 
         {recent.length > 0 && (
-          <section className="border-t border-zinc-800 py-8">
-            <h2 className="pb-3 text-sm font-semibold text-zinc-400">On this device</h2>
-            <ul className="divide-y divide-zinc-800 rounded-2xl border border-zinc-800">
+          <section className="pb-12">
+            <h2 className="pb-3 text-sm font-extrabold uppercase tracking-wider text-zinc-500">On this device</h2>
+            <ul className="nb-card divide-y-[3px] divide-zinc-800 overflow-hidden">
               {recent.slice(0, 5).map((p) => (
                 <li key={p.id}>
                   <Link
                     href={p.mode === "script" ? `/p/${p.id}/script` : p.items.length ? `/p/${p.id}/checklist` : `/p/${p.id}/brief`}
-                    className="flex items-center justify-between px-4 py-3 hover:bg-white/[.03]"
+                    className="flex min-h-12 items-center justify-between px-5 py-3 font-semibold hover:bg-amber-400/40"
                   >
                     <span className="truncate">{p.title}</span>
                     <span className="shrink-0 pl-4 font-mono text-xs text-zinc-500">
@@ -144,7 +188,10 @@ export default function Home() {
           </section>
         )}
 
-        <footer className="border-t border-zinc-800 py-6 text-sm text-zinc-500">OnCue · works best on a laptop with your camera plugged in; phones work too.</footer>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-zinc-100 py-6 text-sm font-semibold text-zinc-500">
+          <span>OnCue · works best on a laptop with your camera plugged in; phones work too.</span>
+          <span>Your video never leaves your device.</span>
+        </footer>
       </div>
     </main>
   );

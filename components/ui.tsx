@@ -56,11 +56,12 @@ export function StatusIcon({ status, className = "" }: { status: ItemStatus; cla
 
 const BTN = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-semibold transition-colors disabled:opacity-40";
 const VARIANTS = {
-  primary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-300",
-  record: "bg-red-500 text-white hover:bg-red-600",
-  secondary: "border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500",
+  primary: "nb-btn bg-zinc-100 text-zinc-950 hover:bg-zinc-200",
+  record: "nb-btn bg-red-500 text-white hover:bg-red-600",
+  pop: "nb-btn bg-[var(--color-pop)] text-zinc-950",
+  secondary: "nb-btn bg-zinc-900 text-zinc-100",
   ghost: "text-zinc-300 underline-offset-4 hover:underline",
-  danger: "bg-red-600 text-white hover:bg-red-500",
+  danger: "nb-btn bg-red-600 text-white hover:bg-red-500",
 } as const;
 
 export function Button({
@@ -95,7 +96,7 @@ export function LinkButton({ href, children, variant = "primary", className = ""
 
 /** A plain dark panel, hairline edge. Index cards (script segments) use .index-card instead. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-zinc-800 bg-zinc-900 p-4 ${className}`}>{children}</div>;
+  return <div className={`nb-card p-4 ${className}`}>{children}</div>;
 }
 
 export function Spinner({ label }: { label?: string }) {

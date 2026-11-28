@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
 import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
+import { CHAI_BRIEF, CHAI_ITEMS, CHAI_PREP, CHAI_SCRIPT } from "../chai";
 import { parseScript } from "../script/parse";
 
 const INDEX = "sr:projects";
@@ -93,6 +94,25 @@ export function newDemoScriptProject(): Project {
     items: [
       ...parsed.pointers.map((i) => (DEMO_PREP.cues[i.id] ? { ...i, short: DEMO_PREP.cues[i.id] } : i)),
       ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
+    ],
+    isDemo: true,
+    confirmed: true,
+  });
+}
+
+/** The demo everyone shoots: the chai machine review, sponsored by ChaiGPT (made up). Prepared cues, no AI wait. */
+export function newChaiProject(): Project {
+  const parsed = parseScript(CHAI_SCRIPT);
+  const brandSeg = parsed.segments.find((s) => s.isIntegration) ?? parsed.segments[0];
+  return newProject({
+    title: "The office chai machine: a review × ChaiGPT",
+    mode: "script",
+    script: { rawText: CHAI_SCRIPT, source: "paste" },
+    brief: { rawText: CHAI_BRIEF, source: "paste" },
+    beats: parsed.segments.map((b) => ({ ...b, ...CHAI_PREP.parts[b.id] })),
+    items: [
+      ...parsed.pointers.map((i) => (CHAI_PREP.cues[i.id] ? { ...i, short: CHAI_PREP.cues[i.id] } : i)),
+      ...CHAI_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
     ],
     isDemo: true,
     confirmed: true,

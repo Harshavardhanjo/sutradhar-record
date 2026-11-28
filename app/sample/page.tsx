@@ -16,11 +16,11 @@ import { IconArrowLeft, IconArrowRight, IconPause, IconPlay, IconRec, IconReplay
 import { cueOf } from "@/components/hud";
 import type { SampleDef } from "@/lib/replay";
 import { REAL } from "@/lib/samples/real";
-import { NIMBU } from "@/lib/samples/nimbu";
+import { BRAND } from "@/lib/samples/brand";
 import { fmtMs } from "@/lib/match/transcript";
-import { newDemoScriptProject, newProject, saveProject } from "@/lib/store/local";
+import { newProject, saveProject } from "@/lib/store/local";
 
-const SAMPLES = [REAL, NIMBU];
+const SAMPLES = [REAL, BRAND];
 const BRIEFED = "oncue:briefed";
 
 export default function SamplePage() {
@@ -28,11 +28,7 @@ export default function SamplePage() {
   const [which, setWhich] = useState(0);
   const [briefed, setBriefed] = useState<boolean | null>(null);
   useEffect(() => setBriefed(sessionStorage.getItem(BRIEFED) === "1"), []);
-  const tryVoice = () => {
-    const p = newDemoScriptProject();
-    saveProject(p);
-    router.push(`/p/${p.id}/script`);
-  };
+  const tryVoice = () => router.push("/try");
   const ownScript = () => {
     const p = newProject({ mode: "script", title: "My video" });
     saveProject(p, { sync: false });
@@ -45,14 +41,14 @@ export default function SamplePage() {
           <Logo />
         </Link>
         {briefed && (
-          <div className="flex items-center gap-1 rounded-xl border border-zinc-800 p-1 text-sm" role="tablist" aria-label="Samples">
+          <div className="nb-flat flex items-center gap-1 bg-zinc-900 p-1 text-sm" role="tablist" aria-label="Samples">
             {SAMPLES.map((s, i) => (
               <button
                 key={s.key}
                 role="tab"
                 aria-selected={which === i}
                 onClick={() => setWhich(i)}
-                className={`min-h-11 rounded-lg px-3 ${which === i ? "bg-zinc-100 font-semibold text-zinc-950" : "text-zinc-400 hover:text-zinc-100"}`}
+                className={`min-h-11 rounded-lg px-3 font-bold ${which === i ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-100"}`}
               >
                 <span className="font-mono text-xs opacity-60">{i + 1}</span> {s.label}
               </button>
@@ -65,7 +61,7 @@ export default function SamplePage() {
               Read the brief again
             </button>
           )}
-          <button onClick={ownScript} className="hidden min-h-11 rounded-xl bg-zinc-100 px-4 font-semibold text-zinc-950 hover:bg-white md:block">
+          <button onClick={ownScript} className="nb-btn hidden min-h-11 bg-zinc-100 px-4 text-zinc-950 md:block">
             Start with my script
           </button>
         </div>
@@ -89,8 +85,8 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
   return (
     <article className="mx-auto mt-6 max-w-3xl space-y-8 pb-10">
       <header className="space-y-3">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-300">For hackathon judges · please read this first · 2 minutes</p>
-        <h1 className="text-4xl font-semibold leading-tight tracking-tight">OnCue: a teleprompter that listens</h1>
+        <p className="sticker -rotate-2 bg-amber-400 font-mono text-xs uppercase tracking-[0.15em] text-zinc-100">For hackathon judges · please read this first · 2 minutes</p>
+        <h1 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">OnCue: a teleprompter that <span className="highlight">listens</span></h1>
         <p className="text-lg leading-relaxed text-zinc-300">
           Please read this page all the way through before you start. The walkthrough after it is hands-on, and it makes much more sense once you
           know the problem it solves.
@@ -98,29 +94,29 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
       </header>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">The problem</h2>
+        <h2 className="font-display text-xl font-black uppercase">The problem</h2>
         <ul className="space-y-2 leading-relaxed text-zinc-300">
           <li>
-            <b className="text-white">Creators don&apos;t shoot a video in one go.</b> They shoot it part by part (the intro, the story, the sponsor bit),
+            <b className="text-zinc-100">Creators don&apos;t shoot a video in one go.</b> They shoot it part by part (the intro, the story, the sponsor bit),
             often several takes each, talking to the camera without a word-for-word script.
           </li>
           <li>
-            <b className="text-white">Mid-take, they forget points.</b> They drift, skip the line they planned, or worse, miss a line a brand paid
+            <b className="text-zinc-100">Mid-take, they forget points.</b> They drift, skip the line they planned, or worse, miss a line a brand paid
             for, or say the promo code wrong.
           </li>
           <li>
-            <b className="text-white">They only find out in the edit.</b> Then it&apos;s a reshoot: new setup, new light, new outfit. On a brand deal, a
+            <b className="text-zinc-100">They only find out in the edit.</b> Then it&apos;s a reshoot: new setup, new light, new outfit. On a brand deal, a
             missed line can mean the brand won&apos;t pay.
           </li>
           <li>
-            <b className="text-white">Teleprompters don&apos;t fix this.</b> They make you read every word, which sounds robotic and is the opposite of how
+            <b className="text-zinc-100">Teleprompters don&apos;t fix this.</b> They make you read every word, which sounds robotic and is the opposite of how
             creators talk.
           </li>
         </ul>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">What OnCue does</h2>
+        <h2 className="font-display text-xl font-black uppercase">What OnCue does</h2>
         <ol className="grid gap-3 sm:grid-cols-2">
           {[
             ["1 · Plan", "The creator writes their parts and points. The AI only helps: a 2–4 word cue for each point and an opening line for each part. The creator decides everything."],
@@ -128,8 +124,8 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
             ["3 · Shoot", "Under the camera lens, the next point as a short cue. It listens and ticks each point the moment it's said, in the creator's own words. Brand codes and links must be said exactly."],
             ["4 · Verdict", "After every take: all points said, or exactly what's missing. Retake just that part, or keep it. At the end, a shot list for the editor."],
           ].map(([t, b]) => (
-            <li key={t} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-              <p className="font-semibold text-white">{t}</p>
+            <li key={t} className="nb-card p-4">
+              <p className="font-extrabold text-zinc-100">{t}</p>
               <p className="mt-1 text-sm leading-relaxed text-zinc-400">{b}</p>
             </li>
           ))}
@@ -137,36 +133,36 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">How to read the walkthrough</h2>
+        <h2 className="font-display text-xl font-black uppercase">How to read the walkthrough</h2>
         <ul className="space-y-2 leading-relaxed text-zinc-300">
           <li>
-            <b className="text-white">The big video frame is the creator&apos;s own screen</b>, what OnCue shows them under the camera lens while they record.
+            <b className="text-zinc-100">The big video frame is the creator&apos;s own screen</b>, what OnCue shows them under the camera lens while they record.
             Blue numbered labels point out each part of it.
           </li>
           <li>
-            <b className="text-white">Below it is what the creator is saying</b>, as OnCue hears it. The words that tick a point turn{" "}
+            <b className="text-zinc-100">Below it is what the creator is saying</b>, as OnCue hears it. The words that tick a point turn{" "}
             <span className="rounded bg-emerald-400/20 px-1 text-emerald-200">green</span>, so you can see speech turn into ticks.
           </li>
           <li>
-            <b className="text-white">You drive.</b> It stops at every step so you can read. Press <b className="text-white">Continue</b> when you&apos;re
+            <b className="text-zinc-100">You drive.</b> It stops at every step so you can read. Press <b className="text-zinc-100">Continue</b> when you&apos;re
             ready. When the creator would click something (fix the light, start the take, retake a part), you click it.
           </li>
           <li>
-            <b className="text-white">Try it yourself.</b> At two points you can type a line and see OnCue&apos;s real checks answer: the strict code check,
+            <b className="text-zinc-100">Try it yourself.</b> At two points you can type a line and see OnCue&apos;s real checks answer: the strict code check,
             and the AI that judges meaning.
           </li>
         </ul>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Two samples, about 3 minutes each</h2>
+        <h2 className="font-display text-xl font-black uppercase">Two samples, about 3 minutes each</h2>
         <ul className="space-y-2 leading-relaxed text-zinc-300">
           <li>
-            <b className="text-white">1 · A real creator.</b> A real, unedited YouTube video (Creative Commons): Michelle, a singer from Calcutta,
+            <b className="text-zinc-100">1 · A real creator.</b> A real, unedited YouTube video (Creative Commons): Michelle, a singer from Calcutta,
             introducing her channel. Her plan is three parts; OnCue cues her through each and judges every take.
           </li>
           <li>
-            <b className="text-white">2 · A brand deal.</b> An animated creator shoots a sponsored part for a made-up brand, says the promo code wrong,
+            <b className="text-zinc-100">2 · A brand deal.</b> An animated creator shoots a sponsored part for a made-up brand, says the promo code wrong,
             and OnCue catches it before she packs up.
           </li>
         </ul>
@@ -177,7 +173,7 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
       </section>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800 pt-6">
-        <button onClick={onStart} className="rounded-xl bg-red-500 px-6 py-3 text-lg font-semibold text-white hover:bg-red-600">
+        <button onClick={onStart} className="nb-btn bg-[var(--color-pop)] px-6 py-3 text-lg text-zinc-100">
           I&apos;ve read it · start the walkthrough
         </button>
         <span className="text-sm text-zinc-500">You can come back to this page any time.</span>
@@ -298,7 +294,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
           ))}
         </p>
         {/* what the creator is saying, for people watching the sample (never on the creator's own screen) */}
-        <div className="mt-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
+        <div className="nb-card mt-4 px-4 py-3">
           <p className="flex items-baseline justify-between gap-3">
             <span className="text-sm font-semibold text-zinc-100">What {def.who.name === "The creator" ? "she" : def.who.name} is saying</span>
             <span className="text-xs text-zinc-500">
@@ -350,14 +346,14 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
       </section>
 
       <aside className="flex flex-col gap-4">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <div className="nb-card p-5">
           {!started ? (
             <>
               <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">{def.intro.kicker}</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight">{def.intro.title}</h1>
               <p className="mt-2 leading-relaxed text-zinc-300">{def.intro.body}</p>
               <p className="mt-2 text-sm text-sky-300">It stops at every step. Read, then press Continue.</p>
-              <button onClick={begin} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
+              <button onClick={begin} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 nb-btn bg-[var(--color-pop)] py-3 text-zinc-100">
                 <IconPlay /> Start
               </button>
             </>
@@ -373,22 +369,22 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
                 {step.body}
               </p>
               <div className="mt-4 flex items-center gap-2">
-                <button onClick={() => go(stepIdx - 1)} disabled={stepIdx === 0} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-700 px-3 text-sm hover:border-zinc-500 disabled:opacity-40" aria-label="Previous step">
+                <button onClick={() => go(stepIdx - 1)} disabled={stepIdx === 0} className="flex min-h-11 items-center gap-1.5 nb-btn bg-zinc-900 px-3 text-sm disabled:opacity-40" aria-label="Previous step">
                   <IconArrowLeft /> Back
                 </button>
                 {playing && !inVerdict ? (
-                  <button onClick={pause} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white">
+                  <button onClick={pause} className="flex min-h-11 flex-1 items-center justify-center gap-2 nb-btn bg-zinc-100 text-sm text-zinc-950">
                     <IconPause /> Pause
                   </button>
                 ) : ended ? (
-                  <button onClick={() => go(0)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white">
+                  <button onClick={() => go(0)} className="flex min-h-11 flex-1 items-center justify-center gap-2 nb-btn bg-zinc-100 text-sm text-zinc-950">
                     <IconReplay /> Watch again
                   </button>
                 ) : (
                   <button
                     onClick={cont}
                     disabled={stepIdx === 0 && snap.phase === "intro" && needsFix}
-                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-400 text-sm font-semibold text-zinc-950 hover:bg-sky-300 disabled:bg-zinc-700 disabled:text-zinc-200 ${inVerdict || (stepIdx === 0 && !needsFix) ? "" : ""}`}
+                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 nb-btn bg-sky-400 text-sm text-zinc-100 disabled:bg-zinc-950 disabled:text-zinc-500 ${inVerdict || (stepIdx === 0 && !needsFix) ? "" : ""}`}
                   >
                     {contLabel}
                   </button>
@@ -403,12 +399,12 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
         {step.try === "meaning" && started && <MeaningTry project={replay.project} partId={snap.partId} />}
 
         {ended ? (
-          <div className="rise space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+          <div className="nb-card rise space-y-3 p-5">
             {next ? (
               <>
                 <p className="font-semibold">Next: a brand deal</p>
                 <p className="text-sm text-zinc-400">The same flow on a sponsored part: brand lines in amber, a wrong promo code caught, and a retake.</p>
-                <button onClick={next} className="w-full rounded-xl bg-zinc-100 py-3 font-semibold text-zinc-950 hover:bg-white">
+                <button onClick={next} className="w-full nb-btn bg-amber-400 py-3 text-zinc-100">
                   <span className="inline-flex items-center gap-2">
                     Go to sample 2 <IconArrowRight />
                   </span>
@@ -417,10 +413,10 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
             ) : (
               <p className="font-semibold">Now try it yourself</p>
             )}
-            <button onClick={tryVoice} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
+            <button onClick={tryVoice} className="flex min-h-12 w-full items-center justify-center gap-2 nb-btn bg-[var(--color-pop)] py-3 text-zinc-100">
               <IconRec /> Try it with your own voice
             </button>
-            <button onClick={ownScript} className="w-full rounded-xl border border-zinc-700 py-3 font-semibold hover:border-zinc-500">
+            <button onClick={ownScript} className="w-full nb-btn bg-zinc-900 py-3">
               Start with my own script
             </button>
             <button onClick={openLog} className="w-full py-2 text-sm text-zinc-300 underline-offset-4 hover:underline">
@@ -428,7 +424,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+          <div className="nb-card p-5">
             <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">What OnCue did</p>
             {feed.length === 0 ? (
               <p className="mt-3 text-sm text-zinc-500">Every take, tick and verdict shows up here as it happens.</p>

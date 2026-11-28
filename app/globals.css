@@ -1,85 +1,132 @@
 @import "tailwindcss";
 
 /*
-  OnCue: "pro camera app" (see docs/DESIGN.md).
-  One dark theme everywhere: near-black surfaces, big confident sans type (Geist), glass panels over
-  video, and status colours that read like camera overlays:
-    tick green  = said          (focus-peaking green)
-    amber       = brand time / unclear (?)
-    red         = REC, missed, forbidden
-    sky         = info, "back to script"
+  OnCue: "neubrutalist studio" (see docs/DESIGN.md).
+  Pages are warm cream paper with thick black outlines, hard offset shadows, sticker badges and pop colours:
+    mint   = said ✓          pink  = the main call to action
+    yellow = brand time / unclear (?) / highlighter
+    red    = REC, missed     blue  = info, "back to script"
+  Type: Lexend Mega for loud display headings, Public Sans for everything else.
 
-  The zinc / emerald / amber / red / sky scales are remapped so existing utility classes follow the theme:
-  zinc-950 = page, zinc-900 = card, zinc-800 = raised / hairline, zinc-100 = text.
-  .stage (record screen) is the same theme on pure black.
+  The zinc / emerald / amber / red / sky scales are remapped per scope so existing utility classes follow the
+  theme: zinc-950 = page, zinc-900 = card, zinc-800 = outline, zinc-100 = ink text.
+  :root and .paper = cream paper. .stage = the camera view (record screen, sample frame): dark, same pop colours.
 */
 
 @theme {
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-script: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-public), ui-sans-serif, system-ui, sans-serif;
+  --font-script: var(--font-public), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-lexend-mega), var(--font-public), ui-sans-serif, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  --color-tick: #3ee68b;
-  --color-cue: #ffc53d;
-  --color-rec: #ff453a;
-  --color-glass: rgba(14, 14, 16, 0.62);
+  --color-tick: #2ec4b6;
+  --color-cue: #ffd23f;
+  --color-rec: #ff3b30;
+  --color-pop: #ff4f8b;
+  --color-sky-pop: #3a86ff;
+  --color-glass: rgba(14, 14, 16, 0.64);
 }
 
+/* ---------- paper (every page except the camera view) ---------- */
 :root,
-.paper,
-.stage {
-  color-scheme: dark;
-  --color-zinc-50: #fafafa;
-  --color-zinc-100: #f4f4f5;
-  --color-zinc-200: #e4e4e7;
-  --color-zinc-300: #c8c8cd;
-  --color-zinc-400: #a0a0a8;
-  --color-zinc-500: #8d8d96; /* muted text: ≥ 4.5:1 on the page and cards */
-  --color-zinc-600: #6c6c74; /* placeholders and decorative only */
-  --color-zinc-700: #38383d;
-  --color-zinc-800: #26262a;
-  --color-zinc-900: #151517;
-  --color-zinc-950: #0b0b0c;
+.paper {
+  color-scheme: light;
+  --nb-ink: #111111;
+  --nb-shadow: #111111;
+  --color-zinc-50: #000000;
+  --color-zinc-100: #111111; /* ink */
+  --color-zinc-200: #222222;
+  --color-zinc-300: #333333;
+  --color-zinc-400: #4a4740; /* secondary text: 8.6:1 on cream */
+  --color-zinc-500: #5f5a51; /* muted text: 6.3:1 on cream */
+  --color-zinc-600: #8a8478; /* placeholders / decoration */
+  --color-zinc-700: #111111; /* outlines (thick, black) */
+  --color-zinc-800: #111111; /* outlines (thick, black) */
+  --color-zinc-900: #ffffff; /* cards */
+  --color-zinc-950: #fff6e5; /* page: cream */
 
-  /* said → tick green */
-  --color-emerald-100: #d3fbe4;
-  --color-emerald-200: #a8f5c9;
-  --color-emerald-300: #74eea9;
-  --color-emerald-400: #3ee68b;
-  --color-emerald-500: #22c96f;
+  /* said → mint (darkened for text on cream) */
+  --color-emerald-100: #054a43;
+  --color-emerald-200: #06594f;
+  --color-emerald-300: #08695f;
+  --color-emerald-400: #0b7a70;
+  --color-emerald-500: #2ec4b6;
 
-  /* brand time / unclear → amber */
-  --color-amber-100: #fff3d1;
-  --color-amber-200: #ffe7a3;
-  --color-amber-300: #ffd76e;
-  --color-amber-400: #ffc53d;
-  --color-amber-500: #f0a800;
+  /* brand time / unclear → sunny yellow (fills), ochre (text) */
+  --color-amber-100: #4d3500;
+  --color-amber-200: #5c4000;
+  --color-amber-300: #7a5500;
+  --color-amber-400: #ffd23f;
+  --color-amber-500: #f5b700;
 
-  /* REC / missed / forbidden → red */
-  --color-red-100: #ffe1df;
-  --color-red-200: #ffc4bf;
-  --color-red-300: #ff9b93;
-  --color-red-400: #ff6a60;
-  --color-red-500: #ff453a;
-  --color-red-600: #e0362c;
-  --color-red-900: #3d0f0c;
+  /* REC / missed / ruled out → red */
+  --color-red-100: #7d110b;
+  --color-red-200: #a3170f;
+  --color-red-300: #c41d12;
+  --color-red-400: #d92a20;
+  --color-red-500: #ff3b30;
+  --color-red-600: #e0241a;
+  --color-red-900: #ffe4e1;
 
-  /* info / back to script */
-  --color-sky-100: #dfefff;
-  --color-sky-200: #c2e0ff;
-  --color-sky-300: #97cbff;
-  --color-sky-400: #64b5ff;
-  --color-sky-500: #3a9bff;
+  /* info / back to script → electric blue */
+  --color-sky-100: #10357d;
+  --color-sky-200: #1648a8;
+  --color-sky-300: #1a56c9;
+  --color-sky-400: #3a86ff;
+  --color-sky-500: #2f6fe0;
 
-  --color-violet-200: #ddd0ff;
-  --color-violet-500: #9b7bff;
+  --color-violet-200: #4b2a7a;
+  --color-violet-500: #7c55c4;
 
   background: var(--color-zinc-950);
   color: var(--color-zinc-100);
 }
 
+/* ---------- the camera view: dark, same pop colours ---------- */
 .stage {
+  color-scheme: dark;
+  --nb-ink: #f4f4f5;
+  --nb-shadow: #ff4f8b;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #c8c8cd;
+  --color-zinc-400: #a0a0a8;
+  --color-zinc-500: #8d8d96;
+  --color-zinc-600: #6c6c74;
+  --color-zinc-700: #38383d;
+  --color-zinc-800: #26262a;
+  --color-zinc-900: #151517;
+  --color-zinc-950: #0b0b0c;
+
+  --color-emerald-100: #d2faf5;
+  --color-emerald-200: #a5f2ea;
+  --color-emerald-300: #6fe6da;
+  --color-emerald-400: #2ec4b6;
+  --color-emerald-500: #1fa597;
+
+  --color-amber-100: #fff3d1;
+  --color-amber-200: #ffe7a3;
+  --color-amber-300: #ffdd70;
+  --color-amber-400: #ffd23f;
+  --color-amber-500: #f5b700;
+
+  --color-red-100: #ffe1df;
+  --color-red-200: #ffc4bf;
+  --color-red-300: #ff9b93;
+  --color-red-400: #ff6a60;
+  --color-red-500: #ff3b30;
+  --color-red-600: #e0241a;
+  --color-red-900: #3d0f0c;
+
+  --color-sky-100: #dfeaff;
+  --color-sky-200: #c2d8ff;
+  --color-sky-300: #8fb8ff;
+  --color-sky-400: #5b9bff;
+  --color-sky-500: #3a86ff;
+
   background: #000;
+  color: var(--color-zinc-100);
 }
 
 body {
@@ -88,6 +135,82 @@ body {
   -webkit-font-smoothing: antialiased;
   background: var(--color-zinc-950);
   color: var(--color-zinc-100);
+}
+
+/* ---------- neubrutalist pieces (components layer, so colour utilities can override them) ---------- */
+@layer components {
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.04em;
+}
+/* chunky card: thick outline + hard offset shadow */
+.nb-card {
+  background: var(--color-zinc-900);
+  border: 3px solid var(--nb-ink);
+  border-radius: 16px;
+  box-shadow: 6px 6px 0 var(--nb-shadow);
+}
+.nb-flat {
+  border: 3px solid var(--nb-ink);
+  border-radius: 14px;
+}
+/* chunky button: pressing it squashes the shadow */
+.nb-btn {
+  border: 3px solid var(--nb-ink);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--nb-shadow);
+  font-weight: 800;
+  transition:
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out,
+    background-color 150ms ease-out;
+}
+.nb-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 var(--nb-shadow);
+}
+.nb-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--nb-shadow);
+}
+/* sticker: a small tilted label */
+.sticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  border: 2.5px solid var(--nb-ink);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--nb-shadow);
+  padding: 0.25em 0.8em;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+}
+
+/* scrolling ticker band */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee {
+  animation: marquee 28s linear infinite;
+}
+@keyframes wobble {
+  0%,
+  100% {
+    transform: rotate(var(--r, -4deg));
+  }
+  50% {
+    transform: rotate(calc(var(--r, -4deg) * -0.5));
+  }
+}
+.wobble {
+  animation: wobble 4s ease-in-out infinite;
 }
 
 /* Every control shows it is clickable, and reacts smoothly (Tailwind 4 no longer sets these on buttons). */
@@ -114,10 +237,10 @@ textarea {
 @keyframes cta-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(100, 181, 255, 0.55);
+    box-shadow: 0 0 0 0 rgba(255, 79, 139, 0.6);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(100, 181, 255, 0);
+    box-shadow: 0 0 0 7px rgba(255, 79, 139, 0);
   }
 }
 .cta-pulse {
@@ -128,12 +251,13 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Cards (script segments etc.): a dark raised panel with a hairline edge. */
+@layer components {
+/* Cards (script parts etc.): chunky white card on paper. */
 .index-card {
-  background: linear-gradient(180deg, #19191c, #151517);
-  border: 1px solid var(--color-zinc-800);
-  border-radius: 14px;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  background: var(--color-zinc-900);
+  border: 3px solid var(--nb-ink);
+  border-radius: 16px;
+  box-shadow: 5px 5px 0 var(--nb-shadow);
 }
 .ruled {
   background-image: none;
@@ -144,12 +268,14 @@ textarea {
   background: var(--color-glass);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 }
 
 /* Marker behind text (being heard / brand time). */
 .highlight {
-  background: linear-gradient(transparent 8%, var(--color-cue) 8%, var(--color-cue) 92%, transparent 92%);
+  background: linear-gradient(transparent 6%, var(--color-cue) 6%, var(--color-cue) 94%, transparent 94%);
   color: #111 !important;
   border-radius: 3px;
   padding: 0 0.12em;
@@ -191,26 +317,26 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-tick);
-  outline-offset: 2px;
+  outline: 3px solid var(--color-sky-pop);
+  outline-offset: 3px;
 }
 
-/* A tick landing: the one deliberate motion. */
+/* A tick landing. */
 @keyframes ink {
   0% {
-    transform: scale(0.5);
+    transform: scale(0.5) rotate(-12deg);
     opacity: 0;
   }
   60% {
-    transform: scale(1.15);
+    transform: scale(1.18) rotate(4deg);
     opacity: 1;
   }
   100% {
-    transform: scale(1);
+    transform: scale(1) rotate(0);
   }
 }
 .pop {
-  animation: ink 0.32s ease-out;
+  animation: ink 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes rise {
   from {
@@ -240,7 +366,13 @@ textarea {
   .rise,
   .animate-pulse,
   .cta-pulse,
+  .marquee,
+  .wobble,
   .blink {
     animation: none !important;
+  }
+  .nb-btn:hover:not(:disabled),
+  .nb-btn:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -28,7 +28,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
       key={href}
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`-mb-px border-b-2 px-1 pb-2 pt-1 text-sm ${active ? "border-red-500 font-semibold text-zinc-100" : "border-transparent text-zinc-500 hover:text-zinc-300"}`}
+      className={`-mb-px border-b-4 px-1 pb-2 pt-1 text-sm font-semibold ${active ? "border-[var(--color-pop)] font-extrabold text-zinc-100" : "border-transparent text-zinc-500 hover:text-zinc-300"}`}
     >
       {label}
     </Link>
@@ -37,16 +37,19 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
     <div className="mx-auto flex min-h-dvh max-w-md flex-col safe-top lg:max-w-3xl">
       <header className="sticky top-0 z-10 bg-zinc-950/95 px-4 pt-3 backdrop-blur">
         <div className="flex items-center gap-3 pb-2">
-          <Link href="/" className="flex items-center gap-2 text-sm text-zinc-500 hover:text-zinc-300" aria-label="Home">
-            <span className="inline-block h-2 w-2 rounded-full bg-red-500" aria-hidden />
-            <span className="hidden sm:inline">OnCue</span>
+          <Link href="/" className="flex items-center gap-2 text-sm font-black text-zinc-100" aria-label="Home">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border-[3px] border-zinc-100 bg-zinc-900" aria-hidden>
+              <span className="h-2 w-2 rounded-full bg-red-500" />
+            </span>
+            <span className="hidden font-display sm:inline">OnCue</span>
           </Link>
-          <span className="text-zinc-700">/</span>
-          <p className="truncate font-semibold">{project?.title ?? ""}</p>
+          <span className="text-zinc-500">/</span>
+          <p className="truncate font-extrabold">{project?.title ?? ""}</p>
         </div>
-        <nav className="flex gap-5 overflow-x-auto border-b border-zinc-800">
+        <nav className="flex gap-5 overflow-x-auto border-b-[3px] border-zinc-800">
           {steps.map((s) => tab(`/p/${id}/${s.seg}`, s.label, path.includes(`/${s.seg}`)))}
           {lastTake && tab(`/p/${id}/takes/${lastTake.id}`, "Takes", path.includes("/takes/"))}
+          {project?.takes.some((t) => t.partId) && tab(`/p/${id}/report`, "Report", path.includes("/report"))}
         </nav>
       </header>
       <main className="flex flex-1 flex-col gap-4 px-4 py-6">{project === null ? <NotFound /> : children}</main>
@@ -59,7 +62,7 @@ function NotFound() {
     <div className="space-y-3 py-10 text-center">
       <p className="text-lg font-semibold">Project not found on this device</p>
       <p className="text-sm text-zinc-400">Projects are saved in this browser. Start a new one or try the demo.</p>
-      <Link href="/" className="inline-block rounded-md bg-zinc-100 px-4 py-2 font-medium text-zinc-900">
+      <Link href="/" className="nb-btn inline-block bg-zinc-100 px-4 py-2 text-zinc-950">
         Go to the start page
       </Link>
     </div>

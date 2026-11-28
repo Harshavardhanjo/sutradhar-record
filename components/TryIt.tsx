@@ -15,27 +15,27 @@ function asSegment(text: string): TranscriptSegment {
 
 export function CodeTry({ project }: { project: Project }) {
   const items = useMemo(() => project.items.filter((i) => i.matchMode === "exact" && !/^s\d+-/.test(i.id) && i.kind === "promo_code"), [project]);
-  const [text, setText] = useState("use code NIMBU 25 for twenty percent off");
+  const [text, setText] = useState("use code CHAI 24 for forty two percent off");
   const cov = useMemo(() => {
     if (!text.trim()) return {} as Record<string, ItemCoverage>;
     const e = new CoverageEngine({ items });
     e.addFinal(asSegment(text));
     return e.coverage;
   }, [text, items]);
-  const presets = ["use code NIMBU 25 for twenty percent off", "use code nimbu twenty for twenty percent off", "the code is N I M B U 2 0", "use code NIMBU 2 zero"];
+  const presets = ["use code CHAI 24 for forty two percent off", "use code chai forty two", "the code is C H A I 4 2", "use code CHAI 4 two"];
   return (
-    <div className="rise space-y-3 rounded-2xl border border-sky-400/40 bg-sky-400/[.06] p-5">
-      <p className="font-mono text-xs uppercase tracking-widest text-sky-300">Try it yourself · the code check</p>
-      <p className="text-sm text-zinc-300">Type what a creator might say. This is OnCue&apos;s real matcher, running in your browser: the brand&apos;s code is <b className="text-white">NIMBU20</b>.</p>
+    <div className="rise space-y-3 nb-card bg-sky-400/15 p-5">
+      <p className="font-mono text-xs uppercase tracking-widest text-sky-200">Try it yourself · the code check</p>
+      <p className="text-sm text-zinc-300">Type what a creator might say. This is OnCue&apos;s real matcher, running in your browser: the brand&apos;s code is <b className="text-zinc-100">CHAI42</b>.</p>
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-zinc-100 outline-none focus:border-sky-400"
+        className="w-full rounded-xl border-[3px] border-zinc-800 bg-zinc-900 px-3 py-2.5 text-zinc-100 outline-none focus:border-sky-400"
         aria-label="What the creator says"
       />
       <div className="flex flex-wrap gap-1.5">
         {presets.map((p) => (
-          <button key={p} onClick={() => setText(p)} className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-500">
+          <button key={p} onClick={() => setText(p)} className="rounded-full border-2 border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-300 hover:bg-amber-400">
             {p}
           </button>
         ))}
@@ -46,7 +46,7 @@ export function CodeTry({ project }: { project: Project }) {
         return (
           <p key={i.id} className="flex items-center gap-2 text-sm">
             <StatusIcon status={st} />
-            <span className="font-semibold text-white">{i.textRequired}</span>
+            <span className="font-bold text-zinc-100">{i.textRequired}</span>
             <span className={st === "said" ? "text-emerald-300" : st === "maybe" ? "text-amber-300" : "text-zinc-500"}>
               {st === "said" ? "ticked: exact match" : st === "maybe" ? `not ticked: heard “${c?.heard}”, the digits don't match` : "not heard"}
             </span>
@@ -92,8 +92,8 @@ export function MeaningTry({ project, partId }: { project: Project; partId?: str
   };
   const hit = out?.covered.find((c) => c.itemId === item?.id);
   return (
-    <div className="rise space-y-3 rounded-2xl border border-sky-400/40 bg-sky-400/[.06] p-5">
-      <p className="font-mono text-xs uppercase tracking-widest text-sky-300">Try it yourself · say it your way</p>
+    <div className="rise space-y-3 nb-card bg-sky-400/15 p-5">
+      <p className="font-mono text-xs uppercase tracking-widest text-sky-200">Try it yourself · say it your way</p>
       <p className="text-sm text-zinc-300">Pick one of her notes and say it in your own words. This calls OnCue&apos;s real live AI judge, the same one used while recording.</p>
       <select
         value={item?.id}
@@ -101,7 +101,7 @@ export function MeaningTry({ project, partId }: { project: Project; partId?: str
           setPid(e.target.value);
           setOut(null);
         }}
-        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-zinc-100 outline-none focus:border-sky-400"
+        className="w-full rounded-xl border-[3px] border-zinc-800 bg-zinc-900 px-3 py-2.5 text-zinc-100 outline-none focus:border-sky-400"
         aria-label="Her note"
       >
         {points.map((p) => (
@@ -115,10 +115,10 @@ export function MeaningTry({ project, partId }: { project: Project; partId?: str
         onChange={(e) => setText(e.target.value)}
         rows={2}
         placeholder={item ? `e.g. a different way to say “${cueOf(item)}”` : ""}
-        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-sky-400"
+        className="w-full rounded-xl border-[3px] border-zinc-800 bg-zinc-900 px-3 py-2.5 text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-sky-400"
         aria-label="Your words"
       />
-      <button onClick={check} disabled={busy || !text.trim()} className="w-full rounded-xl bg-sky-400 py-2.5 font-semibold text-zinc-950 hover:bg-sky-300 disabled:opacity-40">
+      <button onClick={check} disabled={busy || !text.trim()} className="w-full nb-btn bg-sky-400 py-2.5 text-zinc-100 disabled:opacity-40">
         {busy ? "Asking the AI…" : "Check with the AI"}
       </button>
       {out &&

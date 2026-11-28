@@ -109,7 +109,7 @@ export default function BriefPage() {
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`min-h-10 rounded-lg ${tab === t ? "bg-zinc-700 font-semibold text-white" : "text-zinc-400"}`}
+            className={`min-h-10 rounded-lg ${tab === t ? "bg-zinc-100 font-semibold text-zinc-950" : "text-zinc-400"}`}
           >
             {t === "paste" ? "Paste" : t === "upload" ? "Upload a file" : "Speak it"}
           </button>

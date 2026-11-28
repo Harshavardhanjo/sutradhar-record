@@ -244,7 +244,7 @@ export function SampleFrame({
   const status = statusAt(replay, snap);
   const firstVideoMs = def.takes[0].videoOffset !== undefined ? def.takes[0].start - def.takes[0].videoOffset : 0;
   return (
-    <div className={`@container relative aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${def.video ? "" : "grain"}`}>
+    <div className={`stage @container relative aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${def.video ? "" : "grain"}`}>
       {def.video ? <YouTubeBackground videoId={def.video.id} startMs={firstVideoMs} ytRef={ytRef ?? fallback} /> : <Creator level={snap.level} speaking={snap.speaking} />}
       {def.video && <div className="pointer-events-none absolute inset-0 z-[6] bg-gradient-to-b from-black/60 via-transparent to-black/25" />}
       <div className="vf-corners pointer-events-none absolute inset-[2.2cqw] z-[7]" />

@@ -65,7 +65,7 @@ function Recorder() {
   const [lastFinal, setLastFinal] = useState("");
   const [showWords, setShowWords] = useState(false); // the creator doesn't need to read back what they said
   // part-by-part shooting: which part this take is of (null = pick from the shot list); oneTake = whole video at once
-  const [partId, setPartId] = useState<string | null>(null);
+  const [partId, setPartId] = useState<string | null>(search.get("part")); // ?part=s1 opens straight on that part
   const [oneTake, setOneTake] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
@@ -740,6 +740,11 @@ function Recorder() {
           </p>
         )}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
+        {isLive && (engine.current?.judgeFailures ?? 0) >= 2 && (
+          <p className="mx-auto mt-2 max-w-xl rounded-lg bg-amber-400/90 px-3 py-1.5 text-center text-sm font-semibold text-zinc-950">
+            The AI check is offline right now. Codes, links, names and close matches still tick; points said in very different words may not.
+          </p>
+        )}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
           <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-xs text-zinc-300">
             {health.stt === "webspeech" && "Using the browser's built-in speech recognition (less accurate for Tamil-English). "}
@@ -950,6 +955,10 @@ function Recorder() {
 
       {canShootParts && !partId && !oneTake && phase === "setup" && permReady !== false && (
         <ShotList
+          onReport={() => {
+            stopStream(stream.current);
+            router.push(`/p/${id}/report`);
+          }}
           project={project}
           onPick={setPartId}
           onOneTake={() => setOneTake(true)}
@@ -1008,6 +1017,10 @@ function Recorder() {
             const t = savedTake;
             update((p) => ({ ...p, takes: p.takes.map((x) => (x.partId === t.partId ? { ...x, keep: x.id === t.id } : x)) }));
             setSavedTake({ ...t, keep: true });
+          }}
+          onReport={() => {
+            stopStream(stream.current);
+            router.push(`/p/${id}/report`);
           }}
           onShotList={() => {
             setSavedTake(null);
@@ -1172,7 +1185,19 @@ function StopCard({
 }
 
 /** The shot list: shoot one part at a time, or the whole video in one take. */
-function ShotList({ project, onPick, onOneTake, onOpenLog }: { project: Project; onPick: (id: string) => void; onOneTake: () => void; onOpenLog: (takeId: string) => void }) {
+function ShotList({
+  project,
+  onPick,
+  onOneTake,
+  onOpenLog,
+  onReport,
+}: {
+  project: Project;
+  onPick: (id: string) => void;
+  onOneTake: () => void;
+  onOpenLog: (takeId: string) => void;
+  onReport: () => void;
+}) {
   const st = partStatus(project.beats, project.takes);
   const nextUp = project.beats.find((b) => !st[b.id]?.kept)?.id;
   const allDone = !nextUp;
@@ -1214,6 +1239,11 @@ function ShotList({ project, onPick, onOneTake, onOpenLog }: { project: Project;
             );
           })}
         </ol>
+        {project.takes.some((t) => t.partId) && (
+          <button onClick={onReport} className={`nb-btn mt-4 flex min-h-12 w-full items-center justify-center gap-2 text-zinc-950 ${allDone ? "cta-pulse bg-[var(--color-pop)]" : "bg-zinc-100"}`}>
+            {allDone ? "See how your shoot went \u2192" : "See your shoot report so far \u2192"}
+          </button>
+        )}
         <button onClick={onOneTake} className="mt-3 text-sm text-zinc-400 underline underline-offset-4 hover:text-white">
           Or record the whole video in one take
         </button>
@@ -1233,6 +1263,7 @@ function PartVerdict({
   onKeep,
   onShotList,
   onOpenLog,
+  onReport,
 }: {
   project: Project;
   take: Take;
@@ -1242,6 +1273,7 @@ function PartVerdict({
   onRetake: () => void;
   onKeep: () => void;
   onShotList: () => void;
+  onReport: () => void;
   onOpenLog: () => void;
 }) {
   const part = project.beats.find((b) => b.id === take.partId);
@@ -1302,8 +1334,8 @@ function PartVerdict({
                 Next: {next.title} →
               </Button>
             ) : (
-              <Button onClick={onShotList} className="min-h-14 text-lg">
-                All parts done ✓ · Shot list
+              <Button variant="pop" onClick={onReport} className="min-h-14 text-lg">
+                All parts done ✓ · See how your shoot went →
               </Button>
             )
           ) : (

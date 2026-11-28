@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Lexend_Mega, Public_Sans } from "next/font/google";
 import "./globals.css";
 
-// Geist: a clean, technical sans that reads well large over video; Geist Mono for timecodes.
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+// Neubrutalist studio: Lexend Mega for loud display headings, Public Sans for everything else (from the
+// ui-ux-pro-max "Neubrutalist Bold" pairing); Geist Mono for timecodes.
+const lexendMega = Lexend_Mega({ subsets: ["latin"], variable: "--font-lexend-mega", display: "swap" });
+const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public", display: "swap" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
@@ -16,12 +18,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b0b0c",
+  themeColor: "#fff6e5",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${lexendMega.variable} ${publicSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

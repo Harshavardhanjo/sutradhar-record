@@ -53,27 +53,40 @@ export function Creator({ level, speaking }: { level: number; speaking: boolean 
       </defs>
 
       {/* background, out of focus */}
+      {/* background, out of focus: an office at golden hour, window behind her, the infamous chai machine on the counter */}
       <g filter="url(#dof)">
-        <rect width="1600" height="900" fill="url(#sky)" />
-        <circle cx="1230" cy="330" r="420" fill="url(#sun)" />
-        <rect x="0" y="590" width="1600" height="310" fill="url(#ground)" />
-        {/* practice nets: posts + mesh */}
-        <g opacity="0.85">
-          <rect x="140" y="250" width="8" height="380" fill="#2a2420" />
-          <rect x="560" y="230" width="8" height="400" fill="#2a2420" />
-          <rect x="1180" y="240" width="8" height="390" fill="#2a2420" />
-          <rect x="1460" y="260" width="8" height="370" fill="#2a2420" />
-          <path d="M144 255 L564 235 L564 630 L144 630Z" fill="url(#net)" />
-          <path d="M1184 245 L1464 265 L1464 630 L1184 630Z" fill="url(#net)" />
-          <path d="M144 255 Q354 270 564 235 M1184 245 Q1324 262 1464 265" stroke="#f6e6cf" strokeOpacity="0.35" strokeWidth="3" fill="none" />
+        <rect width="1600" height="900" fill="#3b2f3f" />
+        <rect width="1600" height="900" fill="#6b4a4e" opacity="0.55" />
+        {/* window with the sunset (the light behind her) */}
+        <rect x="1010" y="110" width="470" height="470" rx="10" fill="url(#sky)" />
+        <circle cx="1250" cy="390" r="300" fill="url(#sun)" />
+        <path d="M1245 110 V580 M1010 345 H1480" stroke="#2a2026" strokeWidth="16" />
+        <rect x="1010" y="110" width="470" height="470" rx="10" fill="none" stroke="#2a2026" strokeWidth="22" />
+        {/* shelf with files */}
+        <rect x="90" y="190" width="380" height="14" fill="#2a2026" />
+        <rect x="110" y="120" width="40" height="70" fill="#ff4f8b" opacity="0.8" />
+        <rect x="158" y="105" width="34" height="85" fill="#3a86ff" opacity="0.75" />
+        <rect x="200" y="125" width="44" height="65" fill="#ffd23f" opacity="0.8" />
+        <rect x="300" y="140" width="60" height="50" rx="8" fill="#2ec4b6" opacity="0.7" />
+        {/* counter + the chai machine (never cleaned) */}
+        <rect x="0" y="600" width="1600" height="300" fill="#2a2026" />
+        <rect x="0" y="592" width="1600" height="16" fill="#8a6a5c" opacity="0.6" />
+        <g transform="translate(150 380)">
+          <rect x="0" y="0" width="190" height="220" rx="18" fill="#c9c2b8" />
+          <rect x="18" y="22" width="154" height="70" rx="10" fill="#2a2026" />
+          <circle cx="50" cy="57" r="10" fill="#ff3b30" />
+          <circle cx="85" cy="57" r="10" fill="#2ec4b6" />
+          <rect x="70" y="110" width="50" height="36" rx="6" fill="#8a7f73" />
+          <rect x="66" y="160" width="58" height="52" rx="8" fill="#f4efe8" />
+          <rect x="70" y="164" width="50" height="16" fill="#a86a3c" />
+          <path d="M38 210 q10 -18 22 -4 M140 200 q12 -14 20 0" stroke="#8a6a5c" strokeWidth="6" fill="none" />
         </g>
-        <rect x="0" y="600" width="1600" height="10" fill="#e8d6a8" opacity="0.18" />
+        <path d="M245 360 c-20 -30 20 -40 0 -70 c-20 -30 20 -40 0 -70" stroke="#fff6e5" strokeOpacity="0.45" strokeWidth="10" fill="none" strokeLinecap="round" />
       </g>
-      <g filter="url(#bokeh)" opacity="0.55">
-        <circle cx="1320" cy="210" r="34" fill="#ffd9a0" />
-        <circle cx="1410" cy="420" r="22" fill="#ffe3b8" />
-        <circle cx="240" cy="180" r="26" fill="#ffcf98" />
-        <circle cx="1080" cy="140" r="18" fill="#fff0d0" />
+      <g filter="url(#bokeh)" opacity="0.5">
+        <circle cx="1320" cy="230" r="34" fill="#ffd9a0" />
+        <circle cx="1410" cy="440" r="22" fill="#ffe3b8" />
+        <circle cx="1090" cy="170" r="18" fill="#fff0d0" />
       </g>
 
       {/* the creator */}

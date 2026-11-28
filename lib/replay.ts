@@ -3,7 +3,7 @@
 // A sample is a short shoot, part by part: each take is one part of the creator's script. Every word of a
 // take is fed to the same engine the record screen runs: in-progress text word by word (provisional ticks),
 // then the finished text a moment later (confirmed ticks). So own-words ticks, exact codes and links, and
-// near misses like "NIMBU 25" come from the real matcher. After each take the sample holds on the take
+// near misses like "CHAI 24" come from the real matcher. After each take the sample holds on the take
 // verdict (what was said, what's missing), exactly like the record screen.
 // Recorded parts, stated on the page: meaning-only lines use recorded AI-judge answers (verbatim quotes,
 // applied through engine.applyJudge, so the same verbatim check applies). For a real video they were

@@ -10,25 +10,30 @@
 
 ## What you'll say on camera (read this first)
 
-You shoot two parts of a summer cricket vlog with a sponsored part, one take at a time. **Bold** marks the slips you make on purpose, so OnCue can show what it catches.
+The demo video is "The office chai machine: a review", sponsored by ChaiGPT (a made-up AI that answers every question with a chai recipe). You shoot it part by part. **Bold** marks the slip you make on purpose.
 
-**Part 2: Story** (one take)
-> So here's what my mornings look like. Every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated.
->
-> **Skip:** "My coach said water alone isn't enough, you need salts too." (Keep the take anyway: it's your own point.)
+**Part 1: Hook**
+> Okay. We need to talk about the chai machine. Today I'm reviewing the most dangerous thing in my office. It's the chai machine, and nobody has ever cleaned it.
 
-**Part 3: Brand** (take 1)
-> Quick break: this video is sponsored by NimbuFresh. After practice, this is what I drink: it's sugar-free and it has electrolytes for summer heat. Use code **NIMBU 25** for twenty percent off. The link is in the description: nimbufresh dot example slash creator.
+**Part 2: The review**
+> So, the review. This machine makes about four hundred cups a day. Everyone swears they never use it. And honestly? It has heard every secret in this office.
 
-**Part 3: Brand** (take 2, the retake OnCue asks for)
-> Quick break: this video is sponsored by NimbuFresh. It's sugar-free and it has electrolytes for summer heat. Use code NIMBU20 for twenty percent off. The link is in the description: nimbufresh dot example slash creator.
+**Part 3: Sponsor** (take 1)
+> Quick break: this video is sponsored by ChaiGPT. It's an AI that answers every question with a chai recipe. Use code **CHAI 24** for forty-two percent off. The link is in the description: chai gpt dot example slash on cue.
+
+**Part 3: Sponsor** (take 2, the retake OnCue asks for): the same, with **CHAI 42**.
+
+**Part 4: Sign-off**
+> Comment your worst office chai story. And subscribe, before the chai machine finds you.
+
+**Judges on their own** can do exactly this at https://sutradhar-record.vercel.app/try and get a "how your shoot went" report at the end.
 
 ---
 
 ## Before you start (1 minute, off stage)
 
 1. Open the live link in Chrome and plug in your camera and mic.
-2. Click **Try it with your voice**, then **Go to the shoot**. Allow the camera and mic.
+2. Click **Try it with your voice**, then **Start shooting**. Allow the camera and mic.
 3. Click **Camera and mic** and pick your camera and mic. It's remembered after that.
 4. Go back to the home page so you start the demo from the top.
 
