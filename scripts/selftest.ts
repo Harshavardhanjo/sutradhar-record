@@ -7,6 +7,7 @@ import { isVerbatim } from "../lib/match/transcript";
 import { parseScript } from "../lib/script/parse";
 import { SegmentTracker } from "../lib/match/segments";
 import * as framing from "../lib/framing";
+import { Replay, TOTAL_MS, STOP_AT } from "../lib/replay";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -177,6 +178,25 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
   e4.addFinal({ id: "c", text: "something else entirely", startMs: 0, endMs: 1000, isFinal: true });
   e4.addFinal({ id: "d", text: "and more words", startMs: 1000, endMs: 2000, isFinal: true });
   eq(e4.provisional.has("cta") || e4.coverage["cta"].status === "said", false, "provisional: dropped if the words never reach the finished text");
+}
+
+// --- the guided sample (/sample) must keep telling the same story through the real engine ---
+{
+  const r = new Replay();
+  const mid = r.at(STOP_AT - 1);
+  eq(mid.confirmed["promo"].status, "maybe", "sample: NIMBU 25 is held at ? (digits must match)");
+  eq(mid.confirmed["promo"].heard, "code NIMBU 25", "sample: shows what it heard");
+  eq(mid.confirmed["s2-p3"].status, "missing", "sample: skipped coach point stays missing");
+  eq(mid.feed.some((f) => f.tone === "back"), true, "sample: off-script nudge fires");
+  const end = r.at(TOTAL_MS);
+  eq(end.phase, "proof", "sample: ends on the proof");
+  eq(end.confirmed["promo"].status, "said", "sample: pickup fixes the code");
+  const brandLeft = r.items.filter((i) => i.segmentId === "s3" && i.required && end.confirmed[i.id]?.status !== "said");
+  eq(brandLeft.length, 0, "sample: every brand line said by the end");
+  eq(r.at(1000).feed.length < end.feed.length, true, "sample: seeking back rebuilds state");
+  const { project, takeId } = r.toProject();
+  const take = project.takes.find((t) => t.id === takeId)!;
+  eq(!!take.brandSpan && take.brandSpan.startMs > 20_000, true, "sample: brand span covers the sponsor part only");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

@@ -269,3 +269,14 @@ The user: creators record with a camera, and the live feed is pulled into a lapt
 - **Segment tracker fix.** After any forward move, the tracker holds that segment for ~20 spoken words, counting in-progress words. Before this, faster ticks made it briefly flap back (seen in the logs: s2 → s1 → s2).
 - **Rate limit.** Live-judge limit raised from 40 to 120 calls/min per IP, because calls now also run on interim text.
 - **Sim measurement:** 11 of 12 ticks appear as the words arrive (+0.0–0.7 s); AI-only lines about 2.5 s. Real phone timing will add Deepgram's ~1 s interim cadence.
+
+
+## Pro-camera redesign + guided sample (28 Nov 2026)
+User: "the UI is still very bad" and judges need "a very easily walkthroughable sample". Chosen with the user: guided replay, dark "pro camera app" look, animated creator now with a real clip later.
+- **Theme.** One dark theme everywhere (replaces paper/typewriter). Geist + Geist Mono. Tick green `#3ee68b`, amber `#ffc53d` for brand time / unclear, REC red `#ff453a`, sky `#64b5ff` for "back to script". Done by remapping the zinc/emerald/amber/red/sky scales in `globals.css`, so every page follows. See DESIGN.md.
+- **Shared overlay.** PrompterLine and SideRails moved to `components/hud.tsx`, used by the record screen and the sample. `inFrame` sizes them with container-query units inside a frame.
+- **Prompter shows near misses.** When the current brand line is at "?", the prompter says what it heard: `Heard "code NIMBU 25". Say it again, exactly.` (real app too).
+- **/sample.** A 90-second take replayed through the real CoverageEngine (`lib/replay.ts`): own-words ticks, brand name, link and the "NIMBU 25" near miss come from the real matcher, on in-progress and finished text. Scripted parts, stated on the page: the four meaning-only lines use recorded AI-judge answers (verbatim, applied through `applyJudge`), and segment moves follow the timeline, so it plays identically with no network. Eight chapters with one caption each, a "What OnCue did" log, the wrap card with a pickup, the proof, and "Open this take's full log" (a real project + takes built from the replay). Guarded by selftest.
+- **Home** leads with the sample (it loops in the hero). "Try it with your voice" opens the demo script, then recording.
+- **Bug fixed in passing:** `computeBrandSpan` counted the creator's own script points as brand lines, so in script mode the brand span covered the whole take. It now skips script pointers.
+- **Real clip later.** The creator is an SVG illustration. To use real footage, keep the line texts in `LINES` (or write new ones for the clip), run the clip's audio through Deepgram for true word timings, and put the video behind the overlay. Real footage must be the user's own or properly licensed (e.g. CC BY with credit), never a creator's video used without permission.

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
+import { PrompterLine, SideRails } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
@@ -13,7 +14,7 @@ import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
 import { FramingCoach, type FramingCue } from "@/lib/framing";
 import { detectFace, loadFaceDetector } from "@/lib/faceDetect";
-import type { Beat, Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
+import type { Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
 
 type Phase = "setup" | "live" | "stopping" | "done";
 
@@ -984,151 +985,5 @@ function StopCard({
         </div>
       </div>
     </div>
-  );
-}
-
-/** Script mode HUD: segment strip + the current segment's pointers, big and glanceable. */
-type HudProps = {
-  beats: Beat[];
-  items: MustSayItem[];
-  coverage: Coverage;
-  hearing: Set<string>;
-  segId: string | null;
-  live: boolean;
-};
-
-function hudState({ beats, items, coverage, segId }: HudProps) {
-  const curIdx = Math.max(0, beats.findIndex((b) => b.id === segId));
-  const cur = beats[curIdx];
-  const next = beats[curIdx + 1];
-  const segItems = (sid: string) => items.filter((i) => i.segmentId === sid);
-  const unsaid = (sid: string) => segItems(sid).filter((x) => x.required && coverage[x.id]?.status !== "said");
-  const brandIdx = beats.findIndex((b) => b.isIntegration);
-  const brand = brandIdx >= 0 ? beats[brandIdx] : undefined;
-  return { curIdx, cur, next, segItems, unsaid, brandIdx, brand, brandLeft: brand ? unsaid(brand.id) : [] };
-}
-
-const pointerText = (i: MustSayItem) => (i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 70 ? i.short : i.textRequired);
-
-/**
- * The prompter line: one big line right under the camera (top of the screen), so reading it looks like
- * looking into the lens. It shows the single most useful thing to say next.
- */
-function PrompterLine(props: HudProps & { offScript: boolean }) {
-  const { coverage, hearing, segId, live, offScript } = props;
-  const { curIdx, cur, next, unsaid, brandIdx, brand, brandLeft, segItems } = hudState(props);
-  if (!cur) return null;
-  const left = unsaid(cur.id);
-  const say = left[0];
-  const then = left[1];
-  let kicker = `${cur.title}, ${curIdx + 1} of ${props.beats.length}`;
-  let line = say ? pointerText(say) : next ? `Next: ${next.title}` : "That's everything. Wrap up when you're ready.";
-  let sub = then ? `then: ${pointerText(then)}` : say && next ? `then: ${next.title}` : next ? next.cue : "";
-  let tone: "say" | "brand" | "back" | "warn" | "done" = say ? "say" : "done";
-  if (!live && !segId) {
-    kicker = "Up first";
-    line = cur.title;
-    sub = say ? pointerText(say) : cur.cue;
-  } else if (offScript) {
-    tone = "back";
-    kicker = "You're off script";
-    line = `Back to ${cur.title}${say ? `: ${pointerText(say)}` : ""}`;
-    sub = "";
-  } else if (brand && cur.id === brand.id && brandLeft.length) {
-    tone = "brand";
-    kicker = "Brand time";
-    line = pointerText(brandLeft[0]);
-    sub = brandLeft.length > 1 ? `then: ${brandLeft.slice(1).map((i) => shortLabel(i)).join(", ")}` : "";
-  } else if (brand && curIdx > brandIdx && brandLeft.length) {
-    tone = "warn";
-    kicker = "Brand part not finished";
-    line = `Still say: ${brandLeft.map((i) => shortLabel(i)).join(", ")}`;
-    sub = say ? `then back to: ${pointerText(say)}` : "";
-  } else if (brand && curIdx === brandIdx - 1 && !left.length) {
-    tone = "brand";
-    kicker = "Brand comes next";
-    line = brand.title;
-    sub = brandLeft.map((i) => shortLabel(i)).join(", ");
-  }
-  const heard = say && hearing.has(say.id) && coverage[say.id]?.status !== "said";
-  const doneCount = segItems(cur.id).filter((i) => coverage[i.id]?.status === "said").length;
-  return (
-    <div className="mx-auto max-w-5xl text-center" role="status" aria-live="polite">
-      <p
-        className={`text-sm font-semibold lg:text-lg ${tone === "warn" ? "text-red-300" : tone === "back" ? "text-sky-300" : tone === "brand" ? "text-amber-300" : "text-zinc-300"}`}
-        style={{ fontStretch: "85%" }}
-      >
-        {kicker}
-        {tone === "say" && segItems(cur.id).length > 1 && <span className="text-zinc-500">{`   ${doneCount}/${segItems(cur.id).length} done`}</span>}
-      </p>
-      <p
-        className="mt-1 text-[1.6rem] font-bold leading-[1.1] tracking-tight text-white lg:text-[clamp(2.2rem,3.6vw,3.9rem)]"
-        style={{ fontStretch: "88%", textShadow: "0 2px 18px rgba(0,0,0,.7)", textWrap: "balance" }}
-      >
-        <span className={heard ? "highlight text-zinc-950" : tone === "brand" ? "highlight text-zinc-950" : ""}>{line}</span>
-      </p>
-      {sub && (
-        <p className="mt-2 line-clamp-1 text-base text-zinc-300 lg:text-2xl" style={{ textShadow: "0 1px 10px rgba(0,0,0,.8)" }}>
-          {sub}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Slim rails at the screen edges (laptops): parts of the video on the left, this part's points on the right. */
-function SideRails(props: HudProps & { onJump: (id: string) => void }) {
-  const { beats, coverage, hearing, segId, live, onJump } = props;
-  const { curIdx, cur, segItems } = hudState(props);
-  const segState = (sid: string, i: number) => {
-    const req = segItems(sid).filter((x) => x.required);
-    const done = req.filter((x) => coverage[x.id]?.status === "said").length;
-    if (req.length && done === req.length) return "done";
-    if (segId && i < curIdx && done < req.length) return "missed";
-    return "open";
-  };
-  if (!cur) return null;
-  return (
-    <>
-      <nav
-        aria-label="Parts of your script"
-        className="absolute left-4 top-1/2 z-10 hidden w-56 -translate-y-1/2 space-y-1 rounded-sm bg-black/45 p-3 backdrop-blur-sm lg:block xl:left-8 xl:w-64"
-      >
-        {beats.map((b, i) => {
-          const st = segState(b.id, i);
-          const active = b.id === cur.id && !!(live || segId);
-          return (
-            <button
-              key={b.id}
-              onClick={() => onJump(b.id)}
-              className={`flex w-full items-center gap-3 border-l-[3px] py-1.5 pl-3 text-left text-lg ${active ? "border-red-500 font-bold text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
-            >
-              <span className="w-5 shrink-0 text-center tabular">
-                {st === "done" ? <span className="text-emerald-400">✓</span> : st === "missed" ? <span className="text-red-400">!</span> : i + 1}
-              </span>
-              <span className="truncate">{b.title}</span>
-            </button>
-          );
-        })}
-      </nav>
-      <ul
-        aria-label={`Points in ${cur.title}`}
-        className="absolute right-4 top-1/2 z-10 hidden w-72 -translate-y-1/2 space-y-2 rounded-sm bg-black/45 p-4 backdrop-blur-sm lg:block xl:right-8 xl:w-80"
-      >
-        {segItems(cur.id).map((i) => {
-          const st = coverage[i.id]?.status ?? "missing";
-          const h = hearing.has(i.id) && st !== "said";
-          return (
-            <li key={`${i.id}-${st}`} className="flex items-start gap-3 text-lg leading-snug">
-              <span className="pt-0.5">
-                <StatusIcon status={st} className={st === "said" ? "pop" : ""} />
-              </span>
-              <span className={st === "said" ? "text-zinc-500 line-through decoration-zinc-600" : h ? "highlight text-zinc-950" : "text-zinc-100"}>{pointerText(i)}</span>
-            </li>
-          );
-        })}
-        {!segItems(cur.id).length && <li className="text-lg text-zinc-400">{cur.cue}</li>}
-      </ul>
-    </>
   );
 }

@@ -2,6 +2,8 @@
 
 **Live link:** https://sutradhar-record.vercel.app. No login needed.
 
+**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. It's a 90-second guided replay: no mic, no camera, no login.
+
 **Best setup:** a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too.
 
 ---
@@ -37,7 +39,7 @@ This is the whole video you'll record in the demo. It's a short summer cricket v
 ## Before you start (1 minute, off stage)
 
 1. Open the live link in Chrome and plug in your camera and mic.
-2. Tap **Try the demo**, then **Record →**. Allow the camera and mic.
+2. Click **Try it with your voice**, then **Go to recording**. Allow the camera and mic.
 3. Click **⚙ Camera & mic** and pick your camera and mic. It's remembered after that.
 4. Go back to the home page so you start the demo from the top.
 
@@ -56,7 +58,7 @@ This is the whole video you'll record in the demo. It's a short summer cricket v
 >
 > "OnCue is an AI that follows my script **while I'm shooting**."
 
-**Do:** click **Try the demo**.
+**Do:** click **Try it with your voice**. (If the room is noisy or the mic fails, click **Watch the 90-second sample** instead and narrate over it.)
 
 ### 2. My script (20 s): script page
 
@@ -65,7 +67,7 @@ This is the whole video you'll record in the demo. It's a short summer cricket v
 >
 > "I decide where the brand goes. This segment is starred. The brand's brief adds its must-says here: the product name, sugar-free, the promo code, the link, the sponsor disclosure."
 
-**Do:** point at the **★ Brand** segment, then click **Record →**.
+**Do:** point at the **Brand** card ("Brand goes here"), then click **Go to recording**.
 
 ### 3. Recording (60 s): record screen
 
@@ -131,5 +133,5 @@ Press **Space** again. It turns ✓.
 
 ## Backups
 
-- **No mic or bad network:** on the home page, click **See a finished sample take**. A full take log opens with no AI calls.
+- **No mic or bad network:** on the home page, click **Watch the 90-second sample**. It replays a full take with live ticks and the take log, with no AI calls.
 - **Want to show it without talking:** add `?sim=1` to the record page URL. A scripted voice plays through the same flow.

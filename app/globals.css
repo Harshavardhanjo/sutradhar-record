@@ -1,131 +1,91 @@
 @import "tailwindcss";
 
 /*
-  Sutradhar Record: "cue card beside the viewfinder" (see docs/DESIGN.md).
-  Planning pages are paper (index cards, typewriter script lines). The record screen is
-  a viewfinder (true black, tally red), with a white cue card next to it.
-  Pen marks carry status: ballpoint blue = said, highlighter = being heard / brand time,
-  red pen = missed or forbidden.
+  OnCue: "pro camera app" (see docs/DESIGN.md).
+  One dark theme everywhere: near-black surfaces, big confident sans type (Geist), glass panels over
+  video, and status colours that read like camera overlays:
+    tick green  = said          (focus-peaking green)
+    amber       = brand time / unclear (?)
+    red         = REC, missed, forbidden
+    sky         = info, "back to script"
 
-  Implementation: the zinc / emerald / amber / red / sky / violet scales are remapped per scope
-  so existing utility classes follow the theme. :root and .paper = paper; .stage = viewfinder.
+  The zinc / emerald / amber / red / sky scales are remapped so existing utility classes follow the theme:
+  zinc-950 = page, zinc-900 = card, zinc-800 = raised / hairline, zinc-100 = text.
+  .stage (record screen) is the same theme on pure black.
 */
 
 @theme {
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-script: var(--font-courier), "Courier New", ui-monospace, monospace;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-script: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  --color-paper: #f5f6f2;
-  --color-card: #ffffff;
-  --color-ink: #17181a;
-  --color-rule: #d83a2c; /* index-card red top rule / tally */
-  --color-ruled: #cfdcef; /* faint blue index-card lines */
-  --color-ballpoint: #2147c0;
-  --color-highlighter: #ffe34d;
-  --color-pencil: #8b8e87;
+  --color-tick: #3ee68b;
+  --color-cue: #ffc53d;
+  --color-rec: #ff453a;
+  --color-glass: rgba(14, 14, 16, 0.62);
 }
 
 :root,
-.paper {
-  color-scheme: light;
-  /* neutrals: 950 = page, 900 = card, 100 = ink */
-  --color-zinc-50: #0e0f10;
-  --color-zinc-100: #17181a;
-  --color-zinc-200: #26282b;
-  --color-zinc-300: #3a3d41;
-  --color-zinc-400: #55595e;
-  --color-zinc-500: #767a7f;
-  --color-zinc-600: #a3a6a2;
-  --color-zinc-700: #cdd0ca;
-  --color-zinc-800: #e4e6e0;
-  --color-zinc-900: #ffffff;
-  --color-zinc-950: #f5f6f2;
+.paper,
+.stage {
+  color-scheme: dark;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #c8c8cd;
+  --color-zinc-400: #a0a0a8;
+  --color-zinc-500: #74747c;
+  --color-zinc-600: #55555c;
+  --color-zinc-700: #38383d;
+  --color-zinc-800: #26262a;
+  --color-zinc-900: #151517;
+  --color-zinc-950: #0b0b0c;
 
-  /* said → ballpoint blue */
-  --color-emerald-100: #1a3a9e;
-  --color-emerald-200: #1c3fae;
-  --color-emerald-300: #1f43b8;
-  --color-emerald-400: #2147c0;
-  --color-emerald-500: #2a53d4;
+  /* said → tick green */
+  --color-emerald-100: #d3fbe4;
+  --color-emerald-200: #a8f5c9;
+  --color-emerald-300: #74eea9;
+  --color-emerald-400: #3ee68b;
+  --color-emerald-500: #22c96f;
 
-  /* maybe / brand → highlighter (bg) with dark ochre text */
-  --color-amber-100: #5c4300;
-  --color-amber-200: #634900;
-  --color-amber-300: #6e5100;
-  --color-amber-400: #ffe34d;
-  --color-amber-500: #f2c500;
+  /* brand time / unclear → amber */
+  --color-amber-100: #fff3d1;
+  --color-amber-200: #ffe7a3;
+  --color-amber-300: #ffd76e;
+  --color-amber-400: #ffc53d;
+  --color-amber-500: #f0a800;
 
-  /* missed / forbidden → red pen */
-  --color-red-100: #8c1d14;
-  --color-red-200: #9a2116;
-  --color-red-300: #ab2618;
-  --color-red-400: #c22d1d;
-  --color-red-500: #d83a2c;
-  --color-red-600: #c42e20;
-  --color-red-900: #fde7e3;
+  /* REC / missed / forbidden → red */
+  --color-red-100: #ffe1df;
+  --color-red-200: #ffc4bf;
+  --color-red-300: #ff9b93;
+  --color-red-400: #ff6a60;
+  --color-red-500: #ff453a;
+  --color-red-600: #e0362c;
+  --color-red-900: #3d0f0c;
 
-  /* links / info → ink blue */
-  --color-sky-100: #163a8a;
-  --color-sky-200: #183f96;
-  --color-sky-300: #1b45a3;
-  --color-sky-400: #2147c0;
-  --color-sky-500: #2a53d4;
+  /* info / back to script */
+  --color-sky-100: #dfefff;
+  --color-sky-200: #c2e0ff;
+  --color-sky-300: #97cbff;
+  --color-sky-400: #64b5ff;
+  --color-sky-500: #3a9bff;
 
-  --color-violet-200: #4b2a7a;
-  --color-violet-500: #7c55c4;
+  --color-violet-200: #ddd0ff;
+  --color-violet-500: #9b7bff;
 
   background: var(--color-zinc-950);
   color: var(--color-zinc-100);
 }
 
-/* The viewfinder: dark, so overlays read on top of video. */
 .stage {
-  color-scheme: dark;
-  --color-zinc-50: #fafafa;
-  --color-zinc-100: #f2f2f2;
-  --color-zinc-200: #e1e1e1;
-  --color-zinc-300: #cfcfcf;
-  --color-zinc-400: #a5a5a5;
-  --color-zinc-500: #7d7d7d;
-  --color-zinc-600: #5b5b5b;
-  --color-zinc-700: #3f3f3f;
-  --color-zinc-800: #2a2a2a;
-  --color-zinc-900: #1b1b1b;
-  --color-zinc-950: #0a0a0a;
-
-  --color-emerald-100: #dbe4ff;
-  --color-emerald-200: #c3d2ff;
-  --color-emerald-300: #9fb6ff;
-  --color-emerald-400: #8aa6ff;
-  --color-emerald-500: #5b7fff;
-
-  --color-amber-100: #fff6c2;
-  --color-amber-200: #fff0a0;
-  --color-amber-300: #ffe873;
-  --color-amber-400: #ffe34d;
-  --color-amber-500: #f2c500;
-
-  --color-red-100: #ffe1dd;
-  --color-red-200: #ffc6bf;
-  --color-red-300: #ff9e93;
-  --color-red-400: #ff6f61;
-  --color-red-500: #e5372a;
-  --color-red-600: #d72c1f;
-  --color-red-900: #4a0f0a;
-
-  --color-sky-100: #dce9ff;
-  --color-sky-200: #c2d8ff;
-  --color-sky-300: #9cc0ff;
-  --color-sky-400: #6fa2ff;
-  --color-sky-500: #3d7dff;
   background: #000;
-  color: var(--color-zinc-100);
 }
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "tnum" 0;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
   background: var(--color-zinc-950);
   color: var(--color-zinc-100);
 }
@@ -134,35 +94,59 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Index card: white, red top rule, faint blue ruled lines behind the lines of text. */
+/* Cards (script segments etc.): a dark raised panel with a hairline edge. */
 .index-card {
-  background-color: #fff;
-  border-top: 3px solid var(--color-rule);
-  box-shadow: 0 1px 0 rgba(23, 24, 26, 0.06), 0 0 0 1px rgba(23, 24, 26, 0.08);
+  background: linear-gradient(180deg, #19191c, #151517);
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 }
 .ruled {
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--color-ruled) 31px, var(--color-ruled) 32px);
+  background-image: none;
 }
 
-/* Highlighter swipe behind text (being heard / brand time). */
+/* Glass panel over video. */
+.glass {
+  background: var(--color-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Marker behind text (being heard / brand time). */
 .highlight {
-  background: linear-gradient(transparent 12%, #ffe34d 12%, #ffe34d 88%, transparent 88%);
+  background: linear-gradient(transparent 8%, var(--color-cue) 8%, var(--color-cue) 92%, transparent 92%);
+  color: #111 !important;
+  border-radius: 3px;
+  padding: 0 0.12em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 /* Viewfinder corner marks. */
 .vf-corners {
+  --c: rgba(255, 255, 255, 0.7);
   background:
-    linear-gradient(#fff, #fff) top left / 28px 2px no-repeat,
-    linear-gradient(#fff, #fff) top left / 2px 28px no-repeat,
-    linear-gradient(#fff, #fff) top right / 28px 2px no-repeat,
-    linear-gradient(#fff, #fff) top right / 2px 28px no-repeat,
-    linear-gradient(#fff, #fff) bottom left / 28px 2px no-repeat,
-    linear-gradient(#fff, #fff) bottom left / 2px 28px no-repeat,
-    linear-gradient(#fff, #fff) bottom right / 28px 2px no-repeat,
-    linear-gradient(#fff, #fff) bottom right / 2px 28px no-repeat;
-  opacity: 0.55;
+    linear-gradient(var(--c), var(--c)) top left / 26px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 2px 26px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 26px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 2px 26px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 26px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 2px 26px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 26px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 2px 26px no-repeat;
+  opacity: 0.6;
+}
+
+/* Soft film grain over the sample frame. */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  mix-blend-mode: overlay;
 }
 
 .safe-top {
@@ -173,27 +157,55 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ballpoint);
+  outline: 2px solid var(--color-tick);
   outline-offset: 2px;
 }
 
-/* A tick being written: the one deliberate motion. */
+/* A tick landing: the one deliberate motion. */
 @keyframes ink {
   0% {
-    transform: scale(0.6);
+    transform: scale(0.5);
     opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
   }
   100% {
     transform: scale(1);
-    opacity: 1;
   }
 }
 .pop {
-  animation: ink 0.28s ease-out;
+  animation: ink 0.32s ease-out;
+}
+@keyframes rise {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.rise {
+  animation: rise 0.35s ease-out both;
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .pop,
-  .animate-pulse {
+  .rise,
+  .animate-pulse,
+  .blink {
     animation: none !important;
   }
 }

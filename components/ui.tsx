@@ -38,7 +38,7 @@ export function StatusIcon({ status, className = "" }: { status: ItemStatus; cla
     status === "said"
       ? "border-emerald-400 text-emerald-400"
       : status === "maybe"
-        ? "border-amber-500 bg-amber-400 text-amber-100"
+        ? "border-amber-400 bg-amber-400 text-zinc-950"
         : status === "forbidden"
           ? "border-red-500 bg-red-500 text-white"
           : "border-zinc-600 text-transparent";
@@ -53,7 +53,7 @@ export function StatusIcon({ status, className = "" }: { status: ItemStatus; cla
   );
 }
 
-const BTN = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-[15px] font-medium transition-colors disabled:opacity-40";
+const BTN = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-semibold transition-colors disabled:opacity-40";
 const VARIANTS = {
   primary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-300",
   record: "bg-red-500 text-white hover:bg-red-600",
@@ -92,9 +92,9 @@ export function LinkButton({ href, children, variant = "primary", className = ""
   );
 }
 
-/** A plain sheet: white, hairline edge. Index cards (script segments) use .index-card instead. */
+/** A plain dark panel, hairline edge. Index cards (script segments) use .index-card instead. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-md border border-zinc-800 bg-zinc-900 p-4 ${className}`}>{children}</div>;
+  return <div className={`rounded-2xl border border-zinc-800 bg-zinc-900 p-4 ${className}`}>{children}</div>;
 }
 
 export function Spinner({ label }: { label?: string }) {

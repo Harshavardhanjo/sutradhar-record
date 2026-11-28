@@ -1,3 +1,16 @@
+# Design: "pro camera app" (28 Nov 2026)
+
+Replaces the earlier "cue card beside the viewfinder" paper look (kept below for history). The user found the paper/typewriter look weak.
+
+- **One dark theme** on every page: page `#0b0b0c`, cards `#151517`, hairlines `#26262a`, text `#f4f4f5`.
+- **Type:** Geist for everything, big and tight (-0.02 to -0.035em on headlines); Geist Mono for timecodes, counters and small labels.
+- **Status colours read like camera overlays:** tick green `#3ee68b` = said; amber `#ffc53d` = brand time / unclear (?) / being heard (marker behind text); REC red `#ff453a` = recording, missed, ruled out; sky `#64b5ff` = "back to script".
+- **Over video:** glass panels (blurred, 62% black, hairline), a pill kicker above one big prompter line right under the lens, rails at the edges, nothing over the face.
+- **Motion:** a tick "pops" in; a new prompter line rises in. Nothing else moves. Reduced-motion respected.
+- **Home** leads with the product itself: the sample plays in the hero.
+
+---
+
 # Design: "cue card beside the viewfinder" (29 Nov 2026)
 
 Process follows Anthropic's public `frontend-design` skill (github.com/anthropics/skills): ground the design in the subject, plan tokens, check the plan against generic AI defaults, build, then critique from screenshots.
