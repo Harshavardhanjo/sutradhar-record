@@ -6,6 +6,7 @@ import { DEMO_ITEMS, DEMO_BRIEF, DEMO_SCRIPT } from "../lib/demo";
 import { isVerbatim } from "../lib/match/transcript";
 import { parseScript } from "../lib/script/parse";
 import { SegmentTracker } from "../lib/match/segments";
+import * as framing from "../lib/framing";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -126,6 +127,25 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
   eq(e.coverage["s2-p2"].status, "said", "pointer said with extra words");
   eq(isVerbatim(e.coverage["s2-p2"].evidenceQuote, e.text), true, "script_match evidence verbatim");
   eq(e.peekPartial("tell me your summer routine").has("s4-p1"), true, "hearing state from interim");
+}
+
+// ---- framing coach ----
+{
+  const { assess, FramingCoach } = framing;
+  const ok = { x: 0.38, y: 0.18, w: 0.24, h: 0.32 };
+  eq(assess(ok, "handheld"), null, "framing: well framed → no cue");
+  eq(assess(null, "handheld")?.issue, "no_face", "framing: no face");
+  eq(assess({ x: 0.2, y: 0.05, w: 0.6, h: 0.7 }, "handheld")?.text, "Hold the phone a bit further away", "framing: too close (phone)");
+  eq(assess({ x: 0.45, y: 0.3, w: 0.08, h: 0.1 }, "fixed")?.text, "Come a little closer", "framing: too far (laptop)");
+  eq(assess({ x: 0.38, y: 0.0, w: 0.24, h: 0.32 }, "handheld")?.issue, "head_cut", "framing: head cut off");
+  eq(assess({ x: 0.7, y: 0.2, w: 0.24, h: 0.32 }, "handheld")?.text, "Move the phone to your left", "framing: off to one side (phone)");
+  eq(assess({ x: 0.7, y: 0.2, w: 0.24, h: 0.32 }, "fixed")?.text, "Move a little to your right", "framing: off to one side (laptop)");
+  const coach = new FramingCoach("handheld");
+  const far = { x: 0.45, y: 0.3, w: 0.08, h: 0.1 };
+  eq(coach.update(far, 0), null, "framing: no cue before it persists");
+  eq(coach.update(far, 900)?.issue, "too_far", "framing: cue after ~0.8 s");
+  eq(coach.update(ok, 1000)?.issue, "too_far", "framing: cue holds briefly after fixing");
+  eq(coach.update(ok, 1600), null, "framing: cue clears once fixed");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

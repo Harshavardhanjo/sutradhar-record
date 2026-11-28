@@ -240,3 +240,18 @@ The user: creators record with a camera, and the live feed is pulled into a lapt
   - Both need a paid tier for one call every 2 s.
   - Their Tamil-English judgement is unproven. Verified quotes mean the risk is more "?" marks, not false ticks.
   - **Not enabled until benchmarked** with `scripts/judge-latency.ts` and `npm run eval`.
+
+## 2026-11-29: Framing tips while recording (user request)
+- **Idea (user):** while vlogging with a phone held out, tell me live to "move the phone a bit" or "move back". Real time, no LLM.
+- **Built:** on-device face detection with **MediaPipe Tasks Vision, BlazeFace short-range** (`@mediapipe/tasks-vision` 1.2.3).
+  - It's built for selfie and webcam distance, runs in the browser at about 10 checks a second, and costs ~3–7 ms per frame on a Pixel 6 (Google's benchmark). Nothing is uploaded.
+  - WASM comes from jsDelivr, pinned to the installed version. The model comes from Google's model storage, with the Hugging Face copy from the docs as a fallback.
+- **Rules** (`lib/framing.ts`, unit-tested), computed on the raw camera frame:
+  - no face for 1.5 s → "I can't see your face";
+  - face height > 60% of the frame → too close; < 13% → too far;
+  - head touching the top edge → cut off; face centre below 64% → too low;
+  - face centre outside 32–68% across → off to one side.
+- **Wording follows the setup.** Handheld phone: "Move the phone to your left", "Hold the phone a bit further away". Laptop or tripod: "Move a little to your right", "Tilt the camera up a little".
+- **No flicker:** a cue shows only after the issue lasts ~0.8 s and clears ~0.5 s after it's fixed. It sits just below the prompter line, away from the face area.
+- **Toggle:** "Framing tips" in the record screen settings, on by default and remembered. `?sim=1&framing=1` runs the detector on the fake camera for testing.
+- **Not yet tested with a real face.** The thresholds may need tuning after the first phone and laptop runs.

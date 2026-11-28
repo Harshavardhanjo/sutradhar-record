@@ -11,6 +11,8 @@ import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass }
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
+import { FramingCoach, type FramingCue } from "@/lib/framing";
+import { detectFace, loadFaceDetector } from "@/lib/faceDetect";
 import type { Beat, Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
 
 type Phase = "setup" | "live" | "stopping" | "done";
@@ -46,6 +48,7 @@ function Recorder() {
   const search = useSearchParams();
   const pickupOf = search.get("pickup");
   const sim = search.get("sim") === "1";
+  const framingTest = search.get("framing") === "1"; // run the face detector even on the simulated camera
   const debug = sim || search.get("debug") === "1";
   const router = useRouter();
   const { project, update } = useProject(id);
@@ -72,6 +75,9 @@ function Recorder() {
   const [deviceList, setDeviceList] = useState<DeviceList>({ cameras: [], mics: [] });
   const [showDevices, setShowDevices] = useState(false);
   const [mirrorPref, setMirrorPref] = useState<boolean | null>(null);
+  // framing coach (on-device face detection): "move the phone to your left", "come a little closer"…
+  const [framingOn, setFramingOn] = useState(true);
+  const [framingCue, setFramingCue] = useState<FramingCue | null>(null);
   const vibeRef = useRef(false);
   vibeRef.current = vibeOn;
   const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
@@ -145,7 +151,46 @@ function Recorder() {
 
   useEffect(() => {
     setDevices(savedDevices());
+    setFramingOn(localStorage.getItem("sr:framing") !== "off");
   }, []);
+
+  useEffect(() => {
+    if (!framingOn || audioOnly || (sim && !framingTest) || phase === "done") {
+      setFramingCue(null);
+      return;
+    }
+    let stop = false;
+    let raf = 0;
+    let last = 0;
+    // phone held in the hand vs laptop / tripod camera: changes how the advice is worded
+    const handheld = !devices.videoId && navigator.maxTouchPoints > 0 && window.innerWidth < 1024;
+    const coach = new FramingCoach(handheld ? "handheld" : "fixed");
+    loadFaceDetector().then((det) => {
+      if (!det || stop) return;
+      const tick = (t: number) => {
+        if (stop) return;
+        const v = videoEl.current;
+        if (v && t - last >= 100) {
+          last = t;
+          try {
+            const { face, ok } = detectFace(det, v, t);
+            if (ok) {
+              const cue = coach.update(face, t);
+              setFramingCue((prev) => (prev?.issue === cue?.issue ? prev : cue));
+            }
+          } catch {
+            /* a dropped frame is fine */
+          }
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+    return () => {
+      stop = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [framingOn, audioOnly, sim, framingTest, phase, devices.videoId]);
 
   useEffect(() => {
     if (phase !== "setup" || !project || !permReady) return;
@@ -637,6 +682,17 @@ function Recorder() {
             <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
               <input type="checkbox" checked={vibeOn} onChange={(e) => setVibeOn(e.target.checked)} /> Vibrate cues
             </label>
+            <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
+              <input
+                type="checkbox"
+                checked={framingOn}
+                onChange={(e) => {
+                  setFramingOn(e.target.checked);
+                  localStorage.setItem("sr:framing", e.target.checked ? "on" : "off");
+                }}
+              />{" "}
+              Framing tips
+            </label>
           </div>
         )}
         {phase === "setup" && showDevices && (
@@ -717,6 +773,19 @@ function Recorder() {
         )}
       </div>
 
+
+      {framingCue && (
+        <div className="pointer-events-none absolute inset-x-0 top-[34%] z-10 flex justify-center px-4" role="status" aria-live="polite">
+          <p className="flex items-center gap-3 rounded-sm bg-black/70 px-4 py-2 text-lg font-semibold text-white backdrop-blur-sm lg:text-2xl">
+            {framingCue.arrow && (
+              <span className="text-amber-300" aria-hidden>
+                {{ up: "↑", down: "↓", left: "←", right: "→", in: "+", out: "−" }[framingCue.arrow]}
+              </span>
+            )}
+            {framingCue.text}
+          </p>
+        </div>
+      )}
 
       {/* wide screens: parts of the video on the left edge, this part's points on the right edge */}
       {scriptMode && (
