@@ -188,7 +188,7 @@ export function SampleFrame({
         </>
       )}
 
-      {/* the wrap: what's missing before she packs up */}
+      {/* the wrap: what's missing before packing up */}
       {snap.phase === "wrap" && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-[3cqw]">
           <div className="glass rise w-full max-w-[62cqw] rounded-2xl p-[2.4cqw] text-[clamp(11px,1.55cqw,22px)]">
@@ -238,7 +238,7 @@ function MissingRow({ item, heard, status }: { item: MustSayItem; heard?: string
       <span className="min-w-0">
         <span className="block font-medium text-white">{pointerText(item)}</span>
         <span className={own ? "text-zinc-400" : "text-amber-300"}>
-          {own ? "Her own point · her call" : `Brand line · must fix${heard ? ` · heard “${heard}”` : ""}`}
+          {own ? "Own point · the creator's call" : `Brand line · must fix${heard ? ` · heard “${heard}”` : ""}`}
         </span>
       </span>
     </li>
@@ -282,7 +282,7 @@ function Proof({ snap, replay }: { snap: Snapshot; replay: Replay }) {
         </ul>
         {brandSeg && (
           <p className="mt-[1cqw] text-zinc-400">
-            Her script: {ownSaid} of {own.length} points{skipped.length ? `. Skipped: “${pointerText(skipped[0])}”` : ""}
+            Own script: {ownSaid} of {own.length} points{skipped.length ? `. Skipped: “${pointerText(skipped[0])}”` : ""}
           </p>
         )}
       </div>

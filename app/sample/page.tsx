@@ -1,6 +1,6 @@
 "use client";
 // The guided samples: one click, no mic, no camera, no login.
-//   1. A real creator: a real CC BY YouTube review with her talking points as a script.
+//   1. A real creator: a real CC BY talking-head video with the talking points as a script.
 //   2. A brand deal: the animated NimbuFresh take (made-up brand) with the brand-line checks.
 // See lib/replay.ts for what is real and what is recorded.
 import Link from "next/link";
@@ -120,7 +120,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
               &ldquo;{def.video.credit.title}&rdquo;
             </a>{" "}
             by {def.video.credit.channel}, {def.video.credit.licence}, played from YouTube and unchanged. OnCue&apos;s overlay is added on top; the talking points are
-            ours, written as her notes. Not affiliated with or endorsed by the creator.
+            ours, written as the creator's notes. Not affiliated with or endorsed by the creator.
           </p>
         )}
       </section>

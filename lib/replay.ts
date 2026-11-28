@@ -157,7 +157,7 @@ export class Replay {
       this.prevShown.set(id, c.status);
       if (c.status === "said" && before !== "said") {
         const ai = this.judgedIds.get(id);
-        const how = ai !== undefined ? "AI judged the meaning, quoting her words" : "matched on the device · instant";
+        const how = ai !== undefined ? "AI judged the meaning, quoting the exact words" : "matched on the device · instant";
         this.snap.feed.push({ t, icon: "✓", text: this.label(id), how, tone: "said" });
       } else if (c.status === "maybe") {
         this.snap.feed.push({ t, icon: "?", text: `${this.label(id)}: heard “${c.heard ?? ""}”`, how: c.source === "exact" ? "digits don't match, not ticked" : "AI not sure yet, so no tick", tone: "maybe" });
@@ -189,14 +189,14 @@ export class Replay {
         if (s.segId !== e.seg) {
           s.segId = e.seg;
           this.engine.beatEvents.push({ beatId: e.seg, atMs: e.t, via: "auto" });
-          if (s.phase !== "pickup") s.feed.push({ t: e.t, icon: "→", text: this.project.beats.find((b) => b.id === e.seg)?.title ?? e.seg, how: "followed her to this part", tone: "seg" });
+          if (s.phase !== "pickup") s.feed.push({ t: e.t, icon: "→", text: this.project.beats.find((b) => b.id === e.seg)?.title ?? e.seg, how: "followed the creator to this part", tone: "seg" });
         }
         if (s.phase === "intro") s.phase = "live";
         break;
       }
       case "off":
         s.offScript = e.on;
-        if (e.on) s.feed.push({ t: e.t, icon: "↩", text: "Off script: nudged back", how: "nothing she said matches the script", tone: "back" });
+        if (e.on) s.feed.push({ t: e.t, icon: "↩", text: "Off script: nudged back", how: "nothing said matches the script", tone: "back" });
         break;
       case "partial": {
         const text = this.words[e.line].slice(0, e.words).map((w) => w.w).join(" ");
