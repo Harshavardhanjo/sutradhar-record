@@ -7,7 +7,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { SampleFrame, usePlayer } from "@/components/SampleFrame";
+import { CALLOUTS, SampleFrame, usePlayer } from "@/components/SampleFrame";
+import { cueOf } from "@/components/hud";
 import { Logo } from "@/components/Logo";
 import type { SampleDef } from "@/lib/replay";
 import { REAL } from "@/lib/samples/real";
@@ -95,18 +96,45 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
   return (
     <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
       <section aria-label="Sample shoot">
-        <SampleFrame snap={snap} replay={replay} ytRef={yt} showPlay={!started} onPlay={start} />
-        {/* what OnCue hears: for viewers of the sample only (the creator's screen never shows it) */}
-        <p className="mt-2 min-h-6 truncate px-1 text-sm text-zinc-400" aria-live="off">
-          {snap.caption ? (
-            <>
-              <span className="font-mono text-xs uppercase tracking-wider text-zinc-600">OnCue hears </span>
-              {snap.caption}
-            </>
-          ) : (
-            <span className="text-zinc-700"> </span>
-          )}
+        <p className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1">
+          <span className="text-sm font-semibold text-zinc-100">{def.who.name === "The creator" ? "The creator's" : `${def.who.name}'s`} screen while {def.who.they} records</span>
+          <span className="text-xs text-zinc-500">what OnCue shows {def.who.they === "she" ? "her" : def.who.they === "he" ? "him" : "them"} under the camera lens</span>
         </p>
+        <SampleFrame snap={snap} replay={replay} ytRef={yt} showPlay={!started} onPlay={start} />
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-zinc-500">
+          {CALLOUTS.map((c, i) => (
+            <span key={c}>
+              <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-sky-400 text-[10px] font-bold text-zinc-950">{i + 1}</span>
+              {c}
+            </span>
+          ))}
+        </p>
+        {/* what the creator is saying, for people watching the sample (never on the creator's own screen) */}
+        <div className="mt-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-semibold text-zinc-100">What {def.who.name === "The creator" ? "she" : def.who.name} is saying</span>
+            <span className="text-xs text-zinc-500">live, as OnCue hears it · <span className="rounded bg-emerald-400/20 px-1 text-emerald-300">green</span> = words that ticked a point</span>
+          </p>
+          <p className="mt-1.5 min-h-[3.4rem] text-base leading-relaxed text-zinc-200 lg:text-lg">
+            {snap.spoken.length === 0 ? (
+              <span className="text-zinc-600">{snap.checking ? "Not recording yet: the before-you-start check is on screen." : snap.phase === "verdict" ? "Stopped. The verdict is on screen." : "Press play: her words appear here as she talks."}</span>
+            ) : (
+              snap.spoken.map((w, i) => (
+                <span key={i}>
+                  <span className={w.hit ? "rounded bg-emerald-400/20 text-emerald-200" : i < snap.spoken.length - 24 ? "text-zinc-500" : ""}>{w.w}</span>
+                  {w.last && w.hit && (
+                    <span className="pop mx-1 inline-block rounded-full bg-emerald-400 px-2 align-middle text-xs font-semibold text-zinc-950">
+                      ✓ {(() => {
+                        const it = replay.project.items.find((x) => x.id === w.hit);
+                        return it ? cueOf(it) : "";
+                      })()}
+                    </span>
+                  )}{" "}
+                </span>
+              ))
+            )}
+          </p>
+        </div>
         {/* chapter bar */}
         <div className="mt-2 flex gap-1" role="tablist" aria-label="Chapters">
           {steps.map((s, i) => {

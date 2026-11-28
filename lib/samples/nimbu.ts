@@ -8,6 +8,7 @@ const WORD_MS = 330;
 const FINAL_LAG = 350;
 const JUDGE_LAG = 1000; // recorded AI answers land ~1 s after the finished text (measured p50 ≈ 1.0–1.4 s)
 const HOLD = 5200; // verdict on screen between takes
+const PRE = 7000; // the before-you-start check is on screen before the first take
 
 type Line = { text: string; judge?: { itemId: string; quote: string }[]; gapAfter?: number };
 type TakeDef = { partId: string; lines: Line[] };
@@ -62,7 +63,7 @@ function layout() {
   const lines: SampleLine[] = [];
   const events: SampleEvent[] = [];
   const takes: SampleTake[] = [];
-  let t = 1500;
+  let t = PRE;
   for (const tk of TAKES) {
     const start = t;
     t += 700;
@@ -104,8 +105,15 @@ export const NIMBU: SampleDef = {
     title: "A sponsored vlog, part by part",
     body: "A creator shoots her cricket vlog one part at a time. NimbuFresh (a made-up brand) paid for part 3 and gave six lines she must say, one of them a promo code. Watch the prompter, the verdict after each take, and the retake.",
   },
+  who: { name: "The creator", they: "she" },
+  precheck: [
+    { label: "Framing", ok: "Centred, eyes on the top third" },
+    { label: "Light", warn: "The sun is behind you. Turn to face it.", ok: "Even light on your face", fixAt: 3600 },
+    { label: "Sound", ok: "Quiet enough to record" },
+  ],
   steps: [
-    { at: 0, title: "One part at a time", body: "She picks “Story” from her shot list. The prompter shows how to open it, then each point as a short cue, ticking off as she says it in her own words." },
+    { at: 0, title: "Before she starts", body: "Her shot is checked on her device. The sun is behind her, so OnCue says turn to face it; she turns, and the light check goes green. Then a short brief of the part." },
+    { at: tk[0].start, title: "One part at a time", body: "She picks “Story” from her shot list. The prompter shows how to open it, then each point as a short cue, ticking off as she says it in her own words." },
     { at: tk[0].stop, title: "The take verdict", body: "She stops. Every point in this part was said, so OnCue keeps the take and moves her on to the next part." },
     { at: tk[1].start + 1, title: "Brand time", body: "The sponsor part. The prompter shows the brand's lines one at a time, in amber. Codes, prices and links must be said exactly." },
     { at: tk[1].start + 9000, title: "Strict where it matters", body: "She says “NIMBU 25”. The code is NIMBU20, so it is not ticked: the prompter shows what it heard and asks her to say it again, exactly." },

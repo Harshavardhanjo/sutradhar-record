@@ -310,3 +310,16 @@ User: creators "don't talk through the full video. They have separate parts that
   - Viewers of the sample see "OnCue hears …" below the frame; it is never on the creator's screen.
   - An AI answer landing up to 4 s after stop counts for that take (the record screen's double-check after stop does the same).
 - **Not done (open):** off-script nudges in part mode (the tracker isn't used there); choosing a different kept take from the take log; an editor-facing export of the shot list (takes per part).
+
+
+## Before-you-start check, cleaner prompter, a sample judges can read (28 Nov 2026)
+User: the on-screen UI was "very bad", nothing told judges that the overlay is what the creator sees or what she's saying, and the product should guide the creator *before* a session too: "positioning herself, lighting… a small before-start summary of what to talk". Approved: "Yes, build all three".
+- **Prompter strip.** The part prompter is now one translucent strip across the top (part n/N, progress dots, time vs target, the big cue, the next cue small, a thin time line). The shot list shows only between takes; during a take, a small checklist in the bottom-right corner. Nothing sits over the face.
+- **Before you start (record screen, on the device, nothing sent):**
+  - *Framing:* the existing face detector + framing coach, plus an "eyes about here" guide line.
+  - *Light:* `lib/shootcheck.ts` samples the frame at 64×36 and compares face vs background and left vs right half of the face: too dark (<60), washed out (>235), backlit (background brighter by >45), one side in shadow (halves differ by >40). A new verdict must hold ~1 s.
+  - *Sound:* a Web Audio meter on the mic stream; the room floor (20th percentile dBFS) over ~4 s: dead mic (peak < −70), noisy (floor > −42). If the browser keeps audio asleep, "Tap to test the mic".
+  - *Brief:* the part, its target time, the opening line, then its cues in order (or the whole video's parts for a one-take shoot).
+  Thresholds are first guesses, unit-tested as rules, and not yet tuned on real rooms.
+- **Sample, for judges:** a label "Michelle's screen while she records · what OnCue shows her under the camera lens"; numbered callouts (① her next point, ② what's left, ③ time on this part) during the first take plus a legend; a "What Michelle is saying" panel under the video where the words that ticked a point turn green with a "✓ cue" tag, from the engine's confirmed quote spans; the before-you-start check plays before the first take (an example reading, since a YouTube video's pixels can't be read; the brand-deal sample shows "sun behind you" being fixed).
+- Real-sample answers re-recorded after the timeline shift: same outcome (9/10, the London point missing).

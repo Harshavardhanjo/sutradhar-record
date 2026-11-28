@@ -40,6 +40,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
       p.seekTo(Math.max(0, (t - tk.videoOffset) / 1000), true);
       if (play) p.playVideo();
       else p.pauseVideo();
+      p.unloadModule?.("captions"); // YouTube may bring its captions back after a seek
     },
     [def, takeAt],
   );
@@ -69,7 +70,8 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
           } else videoTo(h.next, true);
         }
       } else {
-        const k = takeAt(tRef.current);
+        const before = takeAt(tRef.current);
+        const k = before;
         const tk = def.takes[k];
         const p = yt.current;
         if (tk && def.video && p && tk.videoOffset !== undefined && tk.videoEnd !== undefined && tRef.current < tk.videoEnd) {
@@ -77,6 +79,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
           if (v > tRef.current - 50 && v < tk.stop) tRef.current = v; // follow the video (it may buffer)
           if (tRef.current >= tk.videoEnd) p.pauseVideo();
         } else tRef.current += dt;
+        if (before < 0 && takeAt(tRef.current) >= 0) videoTo(tRef.current, true); // the check is done: roll
         // reached the end of a take: show the verdict and hold
         for (let i = 0; i < def.takes.length; i++) {
           const x = def.takes[i];
@@ -110,15 +113,15 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
       if (ended >= 0) {
         hold.current = { until: performance.now() + def.takes[ended].hold, next: def.takes[ended + 1]?.start ?? def.total };
         yt.current?.pauseVideo();
-      } else videoTo(Math.max(t, def.takes[0].start), play);
+      } else videoTo(Math.max(t, def.takes[0].start), play && t >= def.takes[0].start);
       setSnap(replay.at(t));
     },
     [def, replay, videoTo],
   );
   const play = useCallback(() => {
     if (tRef.current >= def.total || tRef.current < 0) {
-      seek(def.takes[0].start, true);
-    } else if (!hold.current) videoTo(tRef.current, true);
+      seek(0, true); // from the before-you-start check
+    } else if (!hold.current && tRef.current >= def.takes[0].start) videoTo(tRef.current, true);
     setPlaying(true);
   }, [def, seek, videoTo]);
   const pause = useCallback(() => {
@@ -233,6 +236,8 @@ export function SampleFrame({ snap, replay, ytRef, onPlay, showPlay }: { snap: S
         </>
       )}
 
+      {snap.checking && <PreShoot snap={snap} replay={replay} />}
+      {live && snap.take === 0 && elapsed > 1200 && elapsed < 12_000 && <Callouts />}
       {snap.phase === "verdict" && <Verdict snap={snap} replay={replay} />}
       {snap.phase === "proof" && <ShotList snap={snap} replay={replay} />}
 
@@ -363,5 +368,69 @@ function ShotList({ snap, replay }: { snap: Snapshot; replay: Replay }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Numbered labels on the overlay during the first take, for people watching the sample. */
+export const CALLOUTS = ["Her next point to say, under the lens", "What's left in this part", "Time on this part"];
+function Callouts() {
+  const pin = (n: number, cls: string, label: string) => (
+    <div className={`rise pointer-events-none absolute z-20 flex items-center gap-[0.6cqw] ${cls}`}>
+      <span className="flex h-[2.2cqw] min-h-4 w-[2.2cqw] min-w-4 items-center justify-center rounded-full bg-sky-400 text-[clamp(9px,1.3cqw,18px)] font-bold text-zinc-950 shadow-lg">{n}</span>
+      <span className="rounded-md bg-sky-400 px-[0.7cqw] py-[0.2cqw] text-[clamp(9px,1.25cqw,17px)] font-semibold text-zinc-950 shadow-lg">{label}</span>
+    </div>
+  );
+  return (
+    <>
+      {pin(1, "left-[3cqw] top-[10cqw]", "Her next point")}
+      {pin(2, "right-[24cqw] bottom-[8cqw] hidden @2xl:flex", "What's left")}
+      {pin(3, "right-[3cqw] top-[10cqw]", "Time on this part")}
+    </>
+  );
+}
+
+/** The before-you-start check, as the record screen shows it (here: an example reading for this shot). */
+function PreShoot({ snap, replay }: { snap: Snapshot; replay: Replay }) {
+  const { def, project } = replay;
+  const part = project.beats.find((b) => b.id === def.takes[0].partId);
+  const pts = part ? partItems(project, part.id) : [];
+  const rows = def.precheck.map((r) => {
+    const warn = !!r.warn && (r.fixAt === undefined || snap.t < r.fixAt);
+    return { label: r.label, warn, text: warn ? r.warn! : r.ok };
+  });
+  const toFix = rows.filter((r) => r.warn).length;
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-x-[8%] top-[36%] z-[8] border-t border-dashed border-white/35" aria-hidden>
+        <span className="absolute -top-[1.8cqw] left-0 text-[clamp(8px,1.05cqw,14px)] uppercase tracking-widest text-white/60">eyes about here</span>
+      </div>
+      <div className="absolute inset-x-[6cqw] bottom-[3cqw] z-20">
+        <div className="glass rise rounded-[1.4cqw] p-[1.6cqw] text-[clamp(9px,1.3cqw,18px)]">
+          <div className="flex items-baseline justify-between">
+            <span className="font-mono uppercase tracking-widest text-zinc-400">Before you start</span>
+            <span className={`font-semibold ${toFix ? "text-amber-300" : "text-emerald-300"}`}>{toFix ? `${toFix} to fix` : "All set ✓"}</span>
+          </div>
+          <div className="mt-[0.8cqw] grid grid-cols-3 gap-[0.8cqw]">
+            {rows.map((r) => (
+              <div key={r.label} className={`flex items-start gap-[0.6cqw] rounded-[0.8cqw] px-[1cqw] py-[0.6cqw] ${r.warn ? "bg-amber-400/15" : "bg-white/[.05]"}`}>
+                <span className={`font-bold ${r.warn ? "text-amber-300" : "text-emerald-400"}`}>{r.warn ? "!" : "✓"}</span>
+                <span>
+                  <span className="block font-semibold text-zinc-100">{r.label}</span>
+                  <span className={r.warn ? "text-amber-100" : "text-zinc-400"}>{r.text}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          {part && (
+            <p className="mt-[0.8cqw] border-t border-white/10 pt-[0.8cqw] text-zinc-300">
+              <span className="font-semibold text-white">{part.title}</span>
+              {part.targetSec ? <span className="text-zinc-400">{` · about ${part.targetSec}s`}</span> : null}
+              {part.opener ? <span className="italic text-zinc-200">{` · open with “${part.opener}”`}</span> : null}
+              {pts.length > 0 && <span className="text-emerald-300">{` · then ${pts.map((i) => cueOf(i)).join(" → ")}`}</span>}
+            </p>
+          )}
+        </div>
+      </div>
+    </>
   );
 }

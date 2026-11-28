@@ -1,12 +1,12 @@
 {
  "note": "Recorded by scripts/build-real-sample.ts: real shoot-prep AI + real engine + live AI judge (claude-haiku-5-5) per part take, on the clip's caption words.",
- "recordedAt": "2026-11-28T16:08:15.890Z",
+ "recordedAt": "2026-11-28T16:28:49.302Z",
  "finalLagMs": 350,
  "prep": {
   "parts": [
    {
     "id": "s1",
-    "opener": "So, first, why I'm finally starting this channel.",
+    "opener": "So, let me tell you why I'm finally doing this.",
     "targetSec": 24,
     "cues": [
      {
@@ -34,11 +34,11 @@
      },
      {
       "id": "s2-p2",
-      "cue": "Perform on stage a lot"
+      "cue": "Perform on stage often"
      },
      {
       "id": "s2-p3",
-      "cue": "Talent alone enough?"
+      "cue": "Thought talent was enough"
      },
      {
       "id": "s2-p4",
@@ -48,7 +48,7 @@
    },
    {
     "id": "s3",
-    "opener": "So here's what you can expect on this channel.",
+    "opener": "So, here's what you'll find on my channel.",
     "targetSec": 24,
     "cues": [
      {
@@ -57,7 +57,7 @@
      },
      {
       "id": "s3-p2",
-      "cue": "Ask to subscribe"
+      "cue": "Ask: subscribe"
      },
      {
       "id": "s3-p3",
@@ -69,7 +69,7 @@
  },
  "events": [
   {
-   "t": 9805,
+   "t": 17577,
    "kind": "judge",
    "res": {
     "covered": [
@@ -84,7 +84,7 @@
    }
   },
   {
-   "t": 13507,
+   "t": 20453,
    "kind": "judge",
    "res": {
     "covered": [
@@ -99,7 +99,7 @@
    }
   },
   {
-   "t": 29404,
+   "t": 37244,
    "kind": "judge",
    "res": {
     "covered": [
@@ -107,11 +107,6 @@
       "itemId": "s1-p2",
       "evidenceQuote": "i have been talking about starting a channel for years now",
       "confidence": "high"
-     },
-     {
-      "itemId": "s1-p3",
-      "evidenceQuote": "now that we're in lockdown",
-      "confidence": "medium"
      }
     ],
     "forbiddenHits": [],
@@ -119,7 +114,7 @@
    }
   },
   {
-   "t": 37116,
+   "t": 43504,
    "kind": "judge",
    "res": {
     "covered": [
@@ -134,7 +129,7 @@
    }
   },
   {
-   "t": 65753,
+   "t": 72615,
    "kind": "judge",
    "res": {
     "covered": [
@@ -149,7 +144,7 @@
    }
   },
   {
-   "t": 86111,
+   "t": 93114,
    "kind": "judge",
    "res": {
     "covered": [
@@ -164,7 +159,7 @@
    }
   },
   {
-   "t": 89706,
+   "t": 96827,
    "kind": "judge",
    "res": {
     "covered": [

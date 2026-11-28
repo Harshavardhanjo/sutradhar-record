@@ -176,6 +176,8 @@ export function SideRails(props: HudProps & { onJump?: (id: string) => void }) {
 
 // ---------------------------------------------------------------------------------------------------------
 // Part-by-part shooting: the creator records one part at a time. The prompter only ever shows THIS part.
+// Layout: one translucent strip across the top (like teleprompter glass), nothing over the face, a small
+// checklist in the bottom corner, the shot list only between takes.
 
 export type PartStatus = { kept?: boolean; takes: number };
 
@@ -201,38 +203,23 @@ function partInfo({ beats, items, coverage, partId }: Pick<PartHudProps, "beats"
   return { idx, part, next, own, left, done };
 }
 
-/** Thin time bar: time in this take against the part's target. Amber once it runs long. */
-function TimeBar({ elapsedMs, targetSec, inFrame }: { elapsedMs: number; targetSec?: number; inFrame?: boolean }) {
-  if (!targetSec) return null;
-  const f = elapsedMs / (targetSec * 1000);
-  const over = f > 1;
-  return (
-    <div className={`mx-auto flex items-center gap-[0.8em] ${inFrame ? "mt-[1cqw] w-[30cqw] text-[clamp(9px,1.2cqw,16px)]" : "mt-3 w-64 text-sm lg:w-80"}`}>
-      <div className="h-[0.35em] min-h-1 flex-1 overflow-hidden rounded-full bg-white/15">
-        <div className={`h-full rounded-full transition-[width] duration-500 ${over ? "bg-amber-400" : "bg-white/80"}`} style={{ width: `${Math.min(1, f) * 100}%` }} />
-      </div>
-      <span className={`font-mono tabular ${over ? "text-amber-300" : "text-zinc-300"}`}>
-        {Math.floor(elapsedMs / 1000)}s / {targetSec}s{over ? " · wrap up" : ""}
-      </span>
-    </div>
-  );
-}
-
 /**
- * The part prompter, right under the lens. Before the take: how to open the part. During: the next point as a
- * glanceable cue, the one after in grey. When the part is covered: "that's the part" and what comes next.
+ * The part prompter: one strip under the lens. Before the take: how to open the part. During: the next point as
+ * a glanceable cue, the one after in grey, progress dots and time against the part's target. When the part is
+ * covered: "that's the part" and what comes next.
  */
 export function PartPrompter(props: PartHudProps) {
   const { beats, coverage, hearing, live, elapsedMs, offScript, inFrame } = props;
-  const { idx, part, next, own, left, done } = partInfo(props);
+  const { idx, part, next, own, left } = partInfo(props);
   if (!part) return null;
   const brand = !!part.isIntegration;
   let tone: Tone = brand ? "brand" : "say";
-  let kicker = `Part ${idx + 1} of ${beats.length} · ${part.title}`;
+  let kicker = `${part.title}`;
   let line: string;
   let sub = "";
   const say = left[0];
   if (!live) {
+    kicker = `Up next · ${part.title}`;
     line = part.opener ? `“${part.opener}”` : say ? cueOf(say) : part.title;
     sub = part.opener ? "Open with this, then talk it through" : `${own.length} ${own.length === 1 ? "point" : "points"}`;
   } else if (offScript && say) {
@@ -243,7 +230,7 @@ export function PartPrompter(props: PartHudProps) {
     line = cueOf(say);
     const c = coverage[say.id];
     if (c?.status === "maybe" && c.heard && say.matchMode === "exact") sub = `Heard “${c.heard}”. Say it again, exactly.`;
-    else sub = left[1] ? `then: ${cueOf(left[1])}` : "last point in this part";
+    else sub = left[1] ? `then ${cueOf(left[1])}` : "last point in this part";
   } else {
     tone = "done";
     kicker = `✓ ${part.title} covered`;
@@ -251,67 +238,112 @@ export function PartPrompter(props: PartHudProps) {
     sub = next ? `Next: ${next.title}${next.opener ? ` — “${next.opener}”` : ""}` : "That’s the last part.";
   }
   const heard = say && hearing.has(say.id) && coverage[say.id]?.status !== "said";
+  const target = part.targetSec ? part.targetSec * 1000 : 0;
+  const f = target ? Math.min(1, elapsedMs / target) : 0;
+  const over = target > 0 && elapsedMs > target;
   const sz = inFrame
-    ? { kick: "text-[clamp(9px,1.45cqw,22px)] px-[0.8cqw] py-[0.3cqw]", line: `${line.length > 34 ? "text-[clamp(14px,2.7cqw,48px)]" : "text-[clamp(16px,3.6cqw,64px)]"} mt-[0.7cqw]`, sub: "text-[clamp(10px,1.6cqw,26px)] mt-[0.6cqw]" }
-    : { kick: "text-sm lg:text-base px-2.5 py-1", line: "mt-2 text-[1.8rem] lg:text-[clamp(2.4rem,4vw,4.4rem)]", sub: "mt-2 text-base lg:text-2xl" };
+    ? {
+        box: "w-[64cqw] rounded-[1.4cqw] px-[2cqw] pt-[1.1cqw] pb-[1.3cqw]",
+        meta: "text-[clamp(8px,1.2cqw,18px)] gap-[1cqw]",
+        line: line.length > 34 ? "text-[clamp(13px,2.6cqw,46px)] mt-[0.5cqw]" : "text-[clamp(15px,3.3cqw,58px)] mt-[0.5cqw]",
+        sub: "text-[clamp(9px,1.45cqw,24px)] mt-[0.3cqw]",
+        dot: "h-[0.7cqw] w-[0.7cqw] min-h-1 min-w-1",
+      }
+    : {
+        box: "w-[min(92vw,62rem)] rounded-2xl px-6 pt-3 pb-4 lg:px-8",
+        meta: "text-sm lg:text-base gap-3",
+        line: "mt-1 text-[1.7rem] lg:text-[clamp(2.2rem,3.6vw,3.8rem)]",
+        sub: "mt-1 text-base lg:text-xl",
+        dot: "h-2 w-2",
+      };
+  const kickerTone = tone === "brand" ? "text-amber-300" : tone === "back" ? "text-sky-300" : tone === "done" ? "text-emerald-300" : "text-zinc-300";
   return (
-    <div className={`mx-auto max-w-[92%] text-center ${inFrame ? "@2xl:max-w-[46cqw]" : "lg:max-w-[58vw]"}`} role="status" aria-live="polite">
-      <p className="flex items-center justify-center gap-2">
-        <span className={`inline-flex items-center rounded-full font-semibold tracking-wide ${KICKER[tone]} ${sz.kick}`}>{kicker}</span>
-        {live && tone !== "done" && own.length > 1 && <span className={`font-mono tabular text-zinc-400 ${inFrame ? "text-[1.3cqw]" : "text-sm lg:text-base"}`}>{`${done}/${own.length}`}</span>}
-      </p>
-      <p key={line} className={`rise font-semibold leading-[1.08] tracking-[-0.02em] text-white ${sz.line}`} style={{ textShadow: "0 2px 24px rgba(0,0,0,.75)", textWrap: "balance" }}>
+    <div className={`glass relative mx-auto overflow-hidden text-center ${sz.box}`} role="status" aria-live="polite">
+      <div className={`flex items-center justify-between font-semibold ${sz.meta}`}>
+        <span className={`flex min-w-0 items-center gap-[0.6em] ${kickerTone}`}>
+          <span className="font-mono text-zinc-500">{idx + 1}/{beats.length}</span>
+          <span className="truncate">{kicker}</span>
+        </span>
+        {live && (
+          <span className="flex items-center gap-[0.35em]" aria-label={`${own.length - left.length} of ${own.length} points said`}>
+            {own.map((i) => (
+              <span key={i.id} className={`rounded-full ${sz.dot} ${coverage[i.id]?.status === "said" ? "bg-emerald-400" : "bg-white/25"}`} />
+            ))}
+          </span>
+        )}
+        <span className={`font-mono tabular ${over ? "text-amber-300" : "text-zinc-400"}`}>
+          {live ? `${Math.floor(elapsedMs / 1000)}s${target ? ` / ${part.targetSec}s` : ""}` : target ? `~${part.targetSec}s` : ""}
+        </span>
+      </div>
+      <p key={line} className={`rise font-semibold leading-[1.1] tracking-[-0.02em] text-white ${sz.line}`} style={{ textWrap: "balance" }}>
         <span className={heard || (brand && live && tone === "brand") ? "highlight" : ""}>{line}</span>
       </p>
-      {sub && (
-        <p className={`line-clamp-2 text-zinc-300 ${sz.sub}`} style={{ textShadow: "0 1px 12px rgba(0,0,0,.85)" }}>
-          {sub}
-        </p>
+      {sub && <p className={`line-clamp-1 text-zinc-400 ${sz.sub}`}>{sub}</p>}
+      {live && target > 0 && (
+        <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10" aria-hidden>
+          <span className={`block h-full transition-[width] duration-500 ${over ? "bg-amber-400" : "bg-white/70"}`} style={{ width: `${f * 100}%` }} />
+        </span>
       )}
-      {live && <TimeBar elapsedMs={elapsedMs} targetSec={part.targetSec} inFrame={inFrame} />}
     </div>
   );
 }
 
-/** Edge rails in part mode: the shot list (left) and this part's points as cues (right; done ones fold away). */
+/**
+ * Part mode rails: the shot list (left) only between takes; during a take just a small checklist of this
+ * part's cues in the bottom-right corner, done ones folding away.
+ */
 export function PartRails(props: PartHudProps & { status: Record<string, PartStatus>; onPick?: (id: string) => void }) {
-  const { beats, coverage, hearing, partId, inFrame, status, onPick } = props;
+  const { beats, coverage, hearing, partId, inFrame, status, onPick, live } = props;
   const { own } = partInfo(props);
   const pos = inFrame
-    ? { left: "left-[2.2cqw] w-[19cqw] p-[0.9cqw] hidden @2xl:block", right: "right-[2.2cqw] w-[23cqw] p-[1.2cqw] space-y-[0.7cqw] hidden @2xl:block", txt: "text-[1.35cqw]", row: "py-[0.45cqw] pl-[0.8cqw] gap-[0.8cqw]", icon: "scale-[0.8] origin-left", top: "top-[60%]" }
-    : { left: "left-4 xl:left-8 w-56 xl:w-64 p-3 hidden lg:block", right: "right-4 xl:right-8 w-64 xl:w-72 p-4 space-y-2.5 hidden lg:block", txt: "text-lg", row: "py-1.5 pl-3 gap-3", icon: "", top: "top-1/2" };
+    ? {
+        left: "left-[2.2cqw] top-1/2 -translate-y-1/2 w-[19cqw] p-[0.9cqw] hidden @2xl:block",
+        right: "right-[2.2cqw] bottom-[5.5cqw] w-[21cqw] p-[1cqw] space-y-[0.5cqw] hidden @2xl:block",
+        txt: "text-[1.25cqw]",
+        row: "py-[0.45cqw] pl-[0.8cqw] gap-[0.8cqw]",
+        icon: "scale-[0.7] origin-left",
+      }
+    : {
+        left: "left-4 xl:left-8 top-1/2 -translate-y-1/2 w-56 xl:w-64 p-3 hidden lg:block",
+        right: "right-4 xl:right-8 bottom-32 w-64 p-3 space-y-1.5 hidden lg:block",
+        txt: "text-base",
+        row: "py-1.5 pl-3 gap-3",
+        icon: "scale-90 origin-left",
+      };
   const ordered = [...own].sort((a, b) => Number(coverage[a.id]?.status === "said") - Number(coverage[b.id]?.status === "said"));
   return (
     <>
-      <nav aria-label="Shot list" className={`glass absolute z-10 -translate-y-1/2 space-y-0.5 rounded-2xl ${pos.top} ${pos.left}`}>
-        {beats.map((b, i) => {
-          const st = status[b.id] ?? { takes: 0 };
-          const active = b.id === partId;
-          const Row = onPick ? "button" : "div";
-          return (
-            <Row
-              key={b.id}
-              onClick={onPick ? () => onPick(b.id) : undefined}
-              className={`flex w-full items-center rounded-lg text-left ${pos.row} ${pos.txt} ${active ? (b.isIntegration ? "bg-amber-400/15 font-semibold text-amber-200" : "bg-white/10 font-semibold text-white") : "text-zinc-400"}`}
-            >
-              <span className="w-[1.4em] shrink-0 text-center font-mono tabular">{st.kept ? <span className="text-emerald-400">✓</span> : i + 1}</span>
-              <span className="min-w-0 flex-1 truncate">{b.title}</span>
-              {st.takes > 0 && !st.kept && <span className="shrink-0 pr-[0.5em] font-mono text-[0.75em] text-zinc-500">{st.takes}×</span>}
-            </Row>
-          );
-        })}
-      </nav>
-      {own.length > 0 && (
-        <ul aria-label="Points in this part" className={`glass absolute z-10 -translate-y-1/2 rounded-2xl ${pos.top} ${pos.right}`}>
+      {!live && (
+        <nav aria-label="Shot list" className={`glass absolute z-10 space-y-0.5 rounded-2xl ${pos.left}`}>
+          {beats.map((b, i) => {
+            const st = status[b.id] ?? { takes: 0 };
+            const active = b.id === partId;
+            const Row = onPick ? "button" : "div";
+            return (
+              <Row
+                key={b.id}
+                onClick={onPick ? () => onPick(b.id) : undefined}
+                className={`flex w-full items-center rounded-lg text-left ${pos.row} ${pos.txt} ${active ? (b.isIntegration ? "bg-amber-400/15 font-semibold text-amber-200" : "bg-white/10 font-semibold text-white") : "text-zinc-400"}`}
+              >
+                <span className="w-[1.4em] shrink-0 text-center font-mono tabular">{st.kept ? <span className="text-emerald-400">✓</span> : i + 1}</span>
+                <span className="min-w-0 flex-1 truncate">{b.title}</span>
+                {st.takes > 0 && !st.kept && <span className="shrink-0 pr-[0.5em] font-mono text-[0.75em] text-zinc-500">{st.takes}×</span>}
+              </Row>
+            );
+          })}
+        </nav>
+      )}
+      {live && own.length > 0 && (
+        <ul aria-label="Points in this part" className={`glass absolute z-10 rounded-xl opacity-90 ${pos.right}`}>
           {ordered.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
             const h = hearing.has(i.id) && st !== "said";
             return (
-              <li key={`${i.id}-${st}`} className={`flex items-start leading-snug ${pos.txt} ${inFrame ? "gap-[0.7cqw]" : "gap-3"} ${st === "said" ? "opacity-60" : ""}`}>
-                <span className={`pt-[0.1em] ${pos.icon}`}>
+              <li key={`${i.id}-${st}`} className={`flex items-center leading-snug ${pos.txt} ${inFrame ? "gap-[0.5cqw]" : "gap-2"} ${st === "said" ? "opacity-50" : ""}`}>
+                <span className={pos.icon}>
                   <StatusIcon status={st} className={st === "said" ? "pop" : ""} />
                 </span>
-                <span className={st === "said" ? "text-zinc-400" : h ? "highlight font-semibold" : "font-semibold text-zinc-100"}>{cueOf(i)}</span>
+                <span className={`truncate ${st === "said" ? "text-zinc-400 line-through decoration-zinc-600" : h ? "highlight font-semibold" : "font-medium text-zinc-100"}`}>{cueOf(i)}</span>
               </li>
             );
           })}

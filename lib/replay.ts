@@ -41,6 +41,10 @@ export type SampleDef = {
   steps: Step[];
   intro: { kicker: string; title: string; body: string };
   note: string;
+  /** Who is on camera, for the labels ("Michelle"), and their pronoun for the copy. */
+  who: { name: string; they: "she" | "he" | "they" };
+  /** The before-you-start check shown before the first take: rows, a warning may be fixed after `fixAt` ms. */
+  precheck: { label: string; ok: string; warn?: string; fixAt?: number }[];
   /** real footage played through YouTube's own player, times in ms of the video (= replay time) */
   video?: { id: string; credit: { title: string; channel: string; url: string; licence: string } };
 };
@@ -112,6 +116,10 @@ export type Snapshot = {
   feed: FeedEntry[];
   results: TakeResult[];
   lineIdx: number;
+  /** Before the first take: the before-you-start check is on screen. */
+  checking: boolean;
+  /** Words of the current take said so far; `hit` = the point this word helped tick (for the viewer's transcript). */
+  spoken: { w: string; hit?: string; last?: boolean }[];
 };
 
 /** Steps the real engine through a sample's takes. Seek backwards = rebuild (cheap). */
@@ -167,6 +175,8 @@ export class Replay {
       feed: [],
       results: [],
       lineIdx: -1,
+      checking: false,
+      spoken: [],
     };
   }
 
@@ -281,7 +291,29 @@ export class Replay {
       s.level = w ? Math.sin(Math.PI * ph) * (0.55 + 0.45 * ((w.w.length % 4) / 3)) : 0.08;
     } else s.level = 0;
     if (!inLine && s.phase === "live" && l && t > l.end + 1500) s.caption = "";
+    s.checking = s.phase === "intro" && t >= 0;
+    s.spoken = this.spokenAt(t);
     return { ...s, feed: [...s.feed], hearing: new Set(s.hearing), results: [...s.results] };
+  }
+
+  /** The current take's words up to t, marking those inside a ticked point's quote (from the confirmed spans). */
+  private spokenAt(t: number) {
+    const s = this.snap;
+    const tk = this.def.takes[s.take];
+    if (!tk || s.phase === "intro") return [];
+    const spans = Object.values(s.confirmed)
+      .filter((c) => c.status === "said" && c.startMs !== undefined && c.endMs !== undefined)
+      .map((c) => ({ id: c.itemId, a: c.startMs!, b: c.endMs! }));
+    const out: { w: string; hit?: string; last?: boolean }[] = [];
+    this.def.lines.forEach((l, k) => {
+      if (l.start < tk.start || l.end > tk.stop) return;
+      for (const w of this.words[k]) {
+        if (w.startMs > t) return;
+        const sp = spans.find((x) => w.startMs >= x.a - 5 && w.endMs <= x.b + 5);
+        out.push({ w: w.w, hit: sp?.id, last: !!sp && Math.abs(w.endMs - sp.b) <= 5 });
+      }
+    });
+    return out.slice(-90);
   }
 
   /** A real project with its part takes, so "Open the take log" shows exactly these takes. */

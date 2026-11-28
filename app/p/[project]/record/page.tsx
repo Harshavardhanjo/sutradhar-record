@@ -14,6 +14,7 @@ import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
 import { FramingCoach, type FramingCue } from "@/lib/framing";
 import { detectFace, loadFaceDetector } from "@/lib/faceDetect";
+import { lightingCheck, measureLuma, MicMeter, soundCheck, type CheckRow } from "@/lib/shootcheck";
 import type { Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
 
 type Phase = "setup" | "live" | "stopping" | "done";
@@ -82,6 +83,13 @@ function Recorder() {
   // framing coach (on-device face detection): "move the phone to your left", "come a little closer"…
   const [framingOn, setFramingOn] = useState(true);
   const [framingCue, setFramingCue] = useState<FramingCue | null>(null);
+  // before-you-start checks (all on the device): face seen, light on the face, room sound
+  const [faceSeen, setFaceSeen] = useState<boolean | null>(null);
+  const [light, setLight] = useState<CheckRow>({ status: "wait", text: "Checking the light on your face…" });
+  const [sound, setSound] = useState<CheckRow>({ status: "wait", text: "Listening to the room…" });
+  const [micAsleep, setMicAsleep] = useState(false);
+  const [streamGen, setStreamGen] = useState(0);
+  const meterRef = useRef<MicMeter | null>(null);
   const vibeRef = useRef(false);
   vibeRef.current = vibeOn;
   const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
@@ -102,6 +110,8 @@ function Recorder() {
   const [lastTick, setLastTick] = useState<{ ms: number; via: string } | null>(null);
   const [offScript, setOffScript] = useState(false);
   const segRef = useRef<string | null>(null);
+  const phaseRef = useRef<Phase>("setup");
+  phaseRef.current = phase;
 
   const videoEl = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -143,6 +153,7 @@ function Recorder() {
       return;
     }
     stream.current = m.stream;
+    setStreamGen((g) => g + 1);
     if (!m.video && !audioOnly) setAudioOnly(true);
     if (!sim) listDevices().then(setDeviceList).catch(() => {});
     if (videoEl.current) {
@@ -157,6 +168,33 @@ function Recorder() {
     if (!q) return setPermReady(false);
     q.then((r) => setPermReady(r.state === "granted")).catch(() => setPermReady(false));
   }, [sim]);
+
+  useEffect(() => {
+    if (phase !== "setup" || !stream.current) return;
+    if (sim) {
+      setSound({ status: "ok", text: "Simulated mic" });
+      return;
+    }
+    const m = new MicMeter();
+    if (!m.start(stream.current)) {
+      setSound({ status: sim ? "ok" : "warn", text: sim ? "Simulated mic" : "No microphone found" });
+      return;
+    }
+    meterRef.current = m;
+    let n = 0;
+    const iv = setInterval(() => {
+      m.sample();
+      if (++n % 5 === 0) {
+        setSound(soundCheck(m.samples));
+        setMicAsleep(!!m.suspended);
+      }
+    }, 100);
+    return () => {
+      clearInterval(iv);
+      m.stop();
+      meterRef.current = null;
+    };
+  }, [phase, streamGen, sim]);
 
   useEffect(() => {
     setDevices(savedDevices());
@@ -174,6 +212,9 @@ function Recorder() {
     // phone held in the hand vs laptop / tripod camera: changes how the advice is worded
     const handheld = !devices.videoId && navigator.maxTouchPoints > 0 && window.innerWidth < 1024;
     const coach = new FramingCoach(handheld ? "handheld" : "fixed");
+    const lumaCanvas = document.createElement("canvas");
+    let lastLight = 0;
+    let lightCand = { text: "", since: 0 };
     loadFaceDetector().then((det) => {
       if (!det || stop) return;
       const tick = (t: number) => {
@@ -184,6 +225,14 @@ function Recorder() {
           try {
             const { face, ok } = detectFace(det, v, t);
             if (ok) {
+              setFaceSeen((prev) => (prev === !!face ? prev : !!face));
+              // light on the face, twice a second, only while setting up; a new verdict must hold for ~1 s
+              if (face && phaseRef.current === "setup" && t - lastLight >= 500) {
+                lastLight = t;
+                const row = lightingCheck(measureLuma(v, face, lumaCanvas));
+                if (row.text !== lightCand.text) lightCand = { text: row.text, since: t };
+                if (t - lightCand.since >= 1000 || row.status === "ok") setLight((prev) => (prev.text === row.text ? prev : row));
+              }
               const cue = coach.update(face, t);
               setFramingCue((prev) => (prev?.issue === cue?.issue ? prev : cue));
             }
@@ -679,7 +728,7 @@ function Recorder() {
         </div>
         {partMode && partId ? (
           <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} partId={partId} live={isLive} elapsedMs={elapsed} />
-        ) : scriptMode ? (
+        ) : scriptMode && (!canShootParts || oneTake) ? (
           <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
           hudBody("compact")
@@ -838,7 +887,7 @@ function Recorder() {
       </div>
 
 
-      {framingCue && (
+      {framingCue && phase !== "setup" && (
         <div className="pointer-events-none absolute inset-x-0 top-[34%] z-10 flex justify-center px-4" role="status" aria-live="polite">
           <p className="flex items-center gap-3 rounded-sm bg-black/70 px-4 py-2 text-lg font-semibold text-white backdrop-blur-sm lg:text-2xl">
             {framingCue.arrow && (
@@ -865,7 +914,38 @@ function Recorder() {
           onPick={phase === "setup" ? setPartId : undefined}
         />
       ) : (
-        scriptMode && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+        scriptMode && (!canShootParts || oneTake) && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+      )}
+
+      {phase === "setup" && permReady !== false && !(canShootParts && !partId && !oneTake) && !mediaError && (
+        <>
+          {!audioOnly && framingOn && (
+            <div className="pointer-events-none absolute inset-x-[8%] top-[34%] z-[6] border-t border-dashed border-white/30" aria-hidden>
+              <span className="absolute -top-5 left-0 text-[11px] uppercase tracking-widest text-white/50">eyes about here</span>
+            </div>
+          )}
+          <PreShootCheck
+            project={project}
+            partId={partMode ? partId : null}
+            framing={
+              audioOnly
+                ? { status: "ok", text: "Sound only" }
+                : sim && !framingTest
+                  ? { status: "ok", text: "Simulated camera" }
+                  : !framingOn
+                    ? { status: "ok", text: "Framing tips are off" }
+                    : framingCue
+                      ? { status: "warn", text: framingCue.text }
+                      : faceSeen
+                        ? { status: "ok", text: "You're well framed" }
+                        : { status: "wait", text: "Looking for your face…" }
+            }
+            light={audioOnly ? { status: "ok", text: "Sound only" } : sim && !framingTest ? { status: "ok", text: "Simulated camera" } : light}
+            sound={sound}
+            micAsleep={micAsleep}
+            onWakeMic={() => meterRef.current?.resume()?.then(() => setMicAsleep(false))}
+          />
+        </>
       )}
 
       {canShootParts && !partId && !oneTake && phase === "setup" && permReady !== false && (
@@ -1250,6 +1330,87 @@ function PartVerdict({
               Take log
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Before the take: framing, light and sound (checked on the device), and a short brief of what to say. */
+function PreShootCheck({
+  project,
+  partId,
+  framing,
+  light,
+  sound,
+  micAsleep,
+  onWakeMic,
+}: {
+  project: Project;
+  partId: string | null;
+  framing: CheckRow;
+  light: CheckRow;
+  sound: CheckRow;
+  micAsleep: boolean;
+  onWakeMic: () => void;
+}) {
+  const rows: [string, CheckRow][] = [
+    ["Framing", framing],
+    ["Light", light],
+    ["Sound", micAsleep ? { status: "wait", text: "Tap to test the mic" } : sound],
+  ];
+  const toFix = rows.filter(([, r]) => r.status === "warn").length;
+  const part = partId ? project.beats.find((b) => b.id === partId) : null;
+  const pts = part ? project.items.filter((i) => i.segmentId === part.id && !i.nonSpoken && i.matchMode !== "forbidden") : [];
+  const total = project.beats.reduce((n, b) => n + (b.targetSec ?? 0), 0);
+  return (
+    <div className="absolute inset-x-3 bottom-32 z-10 mx-auto max-w-3xl lg:bottom-36">
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-baseline justify-between">
+          <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">Before you start</p>
+          <p className={`text-sm font-semibold ${toFix ? "text-amber-300" : "text-emerald-300"}`}>{toFix ? `${toFix} to fix` : rows.some(([, r]) => r.status === "wait") ? "Checking…" : "All set ✓"}</p>
+        </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          {rows.map(([k, r]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={k === "Sound" && micAsleep ? onWakeMic : undefined}
+              className={`flex items-start gap-2 rounded-xl px-3 py-2 text-left text-sm ${r.status === "warn" ? "bg-amber-400/10" : "bg-white/[.04]"}`}
+            >
+              <span className={`mt-0.5 shrink-0 font-bold ${r.status === "ok" ? "text-emerald-400" : r.status === "warn" ? "text-amber-300" : "animate-pulse text-zinc-500"}`}>
+                {r.status === "ok" ? "✓" : r.status === "warn" ? "!" : "•"}
+              </span>
+              <span>
+                <span className="block font-semibold text-zinc-100">{k}</span>
+                <span className={r.status === "warn" ? "text-amber-100" : "text-zinc-400"}>{r.text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 border-t border-white/10 pt-3 text-sm">
+          {part ? (
+            <p className="text-zinc-300">
+              <span className="font-semibold text-white">{part.title}</span>
+              {part.targetSec ? <span className="text-zinc-400"> · about {part.targetSec}s</span> : null}
+              {part.opener ? <span className="text-zinc-400"> · open with </span> : null}
+              {part.opener ? <span className="italic text-zinc-200">{`\u201c${part.opener}\u201d`}</span> : null}
+              {pts.length > 0 && (
+                <>
+                  <span className="text-zinc-400"> · then </span>
+                  <span className="text-emerald-300">{pts.map((i) => cueOf(i)).join(" → ")}</span>
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="text-zinc-300">
+              <span className="font-semibold text-white">The whole video</span>
+              {total ? <span className="text-zinc-400"> · about {Math.round(total / 6) / 10} min</span> : null}
+              <span className="text-zinc-400"> · </span>
+              {project.beats.map((b) => b.title).join(" → ")}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-zinc-500">Press Space or the red button when you&apos;re ready. Checked on this device; nothing is sent.</p>
         </div>
       </div>
     </div>

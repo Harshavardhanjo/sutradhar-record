@@ -69,7 +69,7 @@ You shoot two parts of the video, the way creators actually do: one part at a ti
 
 ### 4. Shoot the Story (30 s)
 
-**Say:** "Under the lens it tells me how to open this part." Then press **Space** and say, naturally:
+**Say:** "Before I hit record, it checks my shot on the device: framing, the light on my face, room noise, and gives me a ten-second brief of this part. Under the lens it tells me how to open it." *(If a check is amber, fix it live: turn toward the light. That's a nice moment.)* Then press **Space** and say, naturally:
 
 > "So here's what my mornings look like. Every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated."
 

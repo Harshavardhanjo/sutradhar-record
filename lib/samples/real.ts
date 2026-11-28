@@ -78,12 +78,13 @@ const STRETCHES: { partId: string; stop: number; lines: [number, string][] }[] =
 const HOLD = 6500;
 const LEAD = 400; // the take starts a moment before her first word
 const TAIL = 1900; // after her last word: the finished line and the last AI check land, then she stops
+export const PRE = 7000; // the before-you-start check is on screen before the first take
 
 /** Takes laid out one after another on the replay clock; each maps back to its stretch of the video. */
 function layout() {
   const lines: SampleLine[] = [];
   const takes: SampleTake[] = [];
-  let t = 0;
+  let t = PRE;
   for (const st of STRETCHES) {
     const from = st.lines[0][0] - LEAD; // video ms where this take starts
     const offset = t - from; // replay ms = video ms + offset
@@ -143,8 +144,15 @@ export const REAL: SampleDef = {
     title: "A real creator, one part at a time",
     body: "A real YouTube video (CC BY), with sound: Michelle, a singer from Calcutta, introducing her new channel in one continuous shot. We loaded her plan as three parts. Watch OnCue cue her through each part and give a verdict after every take.",
   },
+  who: { name: "Michelle", they: "she" },
+  precheck: [
+    { label: "Framing", ok: "Centred, eyes on the top third" },
+    { label: "Light", ok: "Soft, even light on her face" },
+    { label: "Sound", ok: "Quiet room" },
+  ],
   steps: [
-    { at: 0, title: "Her plan, as cues", body: "She picked “Why I started” from her shot list. The prompter shows only this part: each point as a 2–4 word cue, so she can glance at it mid-sentence." },
+    { at: 0, title: "Before she starts", body: "OnCue checks her shot first, on her device: framing, light on her face, and room noise. Then a 10-second brief: how to open this part and the points to cover." },
+    { at: T[0].start, title: "Her plan, as cues", body: "She picked “Why I started” from her shot list. The prompter shows only this part: each point as a 2–4 word cue, so she can glance at it mid-sentence." },
     { at: T[0].start + 14_000, title: "Ticks in her own words", body: "She never reads her notes. Clear matches tick on the device instantly; the AI judges the rest on meaning and quotes her exact words. A ? means it isn't sure yet." },
     { at: T[0].stop, title: "The take verdict", body: "She stops. All three points said, so the take is kept, and OnCue moves her on to the next part with its opening line." },
     { at: T[1].start + 1, title: "Next part: About me", body: "A fresh take of a new part. The time bar shows how long she's been going against the part's target." },

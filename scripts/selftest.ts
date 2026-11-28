@@ -7,6 +7,7 @@ import { isVerbatim } from "../lib/match/transcript";
 import { parseScript } from "../lib/script/parse";
 import { SegmentTracker } from "../lib/match/segments";
 import * as framing from "../lib/framing";
+import { lightingCheck, soundCheck } from "../lib/shootcheck";
 import { Replay } from "../lib/replay";
 import { NIMBU } from "../lib/samples/nimbu";
 import { REAL } from "../lib/samples/real";
@@ -181,6 +182,17 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
   e4.addFinal({ id: "d", text: "and more words", startMs: 1000, endMs: 2000, isFinal: true });
   eq(e4.provisional.has("cta") || e4.coverage["cta"].status === "said", false, "provisional: dropped if the words never reach the finished text");
 }
+
+// --- before-you-start checks (on-device rules) ---
+eq(lightingCheck({ face: 140, bg: 120, left: 138, right: 142 }).status, "ok", "light: even light passes");
+eq(lightingCheck({ face: 40, bg: 50, left: 40, right: 40 }).text.startsWith("Too dark"), true, "light: too dark");
+eq(lightingCheck({ face: 90, bg: 170, left: 90, right: 90 }).text.includes("behind you"), true, "light: backlit");
+eq(lightingCheck({ face: 120, bg: 110, left: 70, right: 160 }).text.includes("shadow"), true, "light: one side in shadow");
+eq(lightingCheck({ face: 245, bg: 200, left: 245, right: 245 }).text.includes("washing out"), true, "light: blown out");
+eq(soundCheck(Array(30).fill(-60)).status, "ok", "sound: quiet room passes");
+eq(soundCheck(Array(30).fill(-35)).text.includes("noisy"), true, "sound: noisy room");
+eq(soundCheck(Array(30).fill(-90)).text.includes("Can't hear"), true, "sound: dead mic");
+eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
 
 // --- the brand-deal sample: Story ✓ → Brand take 1 (NIMBU 25) → Brand retake ✓, through the real engine ---
 {
