@@ -11,7 +11,7 @@ Mandatory:
 2. Mention that NimbuFresh is "sugar-free" and has "electrolytes for summer heat".
 3. Promo code: NIMBU20 for 20% off — must be said clearly within the integration.
 4. Call to action: "Link in description" — direct viewers to nimbufresh.example/creator.
-5. Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Tamil equivalent).
+5. Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or equivalent in your language).
 
 Do NOT say:
 - That it cures dehydration or any medical condition.
@@ -26,7 +26,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     kind: "brand_name",
     textRequired: "NimbuFresh",
     matchMode: "exact",
-    spokenForms: ["nimbu fresh", "nimboo fresh", "நிம்பு ஃப்ரெஷ்"],
+    spokenForms: ["nimbu fresh", "nimboo fresh"],
     aliases: ["Nimbu Fresh"],
     required: true,
     sourceQuote: 'Say the brand name "NimbuFresh" at least once.',
@@ -50,12 +50,10 @@ export const DEMO_ITEMS: MustSayItem[] = [
     spokenForms: [
       "nimbu twenty",
       "nimbu two zero",
-      "nimbu irupathu",
       "N I M B U 20",
       "nimboo twenty",
       "nimbu 20",
       "code nimbu twenty",
-      "நிம்பு இருபது",
     ],
     aliases: [],
     placement: { rule: "in_integration_beat" },
@@ -68,7 +66,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Link in description",
     textRequired: "Link in description",
     matchMode: "semantic",
-    spokenForms: ["link description la irukku", "description la link irukku"],
+    spokenForms: ["the link is in the description", "check the link below"],
     aliases: [],
     required: true,
     sourceQuote: 'Call to action: "Link in description"',
@@ -89,11 +87,11 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Sponsor disclosure",
     textRequired: "This video is sponsored by NimbuFresh",
     matchMode: "semantic",
-    spokenForms: ["indha video NimbuFresh sponsor pannirukaanga", "indha video oda sponsor NimbuFresh"],
+    spokenForms: ["today's video is sponsored by NimbuFresh", "thanks to NimbuFresh for sponsoring this video"],
     aliases: [],
     placement: { rule: "in_integration_beat", value: "start" },
     required: true,
-    sourceQuote: 'Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Tamil equivalent).',
+    sourceQuote: 'Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or equivalent in your language).',
   },
   {
     id: "no-cure",
@@ -101,7 +99,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Cures dehydration",
     textRequired: "That it cures dehydration or any medical condition",
     matchMode: "forbidden",
-    spokenForms: ["cures dehydration", "dehydration cure", "dehydration cure pannum", "cure pannum", "dehydration sari pannum"],
+    spokenForms: ["cures dehydration", "dehydration cure", "cure dehydration"],
     aliases: [],
     required: false,
     sourceQuote: "That it cures dehydration or any medical condition.",
@@ -152,20 +150,20 @@ export const DEMO_BEATS: Beat[] = [
 
 /** Demo creator script (script mode). The brand segment's must-says come from DEMO_ITEMS. */
 export const DEMO_SCRIPT = `HOOK:
-- Chennai la innaikku 40 degree, naan cricket practice ku kelambitten
-- Indha heat la epdi fit ah irukken nu kaattaren
+- It's 40 degrees outside and I'm heading to cricket practice
+- Today I'll show you how I stay fit in this heat
 
 STORY:
-- Morning 6 manikku net practice, rendu mani neram batting
-- Last week practice la dizzy aayiduchu, dehydration naala
-- Coach sonnaru thanni kooda salts um mukkiyam
+- Every morning at 6, two hours of batting in the nets
+- Last week I felt dizzy at practice because I was dehydrated
+- My coach said water alone isn't enough, you need salts too
 
 BRAND (NimbuFresh):
 Sponsor segment — the brand's must-says go here.
 
 CTA:
-- Comment la sollunga unga summer routine enna
-- Channel subscribe pannunga, next week match day vlog varudhu
+- Tell me your summer routine in the comments
+- Subscribe, my match day vlog is coming next week
 
 OUTRO:
-- Next video la paakalam, adhu varaikkum hydrated ah irunga`;
+- See you in the next one, and stay hydrated`;

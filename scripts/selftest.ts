@@ -92,16 +92,16 @@ const step = (t: string) => {
   said += " " + t;
   return id;
 };
-eq(step("Chennai la innaikku 40 degree, naan cricket practice ku kelambitten"), "s1", "tracker: hook");
-step("morning 6 manikku net practice, rendu mani neram batting");
-eq(step("last week dizzy aayiduchu dehydration naala, coach sonnaru salts um mukkiyam"), "s2", "tracker: story");
-step("comment la sollunga unga summer routine");
-eq(step("channel subscribe pannunga next week match day vlog varudhu"), "s4", "tracker: cta");
+eq(step("It's 40 degrees outside and I'm heading to cricket practice"), "s1", "tracker: hook");
+step("every morning at 6 I do two hours of batting in the nets");
+eq(step("last week I felt dizzy because I was dehydrated, my coach said you need salts too"), "s2", "tracker: story");
+step("tell me your summer routine in the comments");
+eq(step("subscribe because my match day vlog is coming next week"), "s4", "tracker: cta");
 
 // ---- off-script detection ----
 {
   const t2 = new SegmentTracker(ps.segments, ps.pointers);
-  const on = t2.update("Chennai la innaikku 40 degree, naan cricket practice ku kelambitten", 10);
+  const on = t2.update("it's 40 degrees outside and I'm heading to cricket practice", 10);
   eq(on.onScript, true, "on script while reading the hook");
   const off = t2.update("yesterday my neighbour bought a new scooter and we went to the beach for ice cream with my cousins", 30);
   eq(off.onScript, false, "off script while improvising about something else");
@@ -117,15 +117,15 @@ eq(step("channel subscribe pannunga next week match day vlog varudhu"), "s4", "t
     e.addFinal({ id: `x${t}`, text, startMs: t, endMs: t + words.length * 350, isFinal: true });
     t += words.length * 350 + 500;
   };
-  say("So morning 6 manikku net practice, rendu mani neram batting.");
+  say("So every morning at 6 I do two hours of batting in the nets.");
   eq(e.coverage["s2-p1"].status, "said", "script pointer ticks locally");
   eq(e.coverage["s2-p1"].source, "script_match", "…via script_match");
   say("Coach is really strict about batting practice.");
   eq(e.coverage["s2-p3"].status, "missing", "unrelated speech does not tick a pointer");
-  say("Last week practice la enakku dizzy aayiduchu, dehydration naala.");
+  say("And last week I actually felt dizzy at practice because I was dehydrated.");
   eq(e.coverage["s2-p2"].status, "said", "pointer said with extra words");
   eq(isVerbatim(e.coverage["s2-p2"].evidenceQuote, e.text), true, "script_match evidence verbatim");
-  eq(e.peekPartial("comment la sollunga unga summer routine").has("s4-p1"), true, "hearing state from interim");
+  eq(e.peekPartial("tell me your summer routine").has("s4-p1"), true, "hearing state from interim");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

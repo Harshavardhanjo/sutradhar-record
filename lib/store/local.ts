@@ -85,7 +85,7 @@ export function newDemoScriptProject(): Project {
   const parsed = parseScript(DEMO_SCRIPT);
   const brandSeg = parsed.segments.find((s) => s.isIntegration) ?? parsed.segments[0];
   return newProject({
-    title: "Garmi vlog × NimbuFresh (demo)",
+    title: "Summer cricket vlog × NimbuFresh (demo)",
     mode: "script",
     script: { rawText: DEMO_SCRIPT, source: "paste" },
     brief: { rawText: DEMO_BRIEF, source: "paste" },

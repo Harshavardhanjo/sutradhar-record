@@ -1,34 +1,107 @@
-# Demo script for judges (about 90 seconds)
+# Sutradhar Record: demo script (about 2½ minutes)
 
-**Live link:** https://sutradhar-record.vercel.app. Best on a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too. No login.
+**Live link:** https://sutradhar-record.vercel.app. No login needed.
 
-On a laptop: the camera is on the left and the script panel on the right. Press **Space** to start/stop; **→ / PageDown** (or a presentation clicker) jumps to the next segment. Pick the camera and mic under **⚙ Camera & mic**.
+**Best setup:** a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too.
 
-1. Open the live link and tap **Try the demo**. A creator's own vlog script loads, split into segments:
-   - **Hook**
-   - **Story**
-   - **Brand ★ (NimbuFresh)**
-   - **CTA**
-   - **Outro**
+---
 
-   Each segment shows its pointers. The brand segment carries the brand's must-says (NimbuFresh, sugar-free + electrolytes, NIMBU20, link in description, the URL, the sponsor disclosure), and the never-says are attached too.
+## Before you start (1 minute, off stage)
 
-   Say: *"My script, my pointers. I decide where the brand goes."*
-2. Tap **Record →**, allow the mic and camera, and hit the red button. Talk through the script naturally in English or Tanglish. Point out:
-   - The big card shows **"Now · Hook"** and follows you to **Story**, **Brand** and **CTA** as you talk. Nothing is tapped.
-   - Pointers tick ✓ as you say them in your own words. Codes and names pulse **"…"** the moment they're heard.
-   - The next unsaid pointer is outlined ("say next"). Your own script lines tick about a second after you say them, with no AI round trip.
-   - **Skip one story pointer and the promo code on purpose.** When you move on, the segment turns **!**, with a silent note: "Story: 1 pointer not said".
-   - Finishing the story shows **"Up next: ★ Brand — …"**. Inside the brand segment, **"★ Brand time — say: …"** lists only what's left. Leave it with NIMBU20 unsaid and a red cue appears: "Brand segment not finished — still say: NIMBU20".
-   - Improvise for 20 s and a blue cue appears: "Off script for a bit — back to <segment>".
-3. Hit **Stop**. The card shows "2 lines missing: Story · Coach sonnaru… / Brand · NIMBU20 not said yet". Tap **Record a pickup**, say "code NIMBU irupathu use pannunga", and stop. NIMBU20 turns ✓.
-4. Open the take log. Show:
-   - the timeline with segments and the amber **brand section** span;
-   - the evidence quotes with timestamps;
-   - **Markers CSV** and **Cut list**.
-5. Tap **Share proof with brand**, tick the audio-clip box, and **Create link**. The proof-of-delivery page opens and works in incognito.
-6. Closing line: *"Teleprompters follow your words. Sutradhar follows your script and knows what you were paid to say."*
+1. Open the live link in Chrome and plug in your camera and mic.
+2. Tap **Try the demo**, then **Record →**. Allow the camera and mic.
+3. Click **⚙ Camera & mic** and pick your camera and mic. It's remembered after that.
+4. Go back to the home page so you start the demo from the top.
 
-**Backups if the venue mic or network is bad:**
-- **No mic:** on the home page, tap **See a finished sample take**. It needs no API calls.
-- **Mic test:** `/test` shows live transcription.
+**Keys during the demo:**
+- **Space**: start / stop recording.
+- **→ or PageDown** (works with a presentation clicker): next segment.
+
+---
+
+## The demo
+
+### 1. The problem (15 s): home page
+
+**Say:**
+> "When I shoot a YouTube video, I have a script in my head: hook, story, the sponsor bit, call to action. Halfway through I go off on a tangent, and I forget a point, or worse, a line the brand paid me to say. Then I find out in the edit and have to reshoot."
+>
+> "Sutradhar is an AI that follows my script **while I'm shooting**."
+
+**Do:** click **Try the demo**.
+
+### 2. My script (20 s): script page
+
+**Say:**
+> "This is my script for today's video. Sutradhar split it into segments (Hook, Story, Brand, CTA, Outro) with the points I want to hit in each one."
+>
+> "I decide where the brand goes. This segment is starred. The brand's brief adds its must-says here: the product name, sugar-free, the promo code, the link, the sponsor disclosure."
+
+**Do:** point at the **★ Brand** segment, then click **Record →**.
+
+### 3. Recording (60 s): record screen
+
+**Say:**
+> "On the left is my camera. On the right, Sutradhar shows the segment I'm in and the points I still have to make. Watch it follow me."
+
+**Do:** press **Space** and read these lines to the camera, naturally:
+
+> "Hey everyone, it's 40 degrees outside and I'm heading to cricket practice. Today I'll show you how I stay fit in this heat."
+
+*(Point out the Hook points ticking ✓ as you say them.)*
+
+> "So every morning at 6 I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated."
+
+*(It moves to **Story** on its own. You skipped the coach line on purpose. The next unsaid point is outlined.)*
+
+> "Quick break, this video is sponsored by NimbuFresh. After practice this is what I drink: it's sugar-free and it has electrolytes for summer heat. The link is in the description, nimbufresh dot example slash creator."
+
+*(It shows **"★ Brand time — say: …"** and ticks each brand line. You skipped the promo code on purpose.)*
+
+> "Tell me your summer routine in the comments, and subscribe, my match day vlog is coming next week. See you in the next one, and stay hydrated."
+
+*(When you leave the brand segment it warns, in red: **"Brand segment not finished — still say: NIMBU20"**.)*
+
+**Do:** press **Space** to stop.
+
+### 4. What I missed (20 s): stop card
+
+**Say:**
+> "Before I pack up, it tells me exactly what I missed: one story point and the promo code. No more finding out in the edit."
+
+**Do:** click **Record a pickup**, press **Space**, say:
+
+> "One more thing, use code NIMBU20 for twenty percent off."
+
+Press **Space** again. It turns ✓.
+
+### 5. The take log (20 s): take log page
+
+**Do:** click **Open take log**.
+
+**Say:**
+> "My editor gets this: every line, when I said it, the exact words, and the brand section marked on the timeline. One click exports markers for the edit, and one link proves to the brand that every paid line was said."
+
+### 6. Close (10 s)
+
+**Say:**
+> "A teleprompter makes you read. Sutradhar lets you talk naturally, knows where you are in your script, and makes sure you never miss a line you were paid to say."
+
+---
+
+## If a judge asks
+
+| Question | Short answer |
+|---|---|
+| How fast does it react? | Your own script lines tick about a second after you say them; that runs on the device, no AI round trip. Meaning-based brand lines take 1–2 s. |
+| Can it falsely tick something? | It's built not to. A ✓ needs strong evidence and an exact quote from what you said. Codes must match every digit: "NIMBU thirty" never ticks NIMBU20; it shows "?". |
+| What if I improvise? | Talk freely. After about 20 s off script it gently points you back to the segment and the next point. Everything is silent: no beeps while you shoot. |
+| Languages? | English, plus Tamil-English mixed speech (Tanglish). |
+| Where does my video go? | Nowhere. Video stays on your device. Only audio is sent for transcription. |
+| Who pays? | Creators doing brand deals, where one reshoot can cost a quarter of the fee. Next: agencies that need proof across many creators. |
+| What's next? | AI-assisted editing after the shoot: best take per segment, pickups stitched in. |
+
+## Backups
+
+- **No mic or bad network:** on the home page, click **See a finished sample take**. A full take log opens with no AI calls.
+- **Want to show it without talking:** add `?sim=1` to the record page URL. A scripted voice plays through the same flow.

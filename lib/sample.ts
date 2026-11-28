@@ -9,19 +9,19 @@ import { locateQuote } from "./match/transcript";
 import { newDemoProject, uuid } from "./store/local";
 
 const MAIN = [
-  "Hey friends, welcome back to the channel, Chennai la innaikku 40 degree.",
-  "Nethu cricket practice ponom, heat la romba tired aayiduchu.",
-  "Okay one minute, this video is sponsored by NimbuFresh.",
-  "Practice mudinjadhum idhu dhaan kudikkiren, it's sugar-free and it has electrolytes for summer heat.",
-  "Link description la irukku, nimbufresh dot example slash creator.",
-  "Seri, back to the practice story.",
+  "Hey everyone, welcome back to the channel, it's 40 degrees today.",
+  "Yesterday we went for cricket practice and the heat completely wiped me out.",
+  "Quick break, this video is sponsored by NimbuFresh.",
+  "After practice this is what I drink, it's sugar-free and it has electrolytes for summer heat.",
+  "The link is in the description, nimbufresh dot example slash creator.",
+  "Okay, back to the practice story.",
 ];
-const PICKUP = ["And yes, code NIMBU irupathu use pannunga, twenty percent off."];
+const PICKUP = ["One more thing, use code NIMBU20 for twenty percent off."];
 
 const JUDGED: Record<string, { quote: string; take: "main" | "pickup" }> = {
   disclosure: { quote: "this video is sponsored by NimbuFresh.", take: "main" },
   sugarfree: { quote: "it's sugar-free and it has electrolytes for summer heat.", take: "main" },
-  cta: { quote: "Link description la irukku,", take: "main" },
+  cta: { quote: "The link is in the description,", take: "main" },
 };
 
 function segments(lines: string[], startAt = 1200): TranscriptSegment[] {

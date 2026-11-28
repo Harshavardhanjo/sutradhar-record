@@ -469,26 +469,26 @@ export class SimSession extends Base implements SttSession {
 }
 
 export const SIM_TAKE = [
-  "Hey friends, welcome back.",
+  "Hey everyone, welcome back.",
   "This video is sponsored by NimbuFresh.",
-  "Heat la naan idhu dhaan kudikkiren, it's sugar-free and it has electrolytes for summer heat.",
-  "Link description la irukku, nimbufresh dot example slash creator.",
-  "Seri, ippo story ku poalaam.",
+  "In this heat this is what I drink, it's sugar-free and it has electrolytes for summer heat.",
+  "The link is in the description, nimbufresh dot example slash creator.",
+  "Okay, back to the story.",
 ];
 /** Follows the demo script (lib/demo.ts DEMO_SCRIPT), skipping one story pointer and the promo code. */
 export const SIM_SCRIPT_TAKE = [
-  "Friends, Chennai la innaikku 40 degree, naan cricket practice ku kelambitten.",
-  "Indha heat la epdi fit ah irukken nu ungalukku kaattaren.",
-  "So morning 6 manikku net practice, rendu mani neram batting.",
-  "Last week practice la enakku dizzy aayiduchu, dehydration naala.",
-  "Okay one minute, this video is sponsored by NimbuFresh.",
-  "Practice mudinjadhum idhu kudikkiren, it's sugar-free and it has electrolytes for summer heat.",
-  "Link description la irukku, nimbufresh dot example slash creator.",
-  "Comment la sollunga unga summer routine enna.",
-  "Channel subscribe pannunga, next week match day vlog varudhu.",
-  "Next video la paakalam, adhu varaikkum hydrated ah irunga.",
+  "Hey everyone, it's 40 degrees outside and I'm heading to cricket practice.",
+  "Today I'll show you how I stay fit in this heat.",
+  "So every morning at 6 I do two hours of batting in the nets.",
+  "And last week I actually felt dizzy at practice because I was dehydrated.",
+  "Quick break, this video is sponsored by NimbuFresh.",
+  "After practice this is what I drink, it's sugar-free and it has electrolytes for summer heat.",
+  "The link is in the description, nimbufresh dot example slash creator.",
+  "Tell me your summer routine in the comments.",
+  "And subscribe, my match day vlog is coming next week.",
+  "See you in the next one, and stay hydrated.",
 ];
-export const SIM_PICKUP = ["And yes, code NIMBU irupathu use pannunga, twenty percent off."];
+export const SIM_PICKUP = ["One more thing, use code NIMBU20 for twenty percent off."];
 
 /** Create a session for the configured (or requested) provider. */
 export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {

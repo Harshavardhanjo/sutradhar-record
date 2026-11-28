@@ -91,7 +91,7 @@ export default function TestPage() {
       </Link>
       <h1 className="text-xl font-bold">Mic &amp; transcription test</h1>
       <p className="text-sm text-zinc-400">
-        Audio only. Say something like &ldquo;Indha video NimbuFresh sponsor pannirukaanga, code NIMBU irupathu use pannunga&rdquo; and watch the demo checklist tick.
+        Audio only. Say something like &ldquo;This video is sponsored by NimbuFresh, use code NIMBU20 for twenty percent off&rdquo; and watch the demo checklist tick.
       </p>
       {health && (
         <p className="text-xs text-zinc-500">

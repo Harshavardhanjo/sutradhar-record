@@ -119,6 +119,7 @@ const TA_CONS: Record<string, string> = {
   "க": "k", "ங": "ng", "ச": "ch", "ஞ": "nj", "ட": "t", "ண": "n", "த": "th", "ந": "n",
   "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l",
   "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h", "ஶ": "sh",
+  "": "f", // ஃப (aytham + pa) is how Tamil writes "f" in loanwords: ஃப்ரெஷ் → fresh
 };
 const TA_VOWELS: Record<string, string> = {
   "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e",
@@ -145,7 +146,7 @@ const AFTER_NASAL: Record<string, string> = { k: "g", ch: "j", t: "d", th: "d", 
 
 export function transliterateTamil(input: string): string {
   if (!hasTamil(input)) return input;
-  const chars = Array.from(input.normalize("NFC"));
+  const chars = Array.from(input.normalize("NFC").replace(/ஃப/g, ""));
   let out = "";
   let prevPulliCons = ""; // consonant just written with pulli (no vowel)
   for (let i = 0; i < chars.length; i++) {
