@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "selftest": "tsx scripts/selftest.ts",
     "eval": "tsx scripts/eval.ts",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:check": "tsx scripts/dbcheck.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

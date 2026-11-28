@@ -39,3 +39,20 @@ Evidence of building by voice (HACKATHON §4). Each entry records:
   - Sample take that opens with no API calls.
   - README submission sections.
 - **Commits:** `daed1be`
+
+### 2026-11-28 (evening IST): session 1 continued, deploy and keys
+- **Request (from the human, directly):** "vercel login is done".
+  - **Built:** linked the Vercel project and deployed production at https://sutradhar-record.vercel.app. Verified it is public with no login, and that the sample take loads.
+  - **Commit:** `b21435a`.
+- **Request (relayed from the coordinating session):** "Deepgram key added. Check streaming works locally on 3110, add it to Vercel production and preview, redeploy."
+  - **Built:** verified the Deepgram bearer-JWT browser auth live; first partial ~1.2–1.5 s. Set the Vercel env vars and redeployed.
+  - **Commit:** `3733e12`.
+- **Request (relayed; the human then said "Please resume" and "Server में API key value add"):** "Run the migration, verify LLM + DB, push the Anthropic and Supabase keys to Vercel, redeploy, confirm health."
+  - **Built:**
+    - Ran the migration.
+    - DB check with the new Supabase key format.
+    - Pushed the env vars to Vercel; `/api/health` now shows llm, db and stt all on.
+    - Full flow tested on the live site in sim mode: live ticks → stop card → pickup → take log → share page with audio clips.
+    - Tightened the brief-extraction prompt.
+    - Share speed fix.
+  - **Checks:** `npm run eval` with the LLM on (results in the next commit message).

@@ -95,13 +95,21 @@ export function download(name: string, content: string | Blob, type = "text/plai
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Decode a recorded audio blob and cut [startMs, startMs+durMs) as 16 kHz mono WAV. */
-export async function wavSnippet(blob: Blob, startMs: number, durMs = 5000): Promise<Blob | null> {
+export async function decodeBlob(blob: Blob): Promise<AudioBuffer | null> {
   try {
-    const buf = await blob.arrayBuffer();
     const ctx = new AudioContext();
-    const audio = await ctx.decodeAudioData(buf);
+    const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
     ctx.close();
+    return audio;
+  } catch (e) {
+    console.warn("decode failed", e);
+    return null;
+  }
+}
+
+/** Cut [startMs, startMs+durMs) from a decoded recording as 16 kHz mono WAV. */
+export async function wavSnippet(audio: AudioBuffer, startMs: number, durMs = 5000): Promise<Blob | null> {
+  try {
     const rate = 16000;
     const s0 = Math.max(0, startMs / 1000);
     const len = Math.min(durMs / 1000, Math.max(0, audio.duration - s0));

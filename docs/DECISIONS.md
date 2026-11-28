@@ -111,3 +111,10 @@ Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_sid
   - Finals: "This video is sponsored by NimbuFresh. | Use code Nimbu20 for 20% off. | Link in description, nembufresh.example/creator."
   - The keyterm gave the exact brand spelling. "nembufresh" still matches the URL at 0.96.
 - **Not yet tested:** real Hinglish speech on a phone.
+
+### Supabase + Anthropic live (28 Nov)
+- Supabase uses the **new key format** (`sb_publishable_…` in `SUPABASE_ANON_KEY`, `sb_secret_…` in `SUPABASE_SERVICE_ROLE_KEY`). supabase-js 2.119 accepts both.
+  - Verified with `npm run db:check`: server insert/select/delete works, Storage upload works, and the publishable key reads 0 rows (RLS, no policies).
+- Migration was run locally over the direct DB host (IPv6 only). `SUPABASE_DB_URL` is **not** set on Vercel.
+- **Brief extraction prompt:** "Promo code X for 20% off" no longer yields a separate required `price_offer` item ("20% off"). That item made the brief check fail and would force creators to say the discount. A price item is created only when the brief explicitly asks for it.
+- **Share-proof speed:** each recording is now decoded once, not once per clip. Before the fix, creating a link with 6 clips took about 15 s.

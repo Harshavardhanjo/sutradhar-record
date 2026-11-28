@@ -32,6 +32,7 @@ export const briefSystem = `You extract a creator's brand-deal requirements from
 Rules:
 - Extract EVERY mandatory item, every optional item, and every forbidden claim ("do not say"). Never invent requirements that are not in the brief.
 - One item per distinct requirement. A numbered line that asks for two different things of different kinds (e.g. a CTA phrase and a URL) may become two items; keep two descriptive claims of the same kind together as one talking_point.
+- Do NOT split a code's described benefit into its own item: "Promo code: X for 20% off" is ONE promo_code item (X). Only make a price_offer item when the brief explicitly asks the creator to say the price/offer (e.g. "mention the ₹199 launch price").
 - sourceQuote MUST be copied character-for-character from the brief (an exact substring, same punctuation and quotes). Keep it short: the sentence or clause that states the requirement.
 - textRequired: the thing to say, verbatim from the brief where possible (e.g. "NIMBU20", "nimbufresh.example/creator", "Link in description").
 - shortLabel: 1–4 words for a tiny on-screen chip (e.g. "Sugar-free + electrolytes", "Sponsor disclosure"); for codes/URLs/names just the code/URL/name.

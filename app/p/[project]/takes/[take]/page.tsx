@@ -6,7 +6,7 @@ import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } f
 import { Timeline } from "@/components/Timeline";
 import { audioKey, deleteMedia, getMedia, useProject, videoKey } from "@/lib/store/local";
 import { combinedCoverage, pickupsOf } from "@/lib/report";
-import { cutList, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
+import { cutList, decodeBlob, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
 import { fmtMs, segmentText } from "@/lib/match/transcript";
 import { missingAtStop } from "@/lib/match/engine";
 import { wsNorm } from "@/lib/match/normalize";
@@ -73,10 +73,16 @@ export default function TakePage() {
       fd.append("project", JSON.stringify(project));
       fd.append("takeId", main.id);
       if (consent) {
+        // decode each recording once, then cut all clips from it
+        const decoded = new Map<string, AudioBuffer | null>();
         for (const s of itemsForSnippets(project, main)) {
-          const blob = await getMedia(audioKey(s.takeId));
-          if (!blob) continue;
-          const wav = await wavSnippet(blob, s.startMs, 5000);
+          if (!decoded.has(s.takeId)) {
+            const blob = await getMedia(audioKey(s.takeId));
+            decoded.set(s.takeId, blob ? await decodeBlob(blob) : null);
+          }
+          const audio = decoded.get(s.takeId);
+          if (!audio) continue;
+          const wav = await wavSnippet(audio, s.startMs, 5000);
           if (wav) fd.append(`snippet_${s.item.id}`, wav, `${s.item.id}.wav`);
         }
       }
