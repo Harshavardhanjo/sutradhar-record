@@ -16,7 +16,8 @@ import { loadYouTube, type YTPlayer } from "@/lib/youtube";
  * (until the end of the speech); otherwise a frame clock. After each take the verdict holds the screen, then
  * the next take starts (the video seeks to its stretch).
  */
-export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boolean } = {}) {
+export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boolean; interactive?: boolean } = {}) {
+  const interactive = !!opts.interactive;
   const replay = useMemo(() => new Replay(def), [def]);
   const [snap, setSnap] = useState<Snapshot>(() => replay.at(-1)); // before anything happens
   const [playing, setPlaying] = useState(!!opts.autoplay);
@@ -87,7 +88,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
             held.current.add(i);
             tRef.current = x.stop;
             yt.current?.pauseVideo();
-            hold.current = { until: now + x.hold, next: def.takes[i + 1]?.start ?? def.total };
+            hold.current = { until: interactive ? Infinity : now + x.hold, next: def.takes[i + 1]?.start ?? def.total };
             break;
           }
         }
@@ -111,7 +112,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
       hold.current = null;
       const ended = def.takes.findIndex((x) => x.stop === t);
       if (ended >= 0) {
-        hold.current = { until: performance.now() + def.takes[ended].hold, next: def.takes[ended + 1]?.start ?? def.total };
+        hold.current = { until: interactive ? Infinity : performance.now() + def.takes[ended].hold, next: def.takes[ended + 1]?.start ?? def.total };
         yt.current?.pauseVideo();
       } else videoTo(Math.max(t, def.takes[0].start), play && t >= def.takes[0].start);
       setSnap(replay.at(t));
@@ -128,7 +129,24 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
     yt.current?.pauseVideo();
     setPlaying(false);
   }, []);
-  return { replay, snap, playing, play, pause, seek, yt };
+  /** Leave a verdict (the viewer clicked "Next part" / "Retake"): go to the next take and roll. */
+  const advance = useCallback(() => {
+    const h = hold.current;
+    if (h) {
+      hold.current = null;
+      tRef.current = h.next;
+      if (h.next >= def.total) {
+        setSnap(replay.at(def.total));
+        setPlaying(false);
+        return;
+      }
+      videoTo(h.next, true);
+      setSnap(replay.at(h.next));
+    }
+    setPlaying(true);
+  }, [def.total, replay, videoTo]);
+  const holding = () => !!hold.current;
+  return { replay, snap, playing, play, pause, seek, advance, holding, yt };
 }
 
 /** YouTube's own embedded player, filling the frame; clicks go to OnCue's controls, not YouTube's. */
@@ -154,10 +172,14 @@ function YouTubeBackground({ videoId, startMs, ytRef }: { videoId: string; start
             e.target.unloadModule?.("captions"); // OnCue shows its own cues; hide YouTube's captions
           },
           onStateChange: (e) => e.target.unloadModule?.("captions"),
+          onApiChange: (e) => e.target.unloadModule?.("captions"), // captions load lazily: switch them off when they do
         },
       });
     });
+    // some viewers have captions on by default in their YouTube settings; keep them off
+    const iv = setInterval(() => p?.unloadModule?.("captions"), 1000);
     return () => {
+      clearInterval(iv);
       dead = true;
       ytRef.current = null;
       p?.destroy();
@@ -194,7 +216,24 @@ function statusAt(replay: Replay, snap: Snapshot): Record<string, PartStatus> {
   return out;
 }
 
-export function SampleFrame({ snap, replay, ytRef, onPlay, showPlay }: { snap: Snapshot; replay: Replay; ytRef?: RefObject<YTPlayer | null>; onPlay?: () => void; showPlay?: boolean }) {
+/** Hands-on controls when the viewer drives the walkthrough (the sample page); absent = it plays itself. */
+export type FrameControls = { fixed: Set<string>; onFix: (label: string) => void; onStart: () => void; onVerdict: () => void };
+
+export function SampleFrame({
+  snap,
+  replay,
+  ytRef,
+  onPlay,
+  showPlay,
+  controls,
+}: {
+  snap: Snapshot;
+  replay: Replay;
+  ytRef?: RefObject<YTPlayer | null>;
+  onPlay?: () => void;
+  showPlay?: boolean;
+  controls?: FrameControls;
+}) {
   const { project, def } = replay;
   const live = snap.phase === "live";
   const fallback = useRef<YTPlayer | null>(null);
@@ -236,9 +275,9 @@ export function SampleFrame({ snap, replay, ytRef, onPlay, showPlay }: { snap: S
         </>
       )}
 
-      {snap.checking && <PreShoot snap={snap} replay={replay} />}
+      {snap.checking && <PreShoot snap={snap} replay={replay} controls={controls} />}
       {live && snap.take === 0 && elapsed > 1200 && elapsed < 12_000 && <Callouts />}
-      {snap.phase === "verdict" && <Verdict snap={snap} replay={replay} />}
+      {snap.phase === "verdict" && <Verdict snap={snap} replay={replay} onAction={controls?.onVerdict} />}
       {snap.phase === "proof" && <ShotList snap={snap} replay={replay} />}
 
       {showPlay && (
@@ -256,7 +295,7 @@ export function SampleFrame({ snap, replay, ytRef, onPlay, showPlay }: { snap: S
 }
 
 /** The take verdict, as on the record screen: said, missing, and what comes next. */
-function Verdict({ snap, replay }: { snap: Snapshot; replay: Replay }) {
+function Verdict({ snap, replay, onAction }: { snap: Snapshot; replay: Replay; onAction?: () => void }) {
   const r = snap.results.find((x) => x.take === snap.take);
   if (!r) return null;
   const { def, project } = replay;
@@ -302,16 +341,19 @@ function Verdict({ snap, replay }: { snap: Snapshot; replay: Replay }) {
           </>
         )}
         <div className="mt-[1.6cqw] flex flex-wrap items-center gap-[1cqw]">
-          {!ok && brandMissing ? (
-            <span className="rounded-xl bg-red-500 px-[1.6cqw] py-[0.7cqw] font-semibold text-white">● Retake {part?.title}</span>
-          ) : nextPart ? (
-            <span className="rounded-xl bg-white px-[1.6cqw] py-[0.7cqw] font-semibold text-zinc-950">
-              {next.partId === r.partId ? `Retake ${part?.title}` : `Next: ${nextPart.title} →`}
-            </span>
-          ) : (
-            <span className="rounded-xl bg-white px-[1.6cqw] py-[0.7cqw] font-semibold text-zinc-950">Shot list →</span>
-          )}
-          {!ok && !brandMissing && <span className="text-zinc-400">or keep this take</span>}
+          {(() => {
+            const label = !ok && brandMissing ? `\u25cf Retake ${part?.title}` : nextPart ? (next.partId === r.partId ? `Retake ${part?.title}` : `Next: ${nextPart.title} \u2192`) : "Shot list \u2192";
+            const cls = `rounded-xl px-[1.6cqw] py-[0.7cqw] font-semibold ${!ok && brandMissing ? "bg-red-500 text-white" : "bg-white text-zinc-950"}`;
+            return onAction ? (
+              <button onClick={onAction} className={`${cls} ring-[0.4cqw] ring-sky-400/70 hover:brightness-110`} style={{ animation: "pulse 1.6s ease-in-out infinite" }}>
+                {label}
+              </button>
+            ) : (
+              <span className={cls}>{label}</span>
+            );
+          })()}
+          {!ok && !brandMissing && <span className="text-zinc-400">{nextPart && next.partId !== r.partId ? "keeping this take" : "or keep this take"}</span>}
+          {onAction && <span className="text-sky-300">{`\u2190 click, as ${def.who.they} would`}</span>}
         </div>
       </div>
     </div>
@@ -390,13 +432,13 @@ function Callouts() {
 }
 
 /** The before-you-start check, as the record screen shows it (here: an example reading for this shot). */
-function PreShoot({ snap, replay }: { snap: Snapshot; replay: Replay }) {
+function PreShoot({ snap, replay, controls }: { snap: Snapshot; replay: Replay; controls?: FrameControls }) {
   const { def, project } = replay;
   const part = project.beats.find((b) => b.id === def.takes[0].partId);
   const pts = part ? partItems(project, part.id) : [];
   const rows = def.precheck.map((r) => {
-    const warn = !!r.warn && (r.fixAt === undefined || snap.t < r.fixAt);
-    return { label: r.label, warn, text: warn ? r.warn! : r.ok };
+    const warn = !!r.warn && (controls ? !controls.fixed.has(r.label) : r.fixAt === undefined || snap.t < r.fixAt);
+    return { label: r.label, warn, text: warn ? r.warn! : r.ok, fixLabel: r.fixLabel };
   });
   const toFix = rows.filter((r) => r.warn).length;
   return (
@@ -417,6 +459,15 @@ function PreShoot({ snap, replay }: { snap: Snapshot; replay: Replay }) {
                 <span>
                   <span className="block font-semibold text-zinc-100">{r.label}</span>
                   <span className={r.warn ? "text-amber-100" : "text-zinc-400"}>{r.text}</span>
+                  {r.warn && controls && (
+                    <button
+                      onClick={() => controls.onFix(r.label)}
+                      className="mt-[0.5cqw] block rounded-lg bg-amber-300 px-[0.9cqw] py-[0.3cqw] font-semibold text-zinc-950 ring-[0.3cqw] ring-sky-400/70"
+                      style={{ animation: "pulse 1.6s ease-in-out infinite" }}
+                    >
+                      Fix it: {r.fixLabel ?? "she turns to the light"}
+                    </button>
+                  )}
                 </span>
               </div>
             ))}
@@ -428,6 +479,19 @@ function PreShoot({ snap, replay }: { snap: Snapshot; replay: Replay }) {
               {part.opener ? <span className="italic text-zinc-200">{` · open with “${part.opener}”`}</span> : null}
               {pts.length > 0 && <span className="text-emerald-300">{` · then ${pts.map((i) => cueOf(i)).join(" → ")}`}</span>}
             </p>
+          )}
+          {controls && (
+            <div className="mt-[1cqw] flex items-center gap-[1cqw]">
+              <button
+                onClick={controls.onStart}
+                disabled={toFix > 0}
+                className="rounded-xl bg-red-500 px-[1.6cqw] py-[0.6cqw] font-semibold text-white ring-[0.3cqw] ring-sky-400/70 disabled:opacity-40 disabled:ring-0"
+                style={toFix ? undefined : { animation: "pulse 1.6s ease-in-out infinite" }}
+              >
+                ● Start take
+              </button>
+              <span className="text-sky-300">{toFix ? "fix the check above first" : `\u2190 click, as ${def.who.they} would`}</span>
+            </div>
           )}
         </div>
       </div>

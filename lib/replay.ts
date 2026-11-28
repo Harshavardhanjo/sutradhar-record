@@ -21,7 +21,8 @@ export const FINAL_LAG = 350; // speech service: finished text ~0.35 s after the
 export type Phase = "intro" | "live" | "verdict" | "proof";
 export type SampleLine = { text: string; start: number; end: number };
 export type SampleEvent = { t: number; kind: "judge"; res: JudgeResponse } | { t: number; kind: "off"; on: boolean };
-export type Step = { at: number; title: string; body: string };
+/** A stop in the walkthrough. `try` shows a hands-on box for the viewer at this step. */
+export type Step = { at: number; title: string; body: string; try?: "code" | "meaning" };
 /**
  * One take of one part: live from start to stop, then the verdict holds the screen for `hold` ms.
  * With real footage: video time = replay time - videoOffset, and the video pauses at videoEnd (the end of the
@@ -44,7 +45,7 @@ export type SampleDef = {
   /** Who is on camera, for the labels ("Michelle"), and their pronoun for the copy. */
   who: { name: string; they: "she" | "he" | "they" };
   /** The before-you-start check shown before the first take: rows, a warning may be fixed after `fixAt` ms. */
-  precheck: { label: string; ok: string; warn?: string; fixAt?: number }[];
+  precheck: { label: string; ok: string; warn?: string; fixAt?: number; fixLabel?: string }[];
   /** real footage played through YouTube's own player, times in ms of the video (= replay time) */
   video?: { id: string; credit: { title: string; channel: string; url: string; licence: string } };
 };

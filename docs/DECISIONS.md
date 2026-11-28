@@ -323,3 +323,12 @@ User: the on-screen UI was "very bad", nothing told judges that the overlay is w
   Thresholds are first guesses, unit-tested as rules, and not yet tuned on real rooms.
 - **Sample, for judges:** a label "Michelle's screen while she records · what OnCue shows her under the camera lens"; numbered callouts (① her next point, ② what's left, ③ time on this part) during the first take plus a legend; a "What Michelle is saying" panel under the video where the words that ticked a point turn green with a "✓ cue" tag, from the engine's confirmed quote spans; the before-you-start check plays before the first take (an example reading, since a YouTube video's pixels can't be read; the brand-deal sample shows "sun behind you" being fixed).
 - Real-sample answers re-recorded after the timeline shift: same outcome (9/10, the London point missing).
+
+
+## Interactive walkthrough + "read this first" (28 Nov 2026)
+User: "make the walkthrough interactive… before the walkthrough starts, tell the hackathon judge… please read through everything so that you understand the core problem statement."
+- **Read this first** (`/sample`, before the player; remembered per tab session, "Read the brief again" in the nav): the problem (creators shoot part by part, forget points and brand lines, find out in the edit; teleprompters make you read), what OnCue does (plan, check, shoot, verdict), how to read the walkthrough (the frame is the creator's own screen, below is what they're saying, green = words that ticked a point, you drive), the two samples, and what's real.
+- **The viewer drives:** the walkthrough stops at every step until Continue; the viewer clicks what the creator would: fix the light (sample 2), Start take, and the verdict's Next / Retake (verdicts wait for the click, `usePlayer({ interactive })`). Clicking a verdict button rolls straight into the next take without an extra stop.
+- **Try it yourself:** at "Ticks in her own words" a "say it your way" box calls the real live judge (`/api/judge`) on the viewer's own wording of one of her notes; at "Strict where it matters" a code box runs the real exact matcher in the browser (NIMBU 25 → ?, "nimbu twenty" → ✓).
+- The home page hero still plays the brand sample by itself (non-interactive, timed holds).
+- YouTube captions: some viewers have them on by default; the player switches them off on load, on every state/API change and every second.
