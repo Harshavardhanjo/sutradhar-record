@@ -741,7 +741,7 @@ function Recorder() {
         )}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
-          <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
+          <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-xs text-zinc-300">
             {health.stt === "webspeech" && "Using the browser's built-in speech recognition (less accurate for Tamil-English). "}
             {!health.llm && "Meaning-based lines can't be checked right now — only codes, links and names will tick."}
           </p>
@@ -779,23 +779,23 @@ function Recorder() {
 
         {phase === "setup" && (
           <div className="flex items-center justify-between gap-2 text-xs">
-            <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setAudioOnly((a) => !a)}>
+            <button className="min-h-11 rounded-full bg-zinc-800/80 px-4 py-2 hover:bg-zinc-700/80" onClick={() => setAudioOnly((a) => !a)}>
               {audioOnly ? "Use the camera" : "Sound only"}
             </button>
             {!audioOnly && (
-              <button className="rounded-full bg-zinc-800/80 px-3 py-2 lg:hidden" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+              <button className="min-h-11 rounded-full bg-zinc-800/80 px-4 py-2 hover:bg-zinc-700/80 lg:hidden" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
                 Switch camera
               </button>
             )}
             {!sim && (
-              <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setShowDevices((x) => !x)}>
+              <button className="min-h-11 rounded-full bg-zinc-800/80 px-4 py-2 hover:bg-zinc-700/80" onClick={() => setShowDevices((x) => !x)}>
                 Camera and mic
               </button>
             )}
-            <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
+            <label className="flex min-h-11 items-center gap-2 rounded-full bg-zinc-800/80 px-4 py-2">
               <input type="checkbox" checked={vibeOn} onChange={(e) => setVibeOn(e.target.checked)} /> Vibrate cues
             </label>
-            <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
+            <label className="flex min-h-11 items-center gap-2 rounded-full bg-zinc-800/80 px-4 py-2">
               <input
                 type="checkbox"
                 checked={framingOn}
@@ -880,7 +880,7 @@ function Recorder() {
           {phase === "stopping" && <Spinner label="Saving…" />}
         </div>
         {phase === "setup" && (
-          <p className="pb-1 text-center text-[11px] text-zinc-500">
+          <p className="pb-1 text-center text-xs text-zinc-400">
             Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
           </p>
         )}
@@ -921,7 +921,7 @@ function Recorder() {
         <>
           {!audioOnly && framingOn && (
             <div className="pointer-events-none absolute inset-x-[8%] top-[34%] z-[6] border-t border-dashed border-white/30" aria-hidden>
-              <span className="absolute -top-5 left-0 text-[11px] uppercase tracking-widest text-white/50">eyes about here</span>
+              <span className="absolute -top-5 left-0 text-xs uppercase tracking-widest text-white/50">eyes about here</span>
             </div>
           )}
           <PreShootCheck

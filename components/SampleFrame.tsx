@@ -10,6 +10,7 @@ import { StatusIcon } from "@/components/ui";
 import { Replay, partItems, type SampleDef, type Snapshot } from "@/lib/replay";
 import { fmtMs } from "@/lib/match/transcript";
 import { loadYouTube, type YTPlayer } from "@/lib/youtube";
+import { IconArrowRight, IconRec } from "@/components/Icons";
 
 /**
  * Playback clock over a Replay. During a take with real footage, the video's own clock drives the overlay
@@ -342,10 +343,29 @@ function Verdict({ snap, replay, onAction }: { snap: Snapshot; replay: Replay; o
         )}
         <div className="mt-[1.6cqw] flex flex-wrap items-center gap-[1cqw]">
           {(() => {
-            const label = !ok && brandMissing ? `\u25cf Retake ${part?.title}` : nextPart ? (next.partId === r.partId ? `Retake ${part?.title}` : `Next: ${nextPart.title} \u2192`) : "Shot list \u2192";
-            const cls = `rounded-xl px-[1.6cqw] py-[0.7cqw] font-semibold ${!ok && brandMissing ? "bg-red-500 text-white" : "bg-white text-zinc-950"}`;
+            const label =
+              !ok && brandMissing ? (
+                <>
+                  <IconRec /> Retake {part?.title}
+                </>
+              ) : nextPart ? (
+                next.partId === r.partId ? (
+                  <>
+                    <IconRec /> Retake {part?.title}
+                  </>
+                ) : (
+                  <>
+                    Next: {nextPart.title} <IconArrowRight />
+                  </>
+                )
+              ) : (
+                <>
+                  Shot list <IconArrowRight />
+                </>
+              );
+            const cls = `inline-flex items-center gap-[0.5em] rounded-xl px-[1.6cqw] py-[0.7cqw] font-semibold ${!ok && brandMissing ? "bg-red-500 text-white" : "bg-white text-zinc-950"}`;
             return onAction ? (
-              <button onClick={onAction} className={`${cls} ring-[0.4cqw] ring-sky-400/70 hover:brightness-110`} style={{ animation: "pulse 1.6s ease-in-out infinite" }}>
+              <button onClick={onAction} className={`${cls} cta-pulse ring-[0.3cqw] ring-sky-400/70 hover:brightness-110`}>
                 {label}
               </button>
             ) : (
@@ -462,8 +482,8 @@ function PreShoot({ snap, replay, controls }: { snap: Snapshot; replay: Replay; 
                   {r.warn && controls && (
                     <button
                       onClick={() => controls.onFix(r.label)}
-                      className="mt-[0.5cqw] block rounded-lg bg-amber-300 px-[0.9cqw] py-[0.3cqw] font-semibold text-zinc-950 ring-[0.3cqw] ring-sky-400/70"
-                      style={{ animation: "pulse 1.6s ease-in-out infinite" }}
+                      className="cta-pulse mt-[0.5cqw] block rounded-lg bg-amber-300 px-[0.9cqw] py-[0.3cqw] font-semibold text-zinc-950 ring-[0.3cqw] ring-sky-400/70"
+                     
                     >
                       Fix it: {r.fixLabel ?? "she turns to the light"}
                     </button>
@@ -485,10 +505,10 @@ function PreShoot({ snap, replay, controls }: { snap: Snapshot; replay: Replay; 
               <button
                 onClick={controls.onStart}
                 disabled={toFix > 0}
-                className="rounded-xl bg-red-500 px-[1.6cqw] py-[0.6cqw] font-semibold text-white ring-[0.3cqw] ring-sky-400/70 disabled:opacity-40 disabled:ring-0"
-                style={toFix ? undefined : { animation: "pulse 1.6s ease-in-out infinite" }}
+                className={`inline-flex min-h-10 items-center gap-[0.5em] rounded-xl bg-red-500 px-[1.6cqw] py-[0.6cqw] font-semibold text-white ring-[0.3cqw] ring-sky-400/70 disabled:opacity-40 disabled:ring-0 ${toFix ? "" : "cta-pulse"}`}
+               
               >
-                ● Start take
+                <IconRec /> Start take
               </button>
               <span className="text-sky-300">{toFix ? "fix the check above first" : `\u2190 click, as ${def.who.they} would`}</span>
             </div>

@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { CALLOUTS, SampleFrame, usePlayer } from "@/components/SampleFrame";
 import { CodeTry, MeaningTry } from "@/components/TryIt";
 import { Logo } from "@/components/Logo";
+import { IconArrowLeft, IconArrowRight, IconPause, IconPlay, IconRec, IconReplay } from "@/components/Icons";
 import { cueOf } from "@/components/hud";
 import type { SampleDef } from "@/lib/replay";
 import { REAL } from "@/lib/samples/real";
@@ -51,7 +52,7 @@ export default function SamplePage() {
                 role="tab"
                 aria-selected={which === i}
                 onClick={() => setWhich(i)}
-                className={`rounded-lg px-3 py-1.5 ${which === i ? "bg-zinc-100 font-semibold text-zinc-950" : "text-zinc-400 hover:text-zinc-100"}`}
+                className={`min-h-11 rounded-lg px-3 ${which === i ? "bg-zinc-100 font-semibold text-zinc-950" : "text-zinc-400 hover:text-zinc-100"}`}
               >
                 <span className="font-mono text-xs opacity-60">{i + 1}</span> {s.label}
               </button>
@@ -60,11 +61,11 @@ export default function SamplePage() {
         )}
         <div className="flex items-center gap-2 text-sm">
           {briefed && (
-            <button onClick={() => setBriefed(false)} className="hidden rounded-xl px-3 py-2 text-zinc-400 hover:bg-white/5 hover:text-zinc-100 sm:block">
+            <button onClick={() => setBriefed(false)} className="hidden min-h-11 rounded-xl px-3 text-zinc-400 hover:bg-white/5 hover:text-zinc-100 sm:block">
               Read the brief again
             </button>
           )}
-          <button onClick={ownScript} className="hidden rounded-xl bg-zinc-100 px-3 py-2 font-semibold text-zinc-950 hover:bg-white md:block">
+          <button onClick={ownScript} className="hidden min-h-11 rounded-xl bg-zinc-100 px-4 font-semibold text-zinc-950 hover:bg-white md:block">
             Start with my script
           </button>
         </div>
@@ -251,15 +252,27 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
   const feed = [...snap.feed].reverse().slice(0, 6);
   const takeStartFor = (t: number) => [...def.takes].reverse().find((k) => t >= k.start)?.start ?? 0;
   const inVerdict = snap.phase === "verdict";
-  const contLabel = !started
-    ? "▶ Start"
-    : stepIdx === 0 && snap.phase === "intro"
-      ? needsFix
-        ? "Fix the check in the frame first ↑"
-        : "● Start the take"
-      : inVerdict
-        ? "Continue to the next take →"
-        : "Continue ▶";
+  const contLabel = !started ? (
+    <>
+      <IconPlay /> Start
+    </>
+  ) : stepIdx === 0 && snap.phase === "intro" ? (
+    needsFix ? (
+      "Fix the check in the frame first"
+    ) : (
+      <>
+        <IconRec /> Start the take
+      </>
+    )
+  ) : inVerdict ? (
+    <>
+      Continue to the next take <IconArrowRight />
+    </>
+  ) : (
+    <>
+      Continue <IconArrowRight />
+    </>
+  );
 
   return (
     <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
@@ -318,7 +331,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
         {/* step bar */}
         <div className="mt-3 flex gap-1" role="tablist" aria-label="Steps">
           {steps.map((s, i) => (
-            <button key={s.title} role="tab" aria-selected={i === stepIdx} onClick={() => go(i)} className="group min-w-0 flex-1 text-left" title={s.title}>
+            <button key={s.title} role="tab" aria-selected={i === stepIdx} onClick={() => go(i)} className="group min-h-11 min-w-0 flex-1 py-2 text-left" title={s.title}>
               <span className={`block h-1.5 rounded-full ${i < stepIdx ? "bg-white/60" : i === stepIdx ? "bg-white" : "bg-white/10 group-hover:bg-white/20"}`} />
               <span className={`mt-1.5 hidden truncate text-xs xl:block ${i === stepIdx ? "text-zinc-100" : "text-zinc-500"}`}>{s.title}</span>
             </button>
@@ -344,8 +357,8 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
               <h1 className="mt-2 text-2xl font-semibold tracking-tight">{def.intro.title}</h1>
               <p className="mt-2 leading-relaxed text-zinc-300">{def.intro.body}</p>
               <p className="mt-2 text-sm text-sky-300">It stops at every step. Read, then press Continue.</p>
-              <button onClick={begin} className="mt-4 w-full rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
-                ▶ Start
+              <button onClick={begin} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
+                <IconPlay /> Start
               </button>
             </>
           ) : (
@@ -360,22 +373,22 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
                 {step.body}
               </p>
               <div className="mt-4 flex items-center gap-2">
-                <button onClick={() => go(stepIdx - 1)} disabled={stepIdx === 0} className="rounded-xl border border-zinc-700 px-3 py-2.5 text-sm hover:border-zinc-500 disabled:opacity-40" aria-label="Previous step">
-                  ‹ Back
+                <button onClick={() => go(stepIdx - 1)} disabled={stepIdx === 0} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-700 px-3 text-sm hover:border-zinc-500 disabled:opacity-40" aria-label="Previous step">
+                  <IconArrowLeft /> Back
                 </button>
                 {playing && !inVerdict ? (
-                  <button onClick={pause} className="flex-1 rounded-xl bg-zinc-100 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white">
-                    ❚❚ Pause
+                  <button onClick={pause} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white">
+                    <IconPause /> Pause
                   </button>
                 ) : ended ? (
-                  <button onClick={() => go(0)} className="flex-1 rounded-xl bg-zinc-100 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white">
-                    ↺ Watch again
+                  <button onClick={() => go(0)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white">
+                    <IconReplay /> Watch again
                   </button>
                 ) : (
                   <button
                     onClick={cont}
                     disabled={stepIdx === 0 && snap.phase === "intro" && needsFix}
-                    className="flex-1 rounded-xl bg-sky-400 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-300 disabled:bg-zinc-700 disabled:text-zinc-300"
+                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-400 text-sm font-semibold text-zinc-950 hover:bg-sky-300 disabled:bg-zinc-700 disabled:text-zinc-200 ${inVerdict || (stepIdx === 0 && !needsFix) ? "" : ""}`}
                   >
                     {contLabel}
                   </button>
@@ -396,14 +409,16 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
                 <p className="font-semibold">Next: a brand deal</p>
                 <p className="text-sm text-zinc-400">The same flow on a sponsored part: brand lines in amber, a wrong promo code caught, and a retake.</p>
                 <button onClick={next} className="w-full rounded-xl bg-zinc-100 py-3 font-semibold text-zinc-950 hover:bg-white">
-                  Go to sample 2 ›
+                  <span className="inline-flex items-center gap-2">
+                    Go to sample 2 <IconArrowRight />
+                  </span>
                 </button>
               </>
             ) : (
               <p className="font-semibold">Now try it yourself</p>
             )}
-            <button onClick={tryVoice} className="w-full rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
-              ● Try it with your own voice
+            <button onClick={tryVoice} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600">
+              <IconRec /> Try it with your own voice
             </button>
             <button onClick={ownScript} className="w-full rounded-xl border border-zinc-700 py-3 font-semibold hover:border-zinc-500">
               Start with my own script

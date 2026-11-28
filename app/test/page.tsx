@@ -135,7 +135,7 @@ export default function TestPage() {
       <Card className="min-h-40 space-y-1 text-sm">
         {finals.map((f) => (
           <p key={f.id}>
-            <span className="mr-2 font-mono text-[10px] text-zinc-500">{fmtMs(f.startMs)}</span>
+            <span className="mr-2 font-mono text-xs text-zinc-500">{fmtMs(f.startMs)}</span>
             {f.text}
           </p>
         ))}

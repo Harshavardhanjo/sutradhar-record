@@ -191,7 +191,7 @@ function ItemCard({ item, onChange, onRemove }: { item: MustSayItem; onChange: (
           ) : (
             <p className={`font-semibold ${item.matchMode === "exact" ? "font-mono" : ""}`}>{item.textRequired}</p>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             <span
               className={`rounded-full px-2 py-0.5 ${forbidden ? "bg-red-500/20 text-red-200" : item.matchMode === "exact" ? "bg-sky-500/20 text-sky-200" : "bg-violet-500/20 text-violet-200"}`}
             >

@@ -188,7 +188,7 @@ export default function TakePage() {
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{i.textRequired}</p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-xs text-zinc-400">
                       {i.segmentId && project.beats.find((b) => b.id === i.segmentId) ? `${project.beats.find((b) => b.id === i.segmentId)!.title}: ` : ""}
                       {i.segmentId && i.kind === "talking_point" ? "Pointer" : KIND_LABEL[i.kind]}
                       {!i.required && i.matchMode !== "forbidden" ? ", optional" : ""}
@@ -262,7 +262,7 @@ export default function TakePage() {
         <div className="mt-2 space-y-2 text-sm leading-relaxed text-zinc-300">
           {main.segments.map((s) => (
             <p key={s.id}>
-              <span className="mr-2 font-mono text-[10px] text-zinc-500">{fmtMs(s.startMs)}</span>
+              <span className="mr-2 font-mono text-xs text-zinc-500">{fmtMs(s.startMs)}</span>
               <Highlighted text={segmentText(s)} quotes={quotes} />
             </p>
           ))}

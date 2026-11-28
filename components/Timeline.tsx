@@ -52,7 +52,7 @@ export function Timeline({
           />
         ))}
       </div>
-      <div className="flex justify-between text-[10px] text-zinc-500">
+      <div className="flex justify-between text-xs text-zinc-500">
         <span>0:00</span>
         {brandSpan && (
           <span className="text-amber-300">

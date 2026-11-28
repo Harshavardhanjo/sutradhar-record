@@ -1,6 +1,7 @@
 "use client";
 import type { ItemStatus, MustSayItem } from "@/lib/types";
 import Link from "next/link";
+import { IconCheck } from "@/components/Icons";
 import type { ReactNode } from "react";
 
 // Pen marks: ballpoint tick = said, pencil ? = unclear, empty ring = not yet, red = forbidden.
@@ -48,7 +49,7 @@ export function StatusIcon({ status, className = "" }: { status: ItemStatus; cla
       aria-label={m.label}
       title={m.label}
     >
-      {m.icon}
+      {status === "said" ? <IconCheck className="h-3.5 w-3.5" /> : m.icon}
     </span>
   );
 }

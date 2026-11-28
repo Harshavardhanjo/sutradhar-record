@@ -332,3 +332,13 @@ User: "make the walkthrough interactive… before the walkthrough starts, tell t
 - **Try it yourself:** at "Ticks in her own words" a "say it your way" box calls the real live judge (`/api/judge`) on the viewer's own wording of one of her notes; at "Strict where it matters" a code box runs the real exact matcher in the browser (NIMBU 25 → ?, "nimbu twenty" → ✓).
 - The home page hero still plays the brand sample by itself (non-interactive, timed holds).
 - YouTube captions: some viewers have them on by default; the player switches them off on load, on every state/API change and every second.
+
+
+## UI pass with the ui-ux-pro-max skill (28 Nov 2026)
+The user installed github.com/nextlevelbuilder/ui-ux-pro-max-skill. Its design-system search for a dark creator/camera tool returned "pure black + white contrast, cinematic, storytelling", which matches the current direction, so the look stays (its first, generic result was a light indigo "Soft UI" SaaS style, the kind of look the user rejected earlier). Used as a checklist instead, and fixed what it flagged:
+- **Icons:** text glyphs (▶ ❚❚ ↺ ● › ×) on controls replaced with a small SVG set (`components/Icons.tsx`); the said-tick is an SVG check.
+- **Cursor and feedback:** Tailwind 4 no longer sets `cursor: pointer` on buttons, so every button, tab, link, label and select gets it, plus 180 ms colour/shadow transitions.
+- **Contrast:** muted text (`zinc-500`) raised from #74747c to #8d8d96 (≥ 4.5:1 on page and cards); `zinc-600` is now only for placeholders and decoration.
+- **Sizes:** readable text is at least 12px; main controls are at least 44px tall (sample tabs, header buttons, step bar, record-screen setup chips, remove-point buttons).
+- **Motion:** the "click this next" pulse is a CSS class that respects reduced motion (it was an inline style that didn't).
+- Checked in the browser: 14/14 visible buttons on /sample show the pointer, none are under 40px, and there's no sideways scroll at 375px.

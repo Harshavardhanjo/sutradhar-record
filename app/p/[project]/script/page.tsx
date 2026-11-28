@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox, KIND_LABEL, MicIcon, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
+import { IconX } from "@/components/Icons";
 import { useProject } from "@/lib/store/local";
 import { exactItemsIn, parseScript } from "@/lib/script/parse";
 import { DEMO_SCRIPT } from "@/lib/demo";
@@ -303,7 +304,7 @@ function SegmentCard({
         )}
       </div>
       <div className="flex items-center gap-2 px-5 pt-2">
-        <span className="shrink-0 font-mono text-[11px] uppercase tracking-wider text-zinc-500">Open with</span>
+        <span className="shrink-0 font-mono text-xs uppercase tracking-wider text-zinc-400">Open with</span>
         <input
           value={seg.opener ?? ""}
           onChange={(e) => onOpener(e.target.value)}
@@ -338,7 +339,7 @@ function SegmentCard({
               {p.matchMode === "exact" && <span className="ml-2 font-sans text-xs font-normal text-zinc-500">{KIND_LABEL[p.kind]}, said exactly</span>}
               {p.matchMode === "semantic" && (
                 <span className="flex items-center gap-1.5 pb-1 leading-5">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">cue</span>
+                  <span className="font-mono text-xs uppercase tracking-wider text-zinc-500">cue</span>
                   <input
                     value={p.short ?? ""}
                     onChange={(e) => onCue(p.id, e.target.value)}
@@ -352,8 +353,8 @@ function SegmentCard({
             <button className="shrink-0 font-sans text-xs text-zinc-500 hover:text-zinc-300" onClick={() => onToggleRequired(p.id)} title="Must say or optional">
               {p.required ? "Must" : "Optional"}
             </button>
-            <button className="shrink-0 font-sans text-zinc-500 hover:text-red-400" aria-label={`Remove "${p.textRequired}"`} onClick={() => onRemove(p.id)}>
-              ×
+            <button className="-my-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-500/10 hover:text-red-400" aria-label={`Remove "${p.textRequired}"`} onClick={() => onRemove(p.id)}>
+              <IconX className="h-4 w-4" />
             </button>
           </li>
         ))}
