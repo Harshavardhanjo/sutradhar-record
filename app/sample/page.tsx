@@ -9,12 +9,12 @@ import { useState } from "react";
 import { SampleFrame, usePlayer } from "@/components/SampleFrame";
 import { Logo } from "@/components/Logo";
 import type { SampleDef } from "@/lib/replay";
-import { TECHGIRL } from "@/lib/samples/techgirl";
+import { REAL } from "@/lib/samples/real";
 import { NIMBU } from "@/lib/samples/nimbu";
 import { fmtMs } from "@/lib/match/transcript";
 import { newDemoScriptProject, newProject, saveProject } from "@/lib/store/local";
 
-const SAMPLES = [TECHGIRL, NIMBU];
+const SAMPLES = [REAL, NIMBU];
 
 export default function SamplePage() {
   const router = useRouter();

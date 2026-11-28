@@ -2,7 +2,7 @@
 
 **Live link:** https://sutradhar-record.vercel.app. No login needed.
 
-**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. Sample 1 is a real creator's YouTube review (CC BY) with OnCue following her talking points; sample 2 is a sponsored take with brand lines, a wrong promo code and a pickup. No mic, no camera, no login.
+**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. Sample 1 is a real creator's unedited talking-head video (CC BY) with OnCue following his talking points; sample 2 is a sponsored take with brand lines, a wrong promo code and a pickup. No mic, no camera, no login.
 
 **Best setup:** a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too.
 

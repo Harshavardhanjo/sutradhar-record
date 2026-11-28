@@ -1,0 +1,117 @@
+{
+ "note": "Recorded by scripts/build-real-sample.ts: real engine + tracker + live AI judge (claude-haiku-5-5) on the clip's caption words.",
+ "recordedAt": "2026-11-28T15:26:06.865Z",
+ "finalLagMs": 350,
+ "events": [
+  {
+   "t": 0,
+   "kind": "seg",
+   "seg": "s1"
+  },
+  {
+   "t": 21761,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p2",
+      "evidenceQuote": "I'm from Cameroon aka the Contin. I am bilingual",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 30100,
+   "kind": "seg",
+   "seg": "s2"
+  },
+  {
+   "t": 30646,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p2",
+      "evidenceQuote": "I'm from Cameroon aka the Contin. I am bilingual",
+      "confidence": "high"
+     },
+     {
+      "itemId": "s1-p2",
+      "evidenceQuote": "with my first language being English and my second language being French",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 39196,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s2-p2",
+      "evidenceQuote": "This is because I have procrastinated a lot",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s2"
+   }
+  },
+  {
+   "t": 46100,
+   "kind": "seg",
+   "seg": "s3"
+  },
+  {
+   "t": 46824,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s2-p2",
+      "evidenceQuote": "I have had so many doubts like I am not yet ready",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s2"
+   }
+  },
+  {
+   "t": 55877,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s3-p1",
+      "evidenceQuote": "If you don't do it, nobody's going to do it for you.",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  },
+  {
+   "t": 72157,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s3-p2",
+      "evidenceQuote": "Perfectionism and procrastination are very bad and they will prevent you from stopping",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  }
+ ]
+}

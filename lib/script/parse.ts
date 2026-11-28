@@ -25,12 +25,17 @@ function asHeading(line: string): Heading | null {
   return null;
 }
 
-const titleCase = (s: string) =>
-  s
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/\b([A-Z])([A-Z]{3,})\b/g, (_, a: string, b: string) => a + b.toLowerCase())
-    .replace(/^(.)/, (c) => c.toUpperCase());
+const ACRONYMS = new Set(["CTA", "FAQ", "Q&A", "QA", "AMA", "POV", "DIY", "AI", "UK", "US", "USA", "PS"]);
+const titleCase = (s: string) => {
+  const t = s.replace(/\s+/g, " ").trim();
+  // an all-caps heading ("WHY NOW", "THE MESSAGE") → sentence case, keeping acronyms ("CTA")
+  if (t === t.toUpperCase() && /[A-Z]{2}/.test(t) && !ACRONYMS.has(t))
+    return t
+      .split(" ")
+      .map((w, i) => (ACRONYMS.has(w) ? w : i === 0 ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase()))
+      .join(" ");
+  return t.replace(/\b([A-Z])([A-Z]{3,})\b/g, (_, a: string, b: string) => a + b.toLowerCase()).replace(/^(.)/, (c) => c.toUpperCase());
+};
 
 function firstWords(s: string, n = 9) {
   const w = s.replace(/\s+/g, " ").trim().split(" ");

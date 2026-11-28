@@ -6,7 +6,7 @@ import type { Beat, MustSayItem } from "../types";
 import { normalizeText } from "./normalize";
 
 const STOP = new Set(
-  "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just la ku nu um ah dhaan thaan naan nee enna idhu adhu indha andha oru irukku seri so friends guys".split(" "),
+  "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just la ku nu um ah dhaan thaan naan nee enna idhu adhu indha andha oru irukku seri so friends guys will would can could should have has had not dont don't its it's what there their them then than been being going gonna about very really".split(" "),
 );
 
 export function contentTokens(s: string): string[] {
@@ -103,8 +103,11 @@ export class SegmentTracker {
       const h = (this.hits.get(key) ?? 0) + 1;
       this.hits.clear();
       this.hits.set(key, h);
-      // need two consecutive wins and ≥ 4 new words since last switch (no flicker)
-      if ((h >= 2 || this.current < 0) && totalWords - this.lastSwitchWords >= 4) {
+      // need two consecutive wins and ≥ 4 new words since last switch (no flicker). Skipping past a whole
+      // segment needs stronger, repeated evidence: a couple of shared words is not enough to leap ahead.
+      const skip = this.current >= 0 && best > this.current + 1;
+      const strongEnough = !skip || bestScore >= 0.75;
+      if ((h >= 2 || this.current < 0) && strongEnough && totalWords - this.lastSwitchWords >= 4) {
         this.current = best;
         this.lastSwitchWords = totalWords;
         this.hits.clear();

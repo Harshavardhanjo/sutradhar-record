@@ -9,7 +9,7 @@ import { SegmentTracker } from "../lib/match/segments";
 import * as framing from "../lib/framing";
 import { Replay } from "../lib/replay";
 import { NIMBU } from "../lib/samples/nimbu";
-import { TECHGIRL } from "../lib/samples/techgirl";
+import { REAL } from "../lib/samples/real";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -204,15 +204,15 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
 
 // --- the real-creator sample: real engine on her caption words + recorded judge answers ---
 {
-  const r = new Replay(TECHGIRL);
-  const end = r.at(TECHGIRL.total);
+  const r = new Replay(REAL);
+  const end = r.at(REAL.total);
   const own = r.items.filter((i) => /^s\d+-p/.test(i.id));
   eq(own.filter((i) => end.confirmed[i.id]?.status === "said").length, own.length - 1, "real sample: all but one point said");
-  eq(end.confirmed["s3-p3"].status, "missing", "real sample: the price (never said in the clip) stays missing");
-  eq(end.feed.filter((f) => f.tone === "seg").map((f) => f.text).join(">"), "Hook>Camera>Photos", "real sample: follows Hook > Camera > Photos");
-  const judged = TECHGIRL.events.filter((e) => e.kind === "judge");
+  eq(end.confirmed["s3-p3"].status, "missing", "real sample: the comment ask (never said in the clip) stays missing");
+  eq(end.feed.filter((f) => f.tone === "seg").map((f) => f.text).join(">"), r.project.beats.map((b) => b.title).join(">"), "real sample: follows each part in order, no false jumps");
+  const judged = REAL.events.filter((e) => e.kind === "judge");
   eq(judged.length > 0, true, "real sample: has recorded judge answers");
-  const text = TECHGIRL.lines.map((l) => l.text).join(" ");
+  const text = REAL.lines.map((l) => l.text).join(" ");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
 }
 

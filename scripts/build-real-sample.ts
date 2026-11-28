@@ -1,20 +1,20 @@
-// Records the real-creator sample's live run: feeds The Tech Girl clip's words (from its captions) through
+// Records the real-creator sample's live run: feeds real clip's words (from its captions) through
 // the real CoverageEngine + SegmentTracker + live AI judge exactly like the record screen does (partials word
 // by word, a judge call after each finished line with the same focus rules, tracker hints, auto-advance),
 // in virtual time. Saves the judge answers (at finished-line time + measured latency) and the segment moves
-// to lib/samples/techgirl.events.json, which the browser replays. Run: npx tsx scripts/build-real-sample.ts
+// to lib/samples/real.events.json, which the browser replays. Run: npx tsx scripts/build-real-sample.ts
 import { existsSync, writeFileSync } from "node:fs";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 import { CoverageEngine, type JudgeRequest, type JudgeResponse } from "../lib/match/engine";
 import { SegmentTracker } from "../lib/match/segments";
 import { lineWords, speechEvents, FINAL_LAG, type SampleEvent } from "../lib/replay";
-import { TECHGIRL_LINES, techGirlProject } from "../lib/samples/techgirl";
+import { REAL_LINES, realProject } from "../lib/samples/real";
 import type { Coverage, TranscriptSegment } from "../lib/types";
 
 async function main() {
   const services = await import("../lib/llm/services");
-  const project = techGirlProject();
+  const project = realProject();
   const items = project.items;
   const beats = project.beats;
   const out: SampleEvent[] = [];
@@ -72,8 +72,8 @@ async function main() {
   tracker.hint(beats[0].id, 0);
   changeSeg(beats[0].id, 0);
 
-  const words = TECHGIRL_LINES.map(lineWords);
-  for (const ev of speechEvents(TECHGIRL_LINES)) {
+  const words = REAL_LINES.map(lineWords);
+  for (const ev of speechEvents(REAL_LINES)) {
     now = ev.t;
     const pa = adv.v;
     if (pa && pa.at <= now) {
@@ -88,7 +88,7 @@ async function main() {
       e.updatePartial(text);
       track(text);
     } else {
-      const l = TECHGIRL_LINES[ev.line];
+      const l = REAL_LINES[ev.line];
       const s: TranscriptSegment = { id: `f${ev.line}`, text: l.text, startMs: l.start, endMs: l.end, words: words[ev.line], isFinal: true };
       e.addFinal(s);
       track("");
@@ -98,7 +98,7 @@ async function main() {
 
   out.sort((a, b) => a.t - b.t);
   writeFileSync(
-    "lib/samples/techgirl.events.json",
+    "lib/samples/real.events.json",
     JSON.stringify({ note: "Recorded by scripts/build-real-sample.ts: real engine + tracker + live AI judge (claude-haiku-5-5) on the clip's caption words.", recordedAt: new Date().toISOString(), finalLagMs: FINAL_LAG, events: out }, null, 1) + "\n",
   );
   const said = items.filter((i) => e.coverage[i.id]?.status === "said").map((i) => i.id);
