@@ -1,8 +1,66 @@
 # Sutradhar Record
 
-**Never miss a paid line.** Paste or speak a brand brief. Sutradhar extracts every must-say line, quoted verbatim from the brief. Record your video naturally, in Hinglish, and lines tick ✓ live as you say them. If you miss one, it warns you before you stop. You get a take log for your editor and a proof-of-delivery page for the brand.
+**Never miss a paid line.** A voice-first record mode for creators. Paste or speak a brand brief, then record naturally in Hinglish. Sutradhar ticks off every must-say line live, in your own words, and warns you before you stop: *"promo code abhi tak nahi bola."*
 
-Built for the *India Runs on Voice* hackathon. Docs: [`docs/FOUNDATION.md`](docs/FOUNDATION.md), [`docs/SPEC.md`](docs/SPEC.md), [`docs/DECISIONS.md`](docs/DECISIONS.md), [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
+- **Track:** Small business. Creators doing brand deals are micro-businesses.
+- **Live link:** _TBD (Vercel URL)_
+- **Demo video:** _TBD_
+
+## The problem
+
+- Brand deals are the main income for about half of India's monetising creators. *(Source: Kofluence estimate, 2025.)*
+- A missed mandatory line (promo code, disclosure, claim) means a pickup shoot, another approval round, or a delayed second payment. Deals typically pay 50% upfront and 50% on approval. *(Agency guides put a reshoot at 25–35% of the fee. That figure is illustrative, not survey data.)*
+- ASCI requires disclosures and found 78 of the top 100 creators in violation. Teleprompters follow your exact words, but they don't know what the brand required and don't follow meaning in Hinglish.
+
+## Who pays
+
+The creator. Estimated price to test: **₹299–499 a month**, against a deal fee where one reshoot can cost a quarter of the money. Roadmap buyer: talent agencies and MCNs that need proof of delivery across many creators.
+
+## Why voice is essential
+
+The creator is already talking to the camera. Typing a checklist mid-shoot is impossible, so the only workable interface is listening. Sutradhar matches **meaning in Hinglish** ("cheeni bilkul nahi hai" = sugar-free) and **exact codes in any form** ("nimbu bees" = NIMBU20). A wrong code ("nimbu thirty") is never ticked.
+
+## Try it in 60 seconds
+
+1. Open the live link → **Try the demo**. The NimbuFresh checklist loads (fictional brand).
+2. **Looks right ✓ → Skip, record**, then allow the mic.
+3. Talk in Hinglish and skip the promo code. Hit stop: "NIMBU20 nahi bola".
+4. **Record a pickup**, say "code nimbu bees" → ✓. Then open the take log and tap **Share proof**.
+
+No mic? On the home page, tap **See a finished sample take**. It needs no API calls.
+
+The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
+
+## How it works
+
+- **Speech-to-text:** the browser connects directly to Deepgram Nova-3 (Hindi + English code-switching), or to ElevenLabs Scribe v3 Live, using a short-lived token from `/api/stt-token`. Audio is 16 kHz PCM from an AudioWorklet. Chrome's built-in speech recognition is the no-key fallback.
+- **Matcher** (`lib/match`):
+  - Normalisation: Devanagari → Latin, Hindi and English number words → digits ("ek sau ninyanve" → 199), spelling folds, an editable confusion table.
+  - Codes, URLs and names: a deterministic matcher with **digits are sacred**.
+  - Talking points and the disclosure: Claude Haiku 5.5 judges them live. At stop, Claude Sonnet 5.5 runs a final pass.
+  - **Every evidence quote is checked server-side to be an exact substring of the transcript.**
+- **Outputs:** a take log (timeline, brand-section span for the ASCI label, evidence with timestamps), a markers CSV and cut list for the editor, and a proof-of-delivery share page with 5-second audio clips.
+- **Privacy:** video never leaves the phone (IndexedDB). Audio goes to the STT provider. Snippets are uploaded only with explicit consent. A **Delete take** button is always available.
+- **Stack:** Next.js 16 + Tailwind on Vercel, Supabase (Postgres + Storage), Anthropic Claude, Deepgram / ElevenLabs.
+
+## Honest limits
+
+- Speech recognition mishears brand names and codes. That's why an uncertain line shows **?** with what was heard, and a code is never ✓ unless every digit matches.
+- The ASCI helpers are a **helper, not legal advice**. The proof page is not legal proof.
+- One brand integration per video for now.
+- Not yet tested with real creators; quotes go here once we have them.
+- Noisy-room / cheap-Android testing: _TBD, to be filled in after testing on a ~₹10k phone._
+
+## Roadmap
+
+- Agency and MCN dashboard across creators and campaigns.
+- Several brands in one video.
+- Checking that the on-screen label is actually present in the edited video.
+- Premiere and Resolve marker export.
+
+## Built by voice
+
+The build prompts for this project were dictated with **Wispr Flow** into Claude Code. *(Human: confirm or edit this sentence so it's accurate.)* The session-by-session record, with commit hashes, is in [`docs/VOICE_BUILD_LOG.md`](docs/VOICE_BUILD_LOG.md).
 
 ## Run locally
 
@@ -13,30 +71,14 @@ npm run db:migrate           # once, needs SUPABASE_DB_URL
 npm run dev                  # http://localhost:3110
 ```
 
-The app works without keys, with reduced function:
-- **Try the demo:** runs from seed data with no keys.
-- **Speech recognition:** falls back to Chrome's built-in engine.
-- **Meaning-based lines:** need `ANTHROPIC_API_KEY`.
-- **Share links:** need Supabase.
+**Checks:**
+- `npm run selftest`
+- `npm run eval` (add `--no-llm` to skip Claude)
+- `npm run typecheck`
+- `npm run lint`
 
-## Checks
+**Test pages:**
+- `/test`: mic test.
+- `/p/<id>/record?sim=1`: replays a scripted take with a fake camera.
 
-```bash
-npm run selftest   # normaliser + exact-matcher unit checks
-npm run eval       # SPEC §10 test set through the live pipeline (add --no-llm to skip Claude)
-npm run typecheck
-npm run lint
-```
-
-`/test` is the mic test page. `/p/<id>/record?sim=1` replays a scripted take with a fake camera, so you can test without a mic.
-
-## How it works
-
-- **STT:** browser → Deepgram Nova-3 (or ElevenLabs Scribe v3 Live), connected directly with a short-lived token from `/api/stt-token`. Audio is 16 kHz PCM from an AudioWorklet.
-- **Matcher** (`lib/match`):
-  - Normalisation: Devanagari → Latin, Hindi and English number words → digits, spelling folds, a confusion table.
-  - Exact items: a deterministic matcher where digits must match exactly.
-  - Meaning-based items: Claude Haiku 5.5 judges them live.
-  - At stop: Claude Sonnet 5.5 runs a final pass.
-  - Every evidence quote is checked server-side to be an exact substring of the transcript.
-- **Storage:** projects live in `localStorage` and video in IndexedDB; video never leaves the phone. Supabase stores synced projects and share pages.
+More docs: [`FOUNDATION`](docs/FOUNDATION.md) · [`SPEC`](docs/SPEC.md) · [`HACKATHON`](docs/HACKATHON.md) · [`DECISIONS`](docs/DECISIONS.md) · [`QUESTIONS`](docs/QUESTIONS.md)

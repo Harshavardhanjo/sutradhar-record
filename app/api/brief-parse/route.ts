@@ -1,9 +1,12 @@
+import { limit } from "@/lib/ratelimit";
 import { handleError, jsonError } from "../_util";
 
 export const maxDuration = 30;
 
 // PDF/DOCX → text, server-side (FOUNDATION §4).
 export async function POST(req: Request) {
+  const limited = limit(req, "llm");
+  if (limited) return limited;
   try {
     const form = await req.formData();
     const file = form.get("file");

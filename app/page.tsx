@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Card } from "@/components/ui";
 import { listProjects, newDemoProject, newProject, saveProject } from "@/lib/store/local";
+import { newSampleProject } from "@/lib/sample";
 import type { Project } from "@/lib/types";
 
 export default function Home() {
@@ -20,6 +21,12 @@ export default function Home() {
     const p = newDemoProject();
     saveProject(p);
     router.push(`/p/${p.id}/checklist`);
+  };
+
+  const openSample = () => {
+    const { project, takeId } = newSampleProject();
+    saveProject(project, { sync: false });
+    router.push(`/p/${project.id}/takes/${takeId}`);
   };
 
   return (
@@ -43,6 +50,9 @@ export default function Home() {
         <Button onClick={startNew} variant="secondary" className="min-h-14 text-lg">
           + New brand video
         </Button>
+        <button onClick={openSample} className="text-sm text-sky-300 underline">
+          No mic? See a finished sample take →
+        </button>
         <p className="text-center text-xs text-zinc-500">No login. The demo loads a sample brief (NimbuFresh, fictional).</p>
       </div>
 

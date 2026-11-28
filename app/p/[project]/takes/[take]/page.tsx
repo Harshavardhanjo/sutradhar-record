@@ -167,7 +167,11 @@ export default function TakePage() {
             return (
               <Card key={i.id} className="space-y-1 p-3">
                 <div className="flex items-start gap-2">
-                  <StatusIcon status={i.nonSpoken ? "missing" : (c?.status ?? "missing")} />
+                  {i.nonSpoken ? (
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-600 text-xs text-zinc-400">▢</span>
+                  ) : (
+                    <StatusIcon status={c?.status ?? "missing"} />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{i.textRequired}</p>
                     <p className="text-[11px] text-zinc-500">

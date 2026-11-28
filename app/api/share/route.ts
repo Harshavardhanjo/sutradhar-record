@@ -1,3 +1,4 @@
+import { limit } from "@/lib/ratelimit";
 import { customAlphabet } from "nanoid";
 import { db, dbAvailable, isUuid, saveProject } from "@/lib/store/server";
 import { buildReport, verifyReport } from "@/lib/report";
@@ -9,6 +10,8 @@ const slugId = customAlphabet("23456789abcdefghjkmnpqrstuvwxyz", 10);
 
 // multipart: project (JSON), takeId, snippet_<itemId> (audio/wav, ≤ 5 s each)
 export async function POST(req: Request) {
+  const limited = limit(req, "share");
+  if (limited) return limited;
   try {
     if (!dbAvailable()) return jsonError("Sharing needs the database, which isn't configured on this deployment.", 503);
     const form = await req.formData();

@@ -79,3 +79,26 @@ Format: date, decision, why, how to undo.
 - **Pickup** = a new take with `parentTakeId`. Its HUD tracks only the still-missing items. Coverage combines across the main take and its pickups (best status wins, ⚠ always shown).
 - **Optional vibration at stop**, off by default (SPEC says silent by default).
 - **Proof page audio snippets:** 5 s WAV clips (16 kHz mono) are cut in the browser from a separate audio-only MediaRecorder track. They are uploaded only when the creator ticks the consent box while creating the share link.
+
+## 2026-11-29
+
+### Wispr Flow API as the STT provider: not used (checked 28–29 Nov, official docs only)
+Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_side_auth_basics, generate_access_token, websocket_api, rest_api_transcribe, warm_up_api).
+
+**Access:** "Flow API is only available by exclusive access". The org must be approved by the Flow team (enterprise@wisprflow.ai). No self-serve key and no public pricing; billing is by usage tokens.
+
+**Streaming:** there is a WebSocket API (`/dash/client_ws?client_key=Bearer <JWT>`, short-lived client JWT from `POST /dash/generate_access_token`). But:
+- interim results come "roughly every 30 seconds";
+- there are no word-level timestamps;
+- the output is auto-edited for dictation (filler removal, name fixing), with no documented verbatim mode.
+
+**Hindi/Hinglish:** not stated ("100+ languages").
+
+**Verdict:** not usable for live ticking. It breaks the "verbatim evidence" rule, the timestamps on the timeline, and the ~3 s tick budget. Keep Deepgram (default) and ElevenLabs. If the Flow team grants access, add `wispr` behind the STT adapter only for non-evidence text, e.g. dictating the brief or the plan idea.
+- No unofficial SDKs used.
+- Building by voice with the Wispr Flow desktop app is separate and unaffected.
+
+### HACKATHON.md overrides
+- Working deadline: 29 Nov 11:59 pm IST, submitted ≥ 2 h early.
+- Record is the default submission. Track assumption: Small business.
+- Hardening added: per-IP rate limits, 5-min recording cap, "demo is busy" errors, a sample take that opens with no API calls, a mic/camera explainer before the browser prompt.

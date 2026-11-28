@@ -23,6 +23,8 @@ export default function RecordPage() {
 }
 
 const DRIFT_MS = 45_000;
+const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
+const MEDIA_OK = "sr:media-ok";
 
 async function judgeFetch(req: JudgeRequest) {
   const ctrl = new AbortController();
@@ -62,6 +64,9 @@ function Recorder() {
   const [provider, setProvider] = useState<string>("");
   const [vibeOn, setVibeOn] = useState(false);
   const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
+  // Explain mic/camera before the browser prompt (first visit only).
+  const [permReady, setPermReady] = useState<boolean | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
 
   const videoEl = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -105,10 +110,19 @@ function Recorder() {
   }, [audioOnly, facing]);
 
   useEffect(() => {
-    if (phase !== "setup" || !project) return;
-    openMedia();
+    if (sim || localStorage.getItem(MEDIA_OK)) return setPermReady(true);
+    const q = navigator.permissions?.query?.({ name: "microphone" as PermissionName });
+    if (!q) return setPermReady(false);
+    q.then((r) => setPermReady(r.state === "granted")).catch(() => setPermReady(false));
+  }, [sim]);
+
+  useEffect(() => {
+    if (phase !== "setup" || !project || !permReady) return;
+    openMedia().then(() => {
+      if (stream.current) localStorage.setItem(MEDIA_OK, "1");
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioOnly, facing, !!project]);
+  }, [audioOnly, facing, !!project, permReady]);
 
   useEffect(() => {
     fetch("/api/health")
@@ -132,6 +146,10 @@ function Recorder() {
     const t = setInterval(() => {
       const now = performance.now() - recStart.current;
       setElapsed(now);
+      if (now >= MAX_MS) {
+        stopRef.current?.();
+        return;
+      }
       const e = engine.current;
       if (!e) return;
       if (e.wantsJudge(Date.now())) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
@@ -295,6 +313,10 @@ function Recorder() {
     if (vibeOn && missingAtStop(project.items, cov).missing.length) vibrate(200);
   };
 
+  stopRef.current = () => {
+    if (phase === "live") stop();
+  };
+
   // ---------- render ----------
   const main = parentTake ?? savedTake;
   const isLive = phase === "live";
@@ -331,6 +353,7 @@ function Recorder() {
           <span className={`font-mono ${isLive ? "text-red-400" : "text-zinc-400"}`}>
             {isLive && "● "}
             {fmtMs(elapsed)}
+            {isLive && elapsed > MAX_MS - 30_000 && <span className="ml-1 text-amber-300">· auto-stop {fmtMs(MAX_MS - elapsed)}</span>}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -435,6 +458,34 @@ function Recorder() {
           </p>
         )}
       </div>
+
+      {phase === "setup" && permReady === false && (
+        <div className="absolute inset-0 z-20 flex items-end bg-black/80">
+          <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom">
+            <p className="text-xl font-bold">Mic &amp; camera chahiye</p>
+            <ul className="space-y-2 text-sm text-zinc-300">
+              <li>🎙 <b>Mic</b> — so Sutradhar can hear you and tick off each paid line live. Audio is sent for transcription only.</li>
+              <li>🎥 <b>Camera</b> — to record your video. The video stays on this phone; it is never uploaded.</li>
+              <li>No camera? Use audio-only mode — ticking works the same.</li>
+            </ul>
+            <p className="text-xs text-zinc-500">Next, your browser will ask for permission. Tap <b>Allow</b>.</p>
+            <div className="flex flex-col gap-2">
+              <Button className="min-h-12" onClick={() => setPermReady(true)}>
+                Allow mic &amp; camera
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setAudioOnly(true);
+                  setPermReady(true);
+                }}
+              >
+                Mic only (audio mode)
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {phase === "done" && savedTake && (
         <StopCard
