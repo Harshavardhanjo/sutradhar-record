@@ -102,3 +102,12 @@ Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_sid
 - Working deadline: 29 Nov 11:59 pm IST, submitted ≥ 2 h early.
 - Record is the default submission. Track assumption: Small business.
 - Hardening added: per-IP rate limits, 5-min recording cap, "demo is busy" errors, a sample take that opens with no API calls, a mic/camera explainer before the browser prompt.
+
+### Deepgram browser auth: verified live (28 Nov, real key)
+- WebSocket subprotocol `['bearer', <JWT from /v1/auth/grant>]` returns **101** with the app's full URL (nova-3, multi, hi/en language hints, keyterms). `['token', <JWT>]` returns 401, as reported upstream.
+- The temporary-key fallback (`['token', <60 s project key>]`) also works.
+- **Test:** a Windows-TTS English clip streamed at real-time pace through `/api/stt-token`, locally and on production.
+  - First partial 1.2–1.5 s after audio start (target ≤ 1.5 s); temp-key path 2.8 s.
+  - Finals: "This video is sponsored by NimbuFresh. | Use code Nimbu20 for 20% off. | Link in description, nembufresh.example/creator."
+  - The keyterm gave the exact brand spelling. "nembufresh" still matches the URL at 0.96.
+- **Not yet tested:** real Hinglish speech on a phone.
