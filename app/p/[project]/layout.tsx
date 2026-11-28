@@ -23,7 +23,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   if (path.endsWith("/record")) return <>{children}</>;
   const lastTake = project?.takes.filter((t) => !t.parentTakeId).sort((a, b) => b.idx - a.idx)[0];
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col safe-top">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col safe-top lg:max-w-3xl">
       <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-3">
           <Link href="/" className="text-zinc-400" aria-label="Home">

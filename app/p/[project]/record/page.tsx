@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
-import { fakeStream, getMedia, pickMime, stopStream, vibrate } from "@/lib/media";
+import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
 import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
@@ -67,12 +67,18 @@ function Recorder() {
   const [finalChecking, setFinalChecking] = useState(false);
   const [provider, setProvider] = useState<string>("");
   const [vibeOn, setVibeOn] = useState(false);
+  // camera/mic choice (laptop + webcam / capture card / virtual camera), remembered per browser
+  const [devices, setDevices] = useState<DeviceChoice>({});
+  const [deviceList, setDeviceList] = useState<DeviceList>({ cameras: [], mics: [] });
+  const [showDevices, setShowDevices] = useState(false);
+  const [mirrorPref, setMirrorPref] = useState<boolean | null>(null);
   const vibeRef = useRef(false);
   vibeRef.current = vibeOn;
   const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
   // Explain mic/camera before the browser prompt (first visit only).
   const [permReady, setPermReady] = useState<boolean | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
+  const keysRef = useRef<{ toggle: () => unknown; move: (d: number) => void } | null>(null);
   // script mode: live segment + "hearing it" preview on interim text
   const [segId, setSegId] = useState<string | null>(null);
   const [hearing, setHearing] = useState<Set<string>>(new Set());
@@ -113,18 +119,21 @@ function Recorder() {
   const openMedia = useCallback(async () => {
     stopStream(stream.current);
     setMediaError(null);
-    const m = sim ? { ok: true as const, stream: fakeStream(), video: !audioOnly } : await getMedia({ video: !audioOnly, facing });
+    const m = sim
+      ? { ok: true as const, stream: fakeStream(), video: !audioOnly }
+      : await getMedia({ video: !audioOnly, facing, videoId: devices.videoId, audioId: devices.audioId });
     if (!m.ok) {
       setMediaError(m.message);
       return;
     }
     stream.current = m.stream;
     if (!m.video && !audioOnly) setAudioOnly(true);
+    if (!sim) listDevices().then(setDeviceList).catch(() => {});
     if (videoEl.current) {
       videoEl.current.srcObject = m.video ? m.stream : null;
       if (m.video) videoEl.current.play().catch(() => {});
     }
-  }, [audioOnly, facing]);
+  }, [audioOnly, facing, devices.videoId, devices.audioId]);
 
   useEffect(() => {
     if (sim || localStorage.getItem(MEDIA_OK)) return setPermReady(true);
@@ -134,12 +143,35 @@ function Recorder() {
   }, [sim]);
 
   useEffect(() => {
+    setDevices(savedDevices());
+  }, []);
+
+  useEffect(() => {
     if (phase !== "setup" || !project || !permReady) return;
     openMedia().then(() => {
       if (stream.current) localStorage.setItem(MEDIA_OK, "1");
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioOnly, facing, !!project, permReady]);
+  }, [audioOnly, facing, !!project, permReady, devices.videoId, devices.audioId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (e.code === "Space" || e.key === "Enter") {
+        e.preventDefault();
+        keysRef.current?.toggle();
+      } else if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "ArrowDown") {
+        e.preventDefault();
+        keysRef.current?.move(1);
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") {
+        e.preventDefault();
+        keysRef.current?.move(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     fetch("/api/health")
@@ -414,6 +446,16 @@ function Recorder() {
     if (phase === "live") stop();
   };
 
+  keysRef.current = {
+    toggle: () => (phase === "setup" ? start() : phase === "live" ? stop() : undefined),
+    move: (d: number) => {
+      if (phase !== "live" || !project.beats.length) return;
+      const i = Math.max(0, project.beats.findIndex((b) => b.id === segRef.current));
+      const n = Math.min(project.beats.length - 1, Math.max(0, (segRef.current ? i : -1) + d));
+      jumpTo(project.beats[n].id);
+    },
+  };
+
   // ---------- render ----------
   const main = parentTake ?? savedTake;
   const isLive = phase === "live";
@@ -425,12 +467,65 @@ function Recorder() {
       : project.beats[0];
   const curBeat = curBeatIdx >= 0 ? project.beats[curBeatIdx] : null;
   const hitForbidden = forbiddenItems.filter((i) => coverage[i.id]?.status === "forbidden");
+  const camLabel = deviceList.cameras.find((c) => c.deviceId === devices.videoId)?.label ?? "";
+  // Mirror the preview for selfie cameras only; webcams/capture cards pointed at you from a tripod are not mirrored.
+  const mirror = mirrorPref ?? (devices.videoId ? /integrated|facetime|built-in|front|user/i.test(camLabel) || !isExternalCamera(camLabel) : facing === "user");
+
+  const hudBody = (size: "compact" | "panel") => (
+    <>
+      {scriptMode ? (
+        <ScriptHud
+          size={size}
+          beats={project.beats}
+          items={hudItems}
+          coverage={coverage}
+          hearing={hearing}
+          segId={segId}
+          live={isLive}
+          offScript={isLive && offScript}
+          onJump={jumpTo}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {hudItems.map((i) => {
+            const st = coverage[i.id]?.status ?? "missing";
+            return (
+              <span
+                key={`${i.id}-${st}`}
+                className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 backdrop-blur ${size === "panel" ? "text-lg" : "text-[12px]"} ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${!i.required ? "opacity-70" : ""}`}
+              >
+                <b>{STATUS_META[st].icon}</b>
+                <span className="truncate">{shortLabel(i)}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {hitForbidden.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {hitForbidden.map((i) => (
+            <span key={i.id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${size === "panel" ? "text-lg" : "text-[12px]"} ${STATUS_META.forbidden.chip}`}>
+              <b>⚠</b> {shortLabel(i)}
+            </span>
+          ))}
+        </div>
+      )}
+      {debug && isLive && lastTick && (
+        <p className="mt-1 text-right font-mono text-[10px] text-zinc-400">
+          tick +{(lastTick.ms / 1000).toFixed(1)}s ({lastTick.via}) · median +
+          {(([...tickDelays.current].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
+        </p>
+      )}
+      {toast && <p className={`mt-2 rounded-lg bg-amber-500/25 px-2 py-1 text-amber-100 ${size === "panel" ? "text-base" : "text-xs"}`}>{toast}</p>}
+    </>
+  );
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-black text-white">
+    <div className="fixed inset-0 flex bg-black text-white">
+      <div className="relative flex min-w-0 flex-1 flex-col">
       {/* preview */}
       {!audioOnly ? (
-        <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover ${facing === "user" ? "-scale-x-100" : ""}`} />
+        <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover lg:object-contain ${mirror ? "-scale-x-100" : ""}`} />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
           <div
@@ -453,54 +548,7 @@ function Recorder() {
             {isLive && elapsed > MAX_MS - 30_000 && <span className="ml-1 text-amber-300">· auto-stop {fmtMs(MAX_MS - elapsed)}</span>}
           </span>
         </div>
-        {scriptMode ? (
-          <ScriptHud
-            beats={project.beats}
-            items={hudItems}
-            coverage={coverage}
-            hearing={hearing}
-            segId={segId}
-            live={isLive}
-            offScript={isLive && offScript}
-            onJump={jumpTo}
-          />
-        ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {hudItems.map((i) => {
-            const st = coverage[i.id]?.status ?? "missing";
-            return (
-              <span
-                key={`${i.id}-${st}`}
-                className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] backdrop-blur ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${!i.required ? "opacity-70" : ""}`}
-              >
-                <b>{STATUS_META[st].icon}</b>
-                <span className="truncate">{shortLabel(i)}</span>
-              </span>
-            );
-          })}
-          {hitForbidden.map((i) => (
-            <span key={i.id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] ${STATUS_META.forbidden.chip}`}>
-              <b>⚠</b> {shortLabel(i)}
-            </span>
-          ))}
-        </div>
-        )}
-        {scriptMode && hitForbidden.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {hitForbidden.map((i) => (
-              <span key={i.id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] ${STATUS_META.forbidden.chip}`}>
-                <b>⚠</b> {shortLabel(i)}
-              </span>
-            ))}
-          </div>
-        )}
-        {debug && isLive && lastTick && (
-          <p className="mt-1 text-right font-mono text-[10px] text-zinc-400">
-            tick +{(lastTick.ms / 1000).toFixed(1)}s ({lastTick.via}) · median +
-            {(([...tickDelays.current].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
-          </p>
-        )}
-        {toast && <p className="mt-2 rounded-lg bg-amber-500/25 px-2 py-1 text-xs text-amber-100">{toast}</p>}
+        <div className="lg:hidden">{hudBody("compact")}</div>
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
           <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
@@ -534,7 +582,7 @@ function Recorder() {
           </div>
         )}
         {isLive && showWords && (
-          <p className="line-clamp-2 min-h-10 text-sm text-zinc-300">
+          <p className="line-clamp-2 min-h-10 text-sm text-zinc-300 lg:mx-auto lg:max-w-3xl lg:text-center lg:text-base">
             <span>{lastFinal}</span> <span className="text-zinc-500">{partial}</span>
           </p>
         )}
@@ -545,13 +593,65 @@ function Recorder() {
               {audioOnly ? "🎥 Use camera" : "🎙 Audio only"}
             </button>
             {!audioOnly && (
-              <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+              <button className="rounded-full bg-zinc-800/80 px-3 py-2 lg:hidden" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
                 ⟲ Flip
+              </button>
+            )}
+            {!sim && (
+              <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setShowDevices((x) => !x)}>
+                ⚙ Camera &amp; mic
               </button>
             )}
             <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
               <input type="checkbox" checked={vibeOn} onChange={(e) => setVibeOn(e.target.checked)} /> Vibrate cues
             </label>
+          </div>
+        )}
+        {phase === "setup" && showDevices && (
+          <div className="mx-auto w-full max-w-xl space-y-2 rounded-2xl border border-zinc-700 bg-zinc-950/95 p-3 text-sm">
+            <label className="block">
+              <span className="text-xs text-zinc-400">Camera (webcam, capture card or virtual camera)</span>
+              <select
+                className="mt-1 min-h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2"
+                value={devices.videoId ?? ""}
+                onChange={(e) => {
+                  const d = { ...devices, videoId: e.target.value || undefined };
+                  setDevices(d);
+                  saveDevices(d);
+                  setMirrorPref(null);
+                }}
+              >
+                <option value="">Default camera</option>
+                {deviceList.cameras.map((c, k) => (
+                  <option key={c.deviceId} value={c.deviceId}>
+                    {c.label || `Camera ${k + 1}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-xs text-zinc-400">Microphone (lapel / USB mic recommended)</span>
+              <select
+                className="mt-1 min-h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2"
+                value={devices.audioId ?? ""}
+                onChange={(e) => {
+                  const d = { ...devices, audioId: e.target.value || undefined };
+                  setDevices(d);
+                  saveDevices(d);
+                }}
+              >
+                <option value="">Default microphone</option>
+                {deviceList.mics.map((m, k) => (
+                  <option key={m.deviceId} value={m.deviceId}>
+                    {m.label || `Microphone ${k + 1}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={mirror} onChange={(e) => setMirrorPref(e.target.checked)} /> Mirror preview (the recording is never mirrored)
+            </label>
+            <p className="hidden text-xs text-zinc-500 lg:block">Keys: Space = start/stop · → / PageDown = next segment · ← / PageUp = previous (works with presentation clickers).</p>
           </div>
         )}
         {isLive && (
@@ -580,18 +680,31 @@ function Recorder() {
         </div>
         {phase === "setup" && (
           <p className="pb-1 text-center text-[11px] text-zinc-500">
-            Video stays on this phone. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
+            Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
           </p>
         )}
       </div>
 
+      </div>
+
+      {/* wide screens: big script panel beside the camera */}
+      <aside className="hidden w-[min(42vw,560px)] shrink-0 flex-col overflow-y-auto border-l border-zinc-800 bg-zinc-950 p-5 lg:flex">
+        {hudBody("panel")}
+        {isLive && (lastFinal || partial) && (
+          <p className="mt-auto pt-4 text-base text-zinc-400">
+            <span>{lastFinal}</span> <span className="text-zinc-600">{partial}</span>
+          </p>
+        )}
+        {phase === "setup" && <p className="mt-auto pt-4 text-sm text-zinc-500">Press Space to start. Arrow keys or a presentation clicker jump between segments.</p>}
+      </aside>
+
       {phase === "setup" && permReady === false && (
-        <div className="absolute inset-0 z-20 flex items-end bg-black/80">
-          <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom">
+        <div className="absolute inset-0 z-20 flex items-end bg-black/80 lg:items-center lg:justify-center">
+          <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom lg:max-w-lg lg:rounded-3xl lg:border">
             <p className="text-xl font-bold">Mic &amp; camera needed</p>
             <ul className="space-y-2 text-sm text-zinc-300">
               <li>🎙 <b>Mic</b> — so Sutradhar can hear you and tick off each paid line live. Audio is sent for transcription only.</li>
-              <li>🎥 <b>Camera</b> — to record your video. The video stays on this phone; it is never uploaded.</li>
+              <li>🎥 <b>Camera</b> — your webcam, capture card or phone camera. The video stays on this device; it is never uploaded.</li>
               <li>No camera? Use audio-only mode — ticking works the same.</li>
             </ul>
             <p className="text-xs text-zinc-500">Next, your browser will ask for permission. Tap <b>Allow</b>.</p>
@@ -676,8 +789,8 @@ function StopCard({
   const segTitle = (i: MustSayItem) => (i.segmentId ? project.beats.find((b) => b.id === i.segmentId)?.title : undefined);
   const all = missing.length === 0;
   return (
-    <div className="absolute inset-0 z-20 flex items-end bg-black/70 backdrop-blur-sm">
-      <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom">
+    <div className="absolute inset-0 z-20 flex items-end bg-black/70 backdrop-blur-sm lg:items-center lg:justify-center">
+      <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom lg:max-w-xl lg:rounded-3xl lg:border">
         {all ? (
           <div className="space-y-1">
             <p className="text-2xl font-bold text-emerald-400">✓ All paid lines covered</p>
@@ -764,6 +877,7 @@ function StopCard({
 
 /** Script mode HUD: segment strip + the current segment's pointers, big and glanceable. */
 function ScriptHud({
+  size = "compact",
   beats,
   items,
   coverage,
@@ -781,7 +895,9 @@ function ScriptHud({
   live: boolean;
   offScript: boolean;
   onJump: (id: string) => void;
+  size?: "compact" | "panel";
 }) {
+  const P = size === "panel";
   const curIdx = Math.max(0, beats.findIndex((b) => b.id === segId));
   const cur = beats[curIdx];
   const next = beats[curIdx + 1];
@@ -816,7 +932,7 @@ function ScriptHud({
   }
   return (
     <div className="space-y-2">
-      <div className="flex gap-1 overflow-x-auto">
+      <div className={`flex gap-1 ${P ? "flex-wrap" : "overflow-x-auto"}`}>
         {beats.map((b, i) => {
           const st = segState(b.id, i);
           const active = b.id === cur?.id && (live || segId);
@@ -824,7 +940,7 @@ function ScriptHud({
             <button
               key={b.id}
               onClick={() => onJump(b.id)}
-              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur ${
+              className={`shrink-0 rounded-full border px-2.5 py-1 backdrop-blur ${P ? "text-sm" : "text-[11px]"} ${
                 active
                   ? "border-white bg-white text-zinc-950 font-semibold"
                   : st === "done"
@@ -842,11 +958,11 @@ function ScriptHud({
         })}
       </div>
       {cur && (
-        <div className="rounded-2xl bg-black/55 p-3 backdrop-blur">
-          <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+        <div className={`rounded-2xl p-3 backdrop-blur ${P ? "bg-zinc-900 p-5" : "bg-black/55"}`}>
+          <p className={`uppercase tracking-wider text-zinc-400 ${P ? "text-sm" : "text-[11px]"}`}>
             {segId ? "Now" : "Starts with"} · {curIdx + 1}/{beats.length}
           </p>
-          <p className="text-xl font-bold leading-tight">
+          <p className={`font-bold leading-tight ${P ? "text-4xl" : "text-xl"}`}>
             {cur.title}
             {cur.isIntegration && <span className="ml-2 text-sm text-amber-300">★ brand</span>}
           </p>
@@ -858,7 +974,7 @@ function ScriptHud({
               return (
                 <li
                   key={`${i.id}-${st}`}
-                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[15px] leading-snug ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${isNext ? "border-white/80 ring-1 ring-white/60" : ""} ${!i.required ? "opacity-70" : ""}`}
+                  className={`flex items-start gap-2 rounded-xl border leading-snug ${P ? "px-4 py-3 text-2xl" : "px-2.5 py-1.5 text-[15px]"} ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${isNext ? "border-white/80 ring-1 ring-white/60" : ""} ${!i.required ? "opacity-70" : ""}`}
                 >
                   <b className="w-4 shrink-0 text-center">{h ? "…" : STATUS_META[st].icon}</b>
                   <span className={i.matchMode === "exact" ? "font-mono" : ""}>{i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired}</span>
@@ -869,7 +985,7 @@ function ScriptHud({
           </ul>
           {cue && (
             <p
-              className={`mt-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+              className={`mt-2 rounded-lg font-medium ${P ? "px-4 py-3 text-xl" : "px-2 py-1.5 text-sm"} ${
                 cue.tone === "brand" ? "bg-amber-400 text-zinc-950" : cue.tone === "warn" ? "bg-red-500/30 text-red-100" : "bg-sky-500/25 text-sky-100"
               }`}
             >
@@ -877,7 +993,7 @@ function ScriptHud({
             </p>
           )}
           {next && (
-            <p className="mt-2 truncate text-xs text-zinc-400">
+            <p className={`mt-2 text-zinc-400 ${P ? "text-lg" : "truncate text-xs"}`}>
               Next: <b className="text-zinc-200">{next.title}</b> — {next.cue}
             </p>
           )}

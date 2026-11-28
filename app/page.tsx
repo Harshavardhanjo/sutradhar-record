@@ -30,7 +30,7 @@ export default function Home() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8 safe-top">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8 safe-top lg:max-w-2xl">
       <header className="space-y-3 pt-4">
         <div className="flex items-center gap-2 text-sm font-medium tracking-wide text-amber-300">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-zinc-950">✓</span>
@@ -87,7 +87,7 @@ export default function Home() {
       )}
 
       <footer className="mt-auto space-y-1 pt-6 text-xs text-zinc-500">
-        <p>Video stays on your phone. Audio is sent for transcription only.</p>
+        <p>Video stays on your device. Audio is sent for transcription only. Works best on a laptop with your camera plugged in; phones work too.</p>
         <p>
           <Link href="/test" className="underline">
             Mic test

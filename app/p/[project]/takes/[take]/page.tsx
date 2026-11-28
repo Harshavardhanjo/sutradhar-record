@@ -149,7 +149,7 @@ export default function TakePage() {
           <audio ref={player} src={mediaUrl.url} controls className="w-full" />
         )
       ) : (
-        <p className="text-xs text-zinc-500">Media isn&apos;t on this device (it never leaves the phone it was recorded on).</p>
+        <p className="text-xs text-zinc-500">Media isn&apos;t on this device (it never leaves the device it was recorded on).</p>
       )}
 
       <Timeline

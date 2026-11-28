@@ -44,7 +44,8 @@ The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
   - Talking points and the disclosure: Claude Haiku 5.5 judges them live. At stop, Claude Sonnet 5.5 runs a final pass.
   - **Every evidence quote is checked server-side to be an exact substring of the transcript.**
 - **Outputs:** a take log (timeline, brand-section span for the ASCI label, evidence with timestamps), a markers CSV and cut list for the editor, and a proof-of-delivery share page with 5-second audio clips.
-- **Privacy:** video never leaves the phone (IndexedDB). Audio goes to the STT provider. Snippets are uploaded only with explicit consent. A **Delete take** button is always available.
+- **Laptop first:** pick any webcam, capture card or virtual camera and mic. The camera sits beside a big script panel. Space starts and stops; arrow keys or a presentation clicker jump segments. Phones work too.
+- **Privacy:** video never leaves the device (IndexedDB). Audio goes to the STT provider. Snippets are uploaded only with explicit consent. A **Delete take** button is always available.
 - **Stack:** Next.js 16 + Tailwind on Vercel, Supabase (Postgres + Storage), Anthropic Claude, Deepgram / ElevenLabs.
 
 ## Honest limits

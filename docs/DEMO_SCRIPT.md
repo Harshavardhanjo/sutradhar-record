@@ -1,6 +1,8 @@
 # Demo script for judges (about 90 seconds)
 
-**Live link:** https://sutradhar-record.vercel.app. Use Chrome on Android or desktop. No login.
+**Live link:** https://sutradhar-record.vercel.app. Best on a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too. No login.
+
+On a laptop: the camera is on the left and the script panel on the right. Press **Space** to start/stop; **→ / PageDown** (or a presentation clicker) jumps to the next segment. Pick the camera and mic under **⚙ Camera & mic**.
 
 1. Open the live link and tap **Try the demo**. A creator's own vlog script loads, split into segments:
    - **Hook**

@@ -194,3 +194,12 @@ The user: helping the creator **during** the shoot comes first. That means knowi
 
 ## 2026-11-29: Submission choice
 The human chose **Sutradhar Director** as the Round 2 submission. Record is the second product: kept live and stable for the finale and the roadmap. No `submitted-r2` tag in this repo. HACKATHON.md §3, README and SUBMISSION_TEXT are updated to match.
+
+## 2026-11-29: Laptop / big screen first (user direction)
+The user: creators record with a camera, and the live feed is pulled into a laptop or bigger screen. Mobile stays supported, but the record screen is built for wide screens first.
+
+- **Camera and mic picker** (⚙ Camera & mic on the record screen): lists webcams, capture cards and virtual cameras, plus mics. Remembered per browser (`sr:devices`). A chosen camera is requested at up to 1080p. An unplugged remembered device falls back to the defaults.
+- **Mirror:** preview only (the recording is never mirrored). On by default for selfie or built-in cameras, off for external cameras. Toggleable.
+- **Layout ≥1024 px:** camera on the left, uncropped (`object-contain`); a 42vw / max 560 px script panel on the right. The panel shows a 4xl segment title, 2xl pointers and xl cues, readable from a couple of metres. Stop card and permission sheet are centred modals. Phones keep the overlay HUD.
+- **Keys:** Space/Enter = start/stop. →/↓/PageDown = next segment, ←/↑/PageUp = previous; presentation clickers send PageUp/PageDown. A manual jump holds for about 12 spoken words before auto-tracking may move back.
+- **Other pages** widen on laptops (project pages max-w-3xl, home max-w-2xl). Copy says "this device", not "this phone".

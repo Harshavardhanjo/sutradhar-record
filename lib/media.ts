@@ -16,21 +16,63 @@ function explain(e: unknown): MediaResult {
       message: "Mic permission is blocked. Tap the lock icon in the address bar → Permissions → allow Microphone (and Camera), then reload.",
     };
   if (name === "NotFoundError" || name === "OverconstrainedError")
-    return { ok: false, reason: "no-device", message: "No microphone found on this device." };
+    return { ok: false, reason: "no-device", message: "No microphone found. Plug one in (or pick another mic) and try again." };
   return { ok: false, reason: "other", message: `Couldn't open the mic (${name || "unknown error"}).` };
 }
 
-export async function getMedia(opts: { video: boolean; facing?: "user" | "environment" }): Promise<MediaResult> {
+export type DeviceChoice = { videoId?: string; audioId?: string };
+export type DeviceList = { cameras: MediaDeviceInfo[]; mics: MediaDeviceInfo[] };
+
+const DEV_KEY = "sr:devices";
+export function savedDevices(): DeviceChoice {
+  try {
+    return JSON.parse(localStorage.getItem(DEV_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+export function saveDevices(d: DeviceChoice) {
+  localStorage.setItem(DEV_KEY, JSON.stringify(d));
+}
+
+/** Cameras and mics (labels are only filled in after permission was granted once). */
+export async function listDevices(): Promise<DeviceList> {
+  if (!navigator.mediaDevices?.enumerateDevices) return { cameras: [], mics: [] };
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return {
+    cameras: all.filter((d) => d.kind === "videoinput" && d.deviceId),
+    mics: all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "communications"),
+  };
+}
+
+/** True for webcams/capture cards/virtual cams (not a phone's built-in front/back camera). */
+export function isExternalCamera(label: string) {
+  return !/front|back|rear|facing|user|environment/i.test(label) && label.length > 0;
+}
+
+export async function getMedia(opts: { video: boolean; facing?: "user" | "environment"; videoId?: string; audioId?: string }): Promise<MediaResult> {
   if (typeof window !== "undefined" && !window.isSecureContext)
     return { ok: false, reason: "insecure", message: "The mic needs a secure (https) page." };
   if (!navigator.mediaDevices?.getUserMedia)
     return { ok: false, reason: "unsupported", message: "This browser can't record. Please use Chrome." };
   if (opts.video) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: AUDIO,
-        video: { facingMode: opts.facing ?? "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
-      });
+      const audio = opts.audioId ? { ...AUDIO, deviceId: { exact: opts.audioId } } : AUDIO;
+      // A chosen camera (webcam / capture card / virtual cam) gets up to 1080p; phone cameras stay at 720p.
+      const video: MediaTrackConstraints = opts.videoId
+        ? { deviceId: { exact: opts.videoId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }
+        : { facingMode: opts.facing ?? "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio, video });
+      } catch (err) {
+        // a remembered device that is unplugged → fall back to the default devices
+        if ((err as { name?: string })?.name !== "OverconstrainedError" && (err as { name?: string })?.name !== "NotFoundError") throw err;
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: AUDIO,
+          video: { facingMode: opts.facing ?? "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+      }
       return { ok: true, stream, video: true };
     } catch (e) {
       const name = (e as { name?: string })?.name;
@@ -52,7 +94,7 @@ export async function getMedia(opts: { video: boolean; facing?: "user" | "enviro
     }
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: opts.audioId ? { ...AUDIO, deviceId: { ideal: opts.audioId } } : AUDIO });
     return { ok: true, stream, video: false };
   } catch (e) {
     return explain(e);

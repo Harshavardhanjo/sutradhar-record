@@ -34,6 +34,7 @@ export class SegmentTracker {
   current = -1;
   private lastSwitchWords = 0;
   private hits = new Map<string, number>(); // consecutive wins per candidate
+  private holdUntilWords = 0; // after a manual jump, don't auto-switch back for a while
 
   constructor(
     private segments: Beat[],
@@ -94,7 +95,8 @@ export class SegmentTracker {
       }
     });
     const curScore = this.current >= 0 ? scores[this.order[this.current]] * 1.15 : 0;
-    if (best >= 0 && best !== this.current && bestScore >= 0.45 && bestScore > curScore + 0.15) {
+    const held = totalWords < this.holdUntilWords && best < this.current;
+    if (!held && best >= 0 && best !== this.current && bestScore >= 0.45 && bestScore > curScore + 0.15) {
       const key = this.order[best];
       const h = (this.hits.get(key) ?? 0) + 1;
       this.hits.clear();
@@ -117,6 +119,7 @@ export class SegmentTracker {
       this.current = i;
       this.lastSwitchWords = totalWords;
       this.hits.clear();
+      if (force) this.holdUntilWords = totalWords + 12;
     }
   }
 }
