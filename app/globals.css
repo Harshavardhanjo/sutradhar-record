@@ -6,7 +6,7 @@
     mint   = said ✓          pink  = the main call to action
     yellow = brand time / unclear (?) / highlighter
     red    = REC, missed     blue  = info, "back to script"
-  Type: Lexend Mega for loud display headings, Public Sans for everything else.
+  Type: Bricolage Grotesque for loud display headings, Public Sans for everything else.
 
   The zinc / emerald / amber / red / sky scales are remapped per scope so existing utility classes follow the
   theme: zinc-950 = page, zinc-900 = card, zinc-800 = outline, zinc-100 = ink text.
@@ -16,7 +16,7 @@
 @theme {
   --font-sans: var(--font-public), ui-sans-serif, system-ui, sans-serif;
   --font-script: var(--font-public), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-lexend-mega), var(--font-public), ui-sans-serif, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-public), ui-sans-serif, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 
   --color-tick: #2ec4b6;
@@ -141,7 +141,8 @@ body {
 @layer components {
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.04em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 /* chunky card: thick outline + hard offset shadow */
 .nb-card {
