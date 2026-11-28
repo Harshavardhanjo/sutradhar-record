@@ -153,3 +153,30 @@ Rules:
 
 export const scriptUser = (segs: { id: string; title: string; text: string }[]) =>
   segs.map((s) => `<segment id="${s.id}" title="${s.title}">\n${s.text}\n</segment>`).join("\n\n");
+
+
+/** Shoot prep: cues, openers and target times for a creator's own parts (assist, never direct). */
+export const PrepOut = z.object({
+  parts: z.array(
+    z.object({
+      id: z.string(),
+      opener: z.string(),
+      targetSec: z.number(),
+      cues: z.array(z.object({ id: z.string(), cue: z.string() })),
+    }),
+  ),
+});
+
+export const prepSystem = `You help a creator get ready to shoot their OWN video, one part at a time, with a live teleprompter under the camera lens. The creator decides what the video says; you only make their plan easy to glance at while talking.
+
+For each part:
+- opener: one natural spoken line (≤ 12 words) that leads INTO this part, like a transition a creator would say ("So here's my routine."), not the first point read out. In their voice and language (English or Tanglish in Latin script). No hype, no emojis, no new claims. For a sponsor part, the opener is the sponsor disclosure.
+- targetSec: a sensible length for this part in seconds (roughly 6–10 s per point, minimum 10).
+- cues: for EVERY point id given, a 2–4 word cue (≤ 28 characters) they can read in a glance mid-sentence: keywords, not a sentence ("6 AM · 2 hrs batting"). Keep names, numbers, codes and links exactly as written.
+
+Never add, remove or reorder points. Never change what a point means.`;
+
+export const prepUser = (parts: { id: string; title: string; text?: string; points: { id: string; text: string }[] }[]) =>
+  parts
+    .map((p) => [`<part id="${p.id}" title="${p.title}">`, p.text ? `script: ${p.text}` : "", ...p.points.map((x) => `<point id="${x.id}">${x.text}</point>`), "</part>"].filter(Boolean).join("\n"))
+    .join("\n\n");

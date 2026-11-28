@@ -15,7 +15,14 @@ import type { Coverage, Take } from "@/lib/types";
 export default function TakePage() {
   const { project: id, take: takeId } = useParams<{ project: string; take: string }>();
   const router = useRouter();
-  const { project, update } = useProject(id);
+  const { project: fullProject, update } = useProject(id);
+  // A part take is judged only against its own part's points (plus anything the brand ruled out).
+  const project = useMemo(() => {
+    const t = fullProject?.takes.find((x) => x.id === takeId);
+    const pid = t?.partId ?? (t?.parentTakeId ? fullProject?.takes.find((x) => x.id === t.parentTakeId)?.partId : undefined);
+    if (!fullProject || !pid) return fullProject;
+    return { ...fullProject, items: fullProject.items.filter((i) => i.segmentId === pid || i.matchMode === "forbidden") };
+  }, [fullProject, takeId]);
   const [mediaUrl, setMediaUrl] = useState<{ url: string; video: boolean } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareErr, setShareErr] = useState<string | null>(null);
@@ -63,7 +70,8 @@ export default function TakePage() {
       player.current.play().catch(() => {});
     }
   };
-  const mainTakes = project.takes.filter((t) => !t.parentTakeId).sort((a, b) => a.idx - b.idx);
+  const mainTakes = project.takes.filter((t) => !t.parentTakeId && t.partId === main.partId).sort((a, b) => a.idx - b.idx);
+  const partTitle = main.partId ? project.beats.find((b) => b.id === main.partId)?.title : undefined;
 
   const share = async () => {
     setSharing(true);
@@ -128,7 +136,7 @@ export default function TakePage() {
       )}
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-xl font-bold">Take {main.idx}</h1>
+          <h1 className="text-xl font-bold">{partTitle ? `${partTitle} · take ${main.idx}` : `Take ${main.idx}`}</h1>
           <p className="text-xs text-zinc-500">
             {fmtMs(main.durationMs)} long, recorded {new Date(main.startedAt).toLocaleString()}.
             {pickups.length ? ` ${pickups.length} pickup${pickups.length > 1 ? "s" : ""}.` : ""}

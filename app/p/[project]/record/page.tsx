@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
-import { PrompterLine, SideRails } from "@/components/hud";
+import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
-import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
+import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
 import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass } from "@/lib/finalize";
@@ -62,7 +62,10 @@ function Recorder() {
   const [coverage, setCoverage] = useState<Coverage>({});
   const [partial, setPartial] = useState("");
   const [lastFinal, setLastFinal] = useState("");
-  const [showWords, setShowWords] = useState(true);
+  const [showWords, setShowWords] = useState(false); // the creator doesn't need to read back what they said
+  // part-by-part shooting: which part this take is of (null = pick from the shot list); oneTake = whole video at once
+  const [partId, setPartId] = useState<string | null>(null);
+  const [oneTake, setOneTake] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
   const [beatId, setBeatId] = useState<string | null>(null);
@@ -111,15 +114,18 @@ function Recorder() {
   const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
 
   const parentTake = useMemo(() => (pickupOf && project ? project.takes.find((t) => t.id === pickupOf) : undefined), [pickupOf, project]);
+  const canShootParts = !!project && project.mode === "script" && project.beats.length > 1 && !parentTake;
+  const partMode = canShootParts && !!partId && !oneTake;
 
   // Items tracked in this recording: all spoken items, or (pickup) only those still missing.
   const items: MustSayItem[] = useMemo(() => {
     if (!project) return [];
     const spoken = project.items.filter((i) => !i.nonSpoken);
+    if (partMode) return spoken.filter((i) => i.matchMode === "forbidden" || i.segmentId === partId);
     if (!parentTake) return spoken;
     const comb = combinedCoverage(project, parentTake);
     return spoken.filter((i) => i.matchMode !== "forbidden" ? i.required && comb[i.id]?.status !== "said" : true);
-  }, [project, parentTake]);
+  }, [project, parentTake, partMode, partId]);
 
   const hudItems = items.filter((i) => i.matchMode !== "forbidden");
   const scriptMode = !!project && project.mode === "script" && project.beats.length > 0 && !parentTake;
@@ -338,7 +344,7 @@ function Recorder() {
     takeId.current = uuid();
     recStart.current = performance.now(); // provisional; reset when the recorder starts
     const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
-    tracker.current = scriptMode ? new SegmentTracker(project.beats, items) : null;
+    tracker.current = scriptMode && !partMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
     setSegId(null);
     lastOnScript.current = performance.now();
@@ -390,7 +396,14 @@ function Recorder() {
     });
     engine.current = e;
     setCoverage({ ...e.coverage });
-    if (tracker.current && project.beats[0]) {
+    if (partMode && partId) {
+      // one part per take: the segment is fixed, judge only this part
+      segRef.current = partId;
+      setSegId(partId);
+      e.focusIds = [partId];
+      e.currentBeatId = partId;
+      e.beatEvents.push({ beatId: partId, atMs: 0, via: "manual" });
+    } else if (tracker.current && project.beats[0]) {
       // start on the first segment straight away ("Now: Hook")
       tracker.current.hint(project.beats[0].id, 0);
       changeSeg(e, project.beats[0].id, "auto");
@@ -426,7 +439,15 @@ function Recorder() {
     // STT
     try {
       const sess = sim
-        ? new SimSession(parentTake ? SIM_PICKUP : scriptMode ? SIM_SCRIPT_TAKE : SIM_TAKE)
+        ? new SimSession(
+            parentTake
+              ? SIM_PICKUP
+              : partMode && partId && SIM_PARTS[partId]
+                ? SIM_PARTS[partId][Math.min(SIM_PARTS[partId].length - 1, project.takes.filter((t) => t.partId === partId).length)]
+                : scriptMode
+                  ? SIM_SCRIPT_TAKE
+                  : SIM_TAKE,
+          )
         : await createSttSession({ keyterms: keytermsFor(items), languageHint: "ta-en" });
       setProvider(sess.provider);
       sess.onPartial((seg) => {
@@ -479,7 +500,11 @@ function Recorder() {
 
     // show stop card immediately with live states, refine with final pass
     const tid = takeId.current;
-    const idx = parentTake ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1 : project.takes.filter((t) => !t.parentTakeId).length + 1;
+    const idx = parentTake
+      ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1
+      : partMode
+        ? project.takes.filter((t) => t.partId === partId && !t.parentTakeId).length + 1
+        : project.takes.filter((t) => !t.parentTakeId && !t.partId).length + 1;
     const baseTake: Take = {
       id: tid,
       projectId: project.id,
@@ -496,6 +521,7 @@ function Recorder() {
       offsetMs,
       beatEvents: e.beatEvents,
       timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies] },
+      partId: partMode && partId ? partId : undefined,
     };
     setSavedTake(baseTake);
     setPhase("done");
@@ -522,6 +548,9 @@ function Recorder() {
       brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
       finalPassDone: fin.ok,
     };
+    // part takes: keep the first complete take of a part automatically (the creator can change it)
+    const partDone = !!take.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
+    if (take.partId && partDone && !project.takes.some((t) => t.partId === take.partId && t.keep)) take.keep = true;
     setCoverage(cov);
     setSavedTake(take);
     setFinalChecking(false);
@@ -536,7 +565,13 @@ function Recorder() {
   keysRef.current = {
     toggle: () => (phase === "setup" ? start() : phase === "live" ? stop() : undefined),
     move: (d: number) => {
-      if (phase !== "live" || !project.beats.length) return;
+      if (partMode && phase === "setup") {
+        const i = project.beats.findIndex((b) => b.id === partId);
+        const n = project.beats[Math.min(project.beats.length - 1, Math.max(0, i + d))];
+        if (n) setPartId(n.id);
+        return;
+      }
+      if (phase !== "live" || !project.beats.length || partMode) return;
       const i = Math.max(0, project.beats.findIndex((b) => b.id === segRef.current));
       const n = Math.min(project.beats.length - 1, Math.max(0, (segRef.current ? i : -1) + d));
       jumpTo(project.beats[n].id);
@@ -622,6 +657,17 @@ function Recorder() {
           <Link href={`/p/${id}/${project.mode === "script" ? "script" : "checklist"}`} className="text-zinc-300 underline-offset-4 hover:underline" onClick={() => stopStream(stream.current)}>
             {parentTake ? `Pickup for take ${parentTake.idx}` : project.mode === "script" ? "Back to script" : "Back to checklist"}
           </Link>
+          {canShootParts && phase === "setup" && (partId || oneTake) && (
+            <button
+              className="rounded-full bg-white/10 px-3 py-1 text-zinc-200 hover:bg-white/20"
+              onClick={() => {
+                setPartId(null);
+                setOneTake(false);
+              }}
+            >
+              Shot list
+            </button>
+          )}
           {/* tally light + timecode */}
           <span className="flex items-center gap-2 font-semibold tabular" style={{ fontStretch: "85%" }}>
             <span className={`rounded-sm px-1.5 py-0.5 text-xs ${isLive ? "bg-red-500 text-white" : "border border-zinc-600 text-zinc-400"}`}>
@@ -631,7 +677,9 @@ function Recorder() {
             {isLive && elapsed > MAX_MS - 30_000 && <span className="text-amber-300">stops at 5:00</span>}
           </span>
         </div>
-        {scriptMode ? (
+        {partMode && partId ? (
+          <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} partId={partId} live={isLive} elapsedMs={elapsed} />
+        ) : scriptMode ? (
           <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
           hudBody("compact")
@@ -761,7 +809,7 @@ function Recorder() {
         {isLive && (
           <div className="flex justify-end">
             <button className="text-xs text-zinc-400" onClick={() => setShowWords((s) => !s)}>
-              {showWords ? "Hide words" : "Show words"}
+              {showWords ? "Hide what it hears" : "Show what it hears"}
             </button>
           </div>
         )}
@@ -804,8 +852,32 @@ function Recorder() {
       )}
 
       {/* wide screens: parts of the video on the left edge, this part's points on the right edge */}
-      {scriptMode && (
-        <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+      {partMode && partId ? (
+        <PartRails
+          beats={project.beats}
+          items={hudItems}
+          coverage={liveCoverage}
+          hearing={hearing}
+          partId={partId}
+          live={isLive}
+          elapsedMs={elapsed}
+          status={partStatus(project.beats, project.takes)}
+          onPick={phase === "setup" ? setPartId : undefined}
+        />
+      ) : (
+        scriptMode && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+      )}
+
+      {canShootParts && !partId && !oneTake && phase === "setup" && permReady !== false && (
+        <ShotList
+          project={project}
+          onPick={setPartId}
+          onOneTake={() => setOneTake(true)}
+          onOpenLog={(tid) => {
+            stopStream(stream.current);
+            router.push(`/p/${id}/takes/${tid}`);
+          }}
+        />
       )}
       </div>
 
@@ -837,7 +909,38 @@ function Recorder() {
         </div>
       )}
 
-      {phase === "done" && savedTake && (
+      {phase === "done" && savedTake && partMode && partId && (
+        <PartVerdict
+          project={project}
+          take={savedTake}
+          items={hudItems}
+          checking={finalChecking}
+          onNext={(nid) => {
+            setSavedTake(null);
+            setPartId(nid);
+            setPhase("setup");
+          }}
+          onRetake={() => {
+            setSavedTake(null);
+            setPhase("setup");
+          }}
+          onKeep={() => {
+            const t = savedTake;
+            update((p) => ({ ...p, takes: p.takes.map((x) => (x.partId === t.partId ? { ...x, keep: x.id === t.id } : x)) }));
+            setSavedTake({ ...t, keep: true });
+          }}
+          onShotList={() => {
+            setSavedTake(null);
+            setPartId(null);
+            setPhase("setup");
+          }}
+          onOpenLog={() => {
+            stopStream(stream.current);
+            router.push(`/p/${id}/takes/${savedTake.id}`);
+          }}
+        />
+      )}
+      {phase === "done" && savedTake && !partMode && (
         <StopCard
           project={project}
           take={savedTake}
@@ -981,6 +1084,171 @@ function StopCard({
                 Open the take log
               </button>
             )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The shot list: shoot one part at a time, or the whole video in one take. */
+function ShotList({ project, onPick, onOneTake, onOpenLog }: { project: Project; onPick: (id: string) => void; onOneTake: () => void; onOpenLog: (takeId: string) => void }) {
+  const st = partStatus(project.beats, project.takes);
+  const nextUp = project.beats.find((b) => !st[b.id]?.kept)?.id;
+  const allDone = !nextUp;
+  const kept = (pid: string) => project.takes.find((t) => t.partId === pid && t.keep);
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-4">
+      <div className="glass w-full max-w-2xl rounded-2xl p-5 lg:p-6">
+        <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">Shot list</p>
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight">{allDone ? "Every part is in the can" : "Shoot one part at a time"}</h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          {allDone ? "Each part has a take with every point said. Open a take log, or reshoot any part." : "Pick a part. The prompter shows only that part: how to open it, then each point as a short cue."}
+        </p>
+        <ol className="mt-4 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10">
+          {project.beats.map((b, i) => {
+            const s = st[b.id] ?? { takes: 0 };
+            const k = kept(b.id);
+            const pts = project.items.filter((x) => x.segmentId === b.id && !x.nonSpoken && x.matchMode !== "forbidden").length;
+            return (
+              <li key={b.id} className={`flex items-center gap-3 px-4 py-3 ${b.id === nextUp ? "bg-white/[.06]" : ""}`}>
+                <span className="w-6 shrink-0 text-center font-mono text-sm">{s.kept ? <span className="text-emerald-400">✓</span> : <span className="text-zinc-500">{i + 1}</span>}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block font-semibold ${b.isIntegration ? "text-amber-200" : "text-white"}`}>{b.title}</span>
+                  <span className="block truncate text-sm text-zinc-400">
+                    {s.kept && k ? `Kept take ${k.idx} · ${fmtMs(k.durationMs ?? 0)}` : s.takes ? `${s.takes} ${s.takes === 1 ? "take" : "takes"}, none complete yet` : `${pts} ${pts === 1 ? "point" : "points"}${b.targetSec ? ` · ~${b.targetSec}s` : ""}${b.opener ? ` · \u201c${b.opener}\u201d` : ""}`}
+                  </span>
+                </span>
+                {k && (
+                  <button className="shrink-0 text-sm text-zinc-400 underline-offset-4 hover:text-white hover:underline" onClick={() => onOpenLog(k.id)}>
+                    Log
+                  </button>
+                )}
+                <button
+                  onClick={() => onPick(b.id)}
+                  className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${b.id === nextUp ? "bg-red-500 text-white hover:bg-red-600" : "border border-white/15 text-zinc-200 hover:border-white/30"}`}
+                >
+                  {s.kept ? "Reshoot" : s.takes ? "Try again" : "Shoot"}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <button onClick={onOneTake} className="mt-3 text-sm text-zinc-400 underline underline-offset-4 hover:text-white">
+          Or record the whole video in one take
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** After a part take: did it cover the part? Then: next part, retake, or keep it anyway. */
+function PartVerdict({
+  project,
+  take,
+  items,
+  checking,
+  onNext,
+  onRetake,
+  onKeep,
+  onShotList,
+  onOpenLog,
+}: {
+  project: Project;
+  take: Take;
+  items: MustSayItem[];
+  checking: boolean;
+  onNext: (id: string) => void;
+  onRetake: () => void;
+  onKeep: () => void;
+  onShotList: () => void;
+  onOpenLog: () => void;
+}) {
+  const part = project.beats.find((b) => b.id === take.partId);
+  const missing = items.filter((i) => i.required && i.matchMode !== "forbidden" && take.coverage[i.id]?.status !== "said");
+  const forbidden = items.filter((i) => i.matchMode === "forbidden" && take.coverage[i.id]?.status === "forbidden");
+  const said = items.filter((i) => i.matchMode !== "forbidden").length - missing.length;
+  const st = partStatus(project.beats, [...project.takes.filter((t) => t.id !== take.id), take]);
+  // the next part still to shoot: after this one first, then any earlier one that was skipped
+  const at = project.beats.findIndex((b) => b.id === take.partId);
+  const next = [...project.beats.slice(at + 1), ...project.beats.slice(0, Math.max(0, at))].find((b) => !st[b.id]?.kept) ?? null;
+  const ok = missing.length === 0 && forbidden.length === 0;
+  const long = part?.targetSec && (take.durationMs ?? 0) > part.targetSec * 1000 * 1.25;
+  return (
+    <div className="absolute inset-0 z-20 flex items-end bg-black/70 lg:items-center lg:justify-center">
+      <div className="glass w-full space-y-4 rounded-t-2xl p-6 safe-bottom lg:max-w-xl lg:rounded-2xl">
+        <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">
+          {part?.title} · take {take.idx} · {fmtMs(take.durationMs ?? 0)}
+          {long ? ` · ${Math.round((take.durationMs ?? 0) / 1000 - (part?.targetSec ?? 0))}s over` : ""}
+        </p>
+        {ok ? (
+          <p className="text-3xl font-semibold tracking-tight">
+            <span className="text-emerald-400">✓</span> {said === 1 ? "The point" : `All ${said} points`} said
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-2xl font-semibold text-amber-300">
+              {missing.length ? `${missing.length} ${missing.length === 1 ? "point" : "points"} missing` : "A ruled-out line was said"}
+            </p>
+            <ul className="space-y-2">
+              {missing.map((i) => {
+                const c = take.coverage[i.id];
+                return (
+                  <li key={i.id} className="flex items-start gap-2">
+                    <StatusIcon status={c?.status ?? "missing"} />
+                    <span>
+                      <span className="block font-semibold">{cueOf(i)}</span>
+                      <span className="block text-sm text-zinc-400">
+                        {c?.status === "maybe" && c.heard ? `Heard \u201c${c.heard}\u201d` : pointerText(i)}
+                        {!/^s\d+-/.test(i.id) && i.matchMode === "exact" ? " · brand line, must be exact" : ""}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+              {forbidden.map((i) => (
+                <li key={i.id} className="text-sm text-red-300">
+                  Ruled out by the brand: {shortLabel(i)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {checking && <Spinner label="Double-checking the take…" />}
+        <div className="flex flex-col gap-2">
+          {ok ? (
+            next ? (
+              <Button onClick={() => onNext(next.id)} className="min-h-14 text-lg">
+                Next: {next.title} →
+              </Button>
+            ) : (
+              <Button onClick={onShotList} className="min-h-14 text-lg">
+                All parts done ✓ · Shot list
+              </Button>
+            )
+          ) : (
+            <Button variant="record" onClick={onRetake} className="min-h-14 text-lg">
+              <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> Retake {part?.title}
+            </Button>
+          )}
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            {ok ? (
+              <button className="px-2 py-2 text-zinc-300" onClick={onRetake}>
+                Retake anyway
+              </button>
+            ) : take.keep ? (
+              <span className="px-2 py-2 text-zinc-400">Kept for this part</span>
+            ) : (
+              <button className="px-2 py-2 text-zinc-300" onClick={onKeep}>
+                Keep this take anyway
+              </button>
+            )}
+            <button className="px-2 py-2 text-zinc-400" onClick={onShotList}>
+              Shot list
+            </button>
+            <button className="px-2 py-2 text-zinc-400" onClick={onOpenLog}>
+              Take log
+            </button>
           </div>
         </div>
       </div>

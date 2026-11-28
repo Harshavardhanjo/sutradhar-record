@@ -25,7 +25,7 @@ function asHeading(line: string): Heading | null {
   return null;
 }
 
-const ACRONYMS = new Set(["CTA", "FAQ", "Q&A", "QA", "AMA", "POV", "DIY", "AI", "UK", "US", "USA", "PS"]);
+const ACRONYMS = new Set(["I", "CTA", "FAQ", "Q&A", "QA", "AMA", "POV", "DIY", "AI", "UK", "US", "USA", "PS"]);
 const titleCase = (s: string) => {
   const t = s.replace(/\s+/g, " ").trim();
   // an all-caps heading ("WHY NOW", "THE MESSAGE") → sentence case, keeping acronyms ("CTA")

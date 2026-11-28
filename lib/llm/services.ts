@@ -22,6 +22,9 @@ import {
   planSystem,
   planUser,
   ScriptOut,
+  PrepOut,
+  prepSystem,
+  prepUser,
   scriptSystem,
   scriptUser,
 } from "./prompts";
@@ -273,4 +276,29 @@ export async function scriptPointers(segs: { id: string; title: string; text: st
     });
   }
   return items;
+}
+
+
+export type PrepPart = { id: string; title: string; text?: string; points: { id: string; text: string }[] };
+/** Cues, openers and target times for the shoot (one Sonnet call, before recording, never live). */
+export async function shootPrep(parts: PrepPart[]) {
+  const out = await structured({
+    model: MODEL_SMART,
+    system: prepSystem,
+    user: prepUser(parts),
+    schema: PrepOut,
+    maxTokens: 3000,
+    effort: "low",
+    label: "prep",
+    timeoutMs: 40_000,
+  });
+  const valid = new Set(parts.flatMap((p) => p.points.map((x) => x.id)));
+  return out.parts
+    .filter((p) => parts.some((x) => x.id === p.id))
+    .map((p) => ({
+      id: p.id,
+      opener: p.opener.trim().slice(0, 120),
+      targetSec: Math.max(10, Math.min(600, Math.round(p.targetSec))),
+      cues: p.cues.filter((c) => valid.has(c.id)).map((c) => ({ id: c.id, cue: c.cue.trim().slice(0, 40) })),
+    }));
 }

@@ -19,6 +19,7 @@ export default function ScriptPage() {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prepping, setPrepping] = useState(false);
 
   useEffect(() => {
     if (!project) return;
@@ -103,6 +104,44 @@ export default function ScriptPage() {
     update((p) => ({ ...p, items: [...p.items, base, ...exactItemsIn(t, sid, `${sid}-u${n}`)] }));
   };
   const removeItem = (iid: string) => update((p) => ({ ...p, items: p.items.filter((i) => i.id !== iid) }));
+  const setItem = (iid: string, fn: (i: MustSayItem) => MustSayItem) => update((p) => ({ ...p, items: p.items.map((x) => (x.id === iid ? fn(x) : x)) }));
+
+  /** Shoot prep: the AI suggests cues, openers and target times. The creator's edits are never overwritten. */
+  const prep = async (force = false) => {
+    const parts = segments
+      .filter((s) => force || !s.opener || !s.targetSec)
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        text: (s.text ?? "").slice(0, 1500),
+        points: project.items.filter((i) => i.segmentId === s.id && !i.nonSpoken && i.matchMode !== "forbidden").map((i) => ({ id: i.id, text: i.textRequired })),
+      }));
+    if (!parts.length) return true;
+    setPrepping(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/prep", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parts }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      const out = j.parts as { id: string; opener: string; targetSec: number; cues: { id: string; cue: string }[] }[];
+      const cue = new Map(out.flatMap((x) => x.cues.map((c) => [c.id, c.cue] as const)));
+      update((p) => ({
+        ...p,
+        beats: p.beats.map((b) => {
+          const o = out.find((x) => x.id === b.id);
+          return o ? { ...b, opener: force || !b.opener ? o.opener : b.opener, targetSec: force || !b.targetSec ? o.targetSec : b.targetSec } : b;
+        }),
+        // exact items (codes, links) keep their exact text as the cue
+        items: p.items.map((i) => (cue.has(i.id) && i.matchMode === "semantic" && (force || !i.cueEdited) ? { ...i, short: cue.get(i.id) } : i)),
+      }));
+      return true;
+    } catch (e) {
+      setError(`${(e as Error).message || "Couldn't prepare cues"}. You can still shoot: cues fall back to the first words of each point.`);
+      return false;
+    } finally {
+      setPrepping(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -113,7 +152,7 @@ export default function ScriptPage() {
         <p className="max-w-prose text-zinc-400">
           {editing
             ? "Paste or speak it. Start each part with a heading like Hook:, Story: or Brand:, and put each point you want to make on its own line starting with a dash."
-            : "Each card is one part of your video. While you record, OnCue follows which card you're on and ticks each point as you make it."}
+            : "Each card is one part of your video, and you'll shoot them one at a time. The cue under each point is what the prompter shows while you talk; the opening line gets you into the part. Change anything: it's your video."}
         </p>
       </div>
 
@@ -148,6 +187,12 @@ export default function ScriptPage() {
         <>
           {error && <ErrorBox>{error}</ErrorBox>}
           {busy && <Spinner label="Finding the pointers in your script…" />}
+          {prepping && <Spinner label="Writing short cues and opening lines…" />}
+          {!busy && !prepping && segments.length > 0 && (
+            <button className="self-start text-sm text-zinc-300 underline underline-offset-4 hover:text-white" onClick={() => prep(true)}>
+              {segments.every((s) => s.opener) ? "Suggest new cues and opening lines" : "Suggest cues and opening lines"}
+            </button>
+          )}
           <ol className="space-y-5">
             {segments.map((s, i) => (
               <SegmentCard
@@ -161,6 +206,9 @@ export default function ScriptPage() {
                 onAdd={(t) => addPointer(s.id, t)}
                 onRemove={removeItem}
                 onToggleRequired={(iid) => update((p) => ({ ...p, items: p.items.map((x) => (x.id === iid ? { ...x, required: !x.required } : x)) }))}
+                onOpener={(t) => setSeg(s.id, (b) => ({ ...b, opener: t }))}
+                onTarget={(n) => setSeg(s.id, (b) => ({ ...b, targetSec: n }))}
+                onCue={(iid, t) => setItem(iid, (x) => ({ ...x, short: t, cueEdited: true }))}
                 projectId={id}
                 brandCount={s.isIntegration ? brandItems.length : 0}
               />
@@ -177,12 +225,14 @@ export default function ScriptPage() {
           <Button
             variant="record"
             className="min-h-12 flex-1"
-            onClick={() => {
+            disabled={prepping || busy}
+            onClick={async () => {
               update((p) => ({ ...p, confirmed: true }));
+              await prep(false); // only parts not prepared yet; never blocks the shoot if it fails
               router.push(`/p/${id}/record`);
             }}
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> Go to recording
+            <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> {prepping ? "Preparing cues…" : "Go to the shoot"}
           </Button>
         </div>
       )}
@@ -202,6 +252,9 @@ function SegmentCard({
   onToggleRequired,
   projectId,
   brandCount,
+  onOpener,
+  onTarget,
+  onCue,
 }: {
   index: number;
   seg: Beat;
@@ -214,6 +267,9 @@ function SegmentCard({
   onToggleRequired: (id: string) => void;
   projectId: string;
   brandCount: number;
+  onOpener: (t: string) => void;
+  onTarget: (n: number) => void;
+  onCue: (id: string, t: string) => void;
 }) {
   const [adding, setAdding] = useState("");
   const [showText, setShowText] = useState(false);
@@ -246,6 +302,29 @@ function SegmentCard({
           </button>
         )}
       </div>
+      <div className="flex items-center gap-2 px-5 pt-2">
+        <span className="shrink-0 font-mono text-[11px] uppercase tracking-wider text-zinc-500">Open with</span>
+        <input
+          value={seg.opener ?? ""}
+          onChange={(e) => onOpener(e.target.value)}
+          placeholder="How you'll start this part (optional)"
+          className="min-w-0 flex-1 rounded-lg bg-white/[.04] px-2 py-1 text-[15px] italic text-zinc-200 outline-none placeholder:not-italic placeholder:text-zinc-600 focus:bg-white/[.07]"
+          aria-label={`Opening line for ${seg.title}`}
+        />
+        <label className="flex shrink-0 items-center gap-1 font-mono text-xs text-zinc-500" title="Target length of this part">
+          <input
+            type="number"
+            min={5}
+            max={600}
+            value={seg.targetSec ?? ""}
+            onChange={(e) => onTarget(Math.max(5, Math.min(600, Number(e.target.value) || 0)))}
+            placeholder="—"
+            className="w-12 rounded-md bg-white/[.04] px-1 py-1 text-right text-zinc-300 outline-none"
+            aria-label={`Target seconds for ${seg.title}`}
+          />
+          s
+        </label>
+      </div>
       {prose && (
         <button className="px-5 pt-1 text-left text-sm text-zinc-500" onClick={() => setShowText(!showText)}>
           {showText || prose.length <= 110 ? prose : `${prose.slice(0, 110)}… show all`}
@@ -257,6 +336,18 @@ function SegmentCard({
             <span className={`min-w-0 flex-1 ${p.matchMode === "exact" ? "font-bold" : ""}`}>
               {p.textRequired}
               {p.matchMode === "exact" && <span className="ml-2 font-sans text-xs font-normal text-zinc-500">{KIND_LABEL[p.kind]}, said exactly</span>}
+              {p.matchMode === "semantic" && (
+                <span className="flex items-center gap-1.5 pb-1 leading-5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">cue</span>
+                  <input
+                    value={p.short ?? ""}
+                    onChange={(e) => onCue(p.id, e.target.value)}
+                    placeholder="2–4 words"
+                    className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-emerald-300 outline-none placeholder:font-normal placeholder:text-zinc-600"
+                    aria-label={`Prompter cue for "${p.textRequired}"`}
+                  />
+                </span>
+              )}
             </span>
             <button className="shrink-0 font-sans text-xs text-zinc-500 hover:text-zinc-300" onClick={() => onToggleRequired(p.id)} title="Must say or optional">
               {p.required ? "Must" : "Optional"}

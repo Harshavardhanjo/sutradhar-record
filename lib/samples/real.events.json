@@ -1,21 +1,81 @@
 {
- "note": "Recorded by scripts/build-real-sample.ts: real engine + tracker + live AI judge (claude-haiku-5-5) on the clip's caption words.",
- "recordedAt": "2026-11-28T15:26:06.865Z",
+ "note": "Recorded by scripts/build-real-sample.ts: real shoot-prep AI + real engine + live AI judge (claude-haiku-5-5) per part take, on the clip's caption words.",
+ "recordedAt": "2026-11-28T16:08:15.890Z",
  "finalLagMs": 350,
+ "prep": {
+  "parts": [
+   {
+    "id": "s1",
+    "opener": "So, first, why I'm finally starting this channel.",
+    "targetSec": 24,
+    "cues": [
+     {
+      "id": "s1-p1",
+      "cue": "Live on YouTube"
+     },
+     {
+      "id": "s1-p2",
+      "cue": "Talked about it for years"
+     },
+     {
+      "id": "s1-p3",
+      "cue": "Lockdown · no excuses"
+     }
+    ]
+   },
+   {
+    "id": "s2",
+    "opener": "Now, a little bit about who I am.",
+    "targetSec": 32,
+    "cues": [
+     {
+      "id": "s2-p1",
+      "cue": "Singer-songwriter · Calcutta"
+     },
+     {
+      "id": "s2-p2",
+      "cue": "Perform on stage a lot"
+     },
+     {
+      "id": "s2-p3",
+      "cue": "Talent alone enough?"
+     },
+     {
+      "id": "s2-p4",
+      "cue": "First London show"
+     }
+    ]
+   },
+   {
+    "id": "s3",
+    "opener": "So here's what you can expect on this channel.",
+    "targetSec": 24,
+    "cues": [
+     {
+      "id": "s3-p1",
+      "cue": "Hair · makeup · lifestyle"
+     },
+     {
+      "id": "s3-p2",
+      "cue": "Ask to subscribe"
+     },
+     {
+      "id": "s3-p3",
+      "cue": "Follow on Instagram"
+     }
+    ]
+   }
+  ]
+ },
  "events": [
   {
-   "t": 0,
-   "kind": "seg",
-   "seg": "s1"
-  },
-  {
-   "t": 21761,
+   "t": 9805,
    "kind": "judge",
    "res": {
     "covered": [
      {
-      "itemId": "s1-p2",
-      "evidenceQuote": "I'm from Cameroon aka the Contin. I am bilingual",
+      "itemId": "s1-p1",
+      "evidenceQuote": "about why i started this channel for those of you who know me you know that i",
       "confidence": "medium"
      }
     ],
@@ -24,23 +84,48 @@
    }
   },
   {
-   "t": 30100,
-   "kind": "seg",
-   "seg": "s2"
-  },
-  {
-   "t": 30646,
+   "t": 13507,
    "kind": "judge",
    "res": {
     "covered": [
      {
       "itemId": "s1-p2",
-      "evidenceQuote": "I'm from Cameroon aka the Contin. I am bilingual",
+      "evidenceQuote": "practically live on youtube",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 29404,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p2",
+      "evidenceQuote": "i have been talking about starting a channel for years now",
       "confidence": "high"
      },
      {
-      "itemId": "s1-p2",
-      "evidenceQuote": "with my first language being English and my second language being French",
+      "itemId": "s1-p3",
+      "evidenceQuote": "now that we're in lockdown",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 37116,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p3",
+      "evidenceQuote": "i had no more excuses anymore",
       "confidence": "high"
      }
     ],
@@ -49,33 +134,13 @@
    }
   },
   {
-   "t": 39196,
+   "t": 65753,
    "kind": "judge",
    "res": {
     "covered": [
      {
-      "itemId": "s2-p2",
-      "evidenceQuote": "This is because I have procrastinated a lot",
-      "confidence": "medium"
-     }
-    ],
-    "forbiddenHits": [],
-    "currentBeatId": "s2"
-   }
-  },
-  {
-   "t": 46100,
-   "kind": "seg",
-   "seg": "s3"
-  },
-  {
-   "t": 46824,
-   "kind": "judge",
-   "res": {
-    "covered": [
-     {
-      "itemId": "s2-p2",
-      "evidenceQuote": "I have had so many doubts like I am not yet ready",
+      "itemId": "s2-p3",
+      "evidenceQuote": "i felt like my talent should speak for itself",
       "confidence": "high"
      }
     ],
@@ -84,13 +149,13 @@
    }
   },
   {
-   "t": 55877,
+   "t": 86111,
    "kind": "judge",
    "res": {
     "covered": [
      {
-      "itemId": "s3-p1",
-      "evidenceQuote": "If you don't do it, nobody's going to do it for you.",
+      "itemId": "s3-p2",
+      "evidenceQuote": "consider subscribing",
       "confidence": "high"
      }
     ],
@@ -99,13 +164,13 @@
    }
   },
   {
-   "t": 72157,
+   "t": 89706,
    "kind": "judge",
    "res": {
     "covered": [
      {
-      "itemId": "s3-p2",
-      "evidenceQuote": "Perfectionism and procrastination are very bad and they will prevent you from stopping",
+      "itemId": "s3-p3",
+      "evidenceQuote": "i'll leave my instagram handle down below if you want to see more from me",
       "confidence": "high"
      }
     ],

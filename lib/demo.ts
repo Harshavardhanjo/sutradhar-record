@@ -167,3 +167,24 @@ CTA:
 
 OUTRO:
 - See you in the next one, and stay hydrated`;
+
+/** Shoot prep for the demo script (what /api/prep would suggest), so the demo needs no AI wait. */
+export const DEMO_PREP: { parts: Record<string, { opener: string; targetSec: number }>; cues: Record<string, string> } = {
+  parts: {
+    s1: { opener: "Hey guys, it's a hot one today.", targetSec: 20 },
+    s2: { opener: "So here's what my mornings look like.", targetSec: 30 },
+    s3: { opener: "Quick break: this video is sponsored by NimbuFresh.", targetSec: 40 },
+    s4: { opener: "Before you go…", targetSec: 15 },
+    s5: { opener: "That's it for today.", targetSec: 8 },
+  },
+  cues: {
+    "s1-p1": "40° · off to practice",
+    "s1-p2": "Staying fit in this heat",
+    "s2-p1": "6 AM · 2 hrs batting",
+    "s2-p2": "Dizzy, dehydrated",
+    "s2-p3": "Coach: water + salts",
+    "s4-p1": "Your summer routine?",
+    "s4-p2": "Subscribe · match day vlog",
+    "s5-p1": "Stay hydrated",
+  },
+};

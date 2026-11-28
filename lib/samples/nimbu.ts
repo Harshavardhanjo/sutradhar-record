@@ -1,75 +1,91 @@
-// Sample 2: the animated NimbuFresh brand-deal take (fictional brand). See lib/replay.ts for what is real.
+// Sample 2: an animated brand deal (NimbuFresh is made up), shot part by part. See lib/replay.ts for what is real.
+//   Take 1: Story (all points) → Take 2: Brand, says "NIMBU 25" → verdict: retake → Take 3: Brand again, correct.
 import type { JudgeResponse } from "../match/engine";
-import type { SampleDef, SampleEvent, SampleLine } from "../replay";
+import type { SampleDef, SampleEvent, SampleLine, SampleTake } from "../replay";
 import { newDemoScriptProject } from "../store/local";
 
 const WORD_MS = 330;
 const FINAL_LAG = 350;
 const JUDGE_LAG = 1000; // recorded AI answers land ~1 s after the finished text (measured p50 ≈ 1.0–1.4 s)
+const HOLD = 5200; // verdict on screen between takes
 
-type Line = { text: string; seg: string; gapAfter?: number; judge?: { itemId: string; quote: string }[]; pickup?: boolean };
+type Line = { text: string; judge?: { itemId: string; quote: string }[]; gapAfter?: number };
+type TakeDef = { partId: string; lines: Line[] };
 
-/** Segment ids follow lib/demo.ts DEMO_SCRIPT (s1 Hook … s5 Outro). */
-const LINES: Line[] = [
-  { text: "Hey guys, it's like 40 degrees outside and I'm heading to cricket practice.", seg: "s1" },
-  { text: "So today I'll show you how I actually stay fit in this crazy heat.", seg: "s1", gapAfter: 1600 },
+/** Part ids follow lib/demo.ts DEMO_SCRIPT (s2 Story, s3 Brand). */
+const TAKES: TakeDef[] = [
   {
-    text: "Every morning I'm up at 6 and I do two hours of batting in the nets.",
-    seg: "s2",
-    judge: [{ itemId: "s2-p1", quote: "Every morning I'm up at 6 and I do two hours of batting in the nets." }],
-    gapAfter: 2600,
+    partId: "s2",
+    lines: [
+      { text: "So here's what my mornings look like.", gapAfter: 300 },
+      {
+        text: "Every morning I'm up at 6 and I do two hours of batting in the nets.",
+        judge: [{ itemId: "s2-p1", quote: "Every morning I'm up at 6 and I do two hours of batting in the nets." }],
+        gapAfter: 1200,
+      },
+      { text: "And last week I actually got dizzy during practice because I was so dehydrated.", gapAfter: 600 },
+      {
+        text: "My coach told me water alone isn't enough, you need salts too.",
+        judge: [{ itemId: "s2-p3", quote: "My coach told me water alone isn't enough, you need salts too." }],
+        gapAfter: 1200,
+      },
+    ],
   },
-  { text: "And last week I actually got dizzy during practice because I was so dehydrated.", seg: "s2", gapAfter: 1000 },
-  { text: "Oh and did you guys see that last over in the final yesterday? Unreal.", seg: "s2", gapAfter: 3400 },
-  { text: "Okay, quick break. This video is sponsored by NimbuFresh.", seg: "s3", judge: [{ itemId: "disclosure", quote: "This video is sponsored by NimbuFresh." }] },
   {
-    text: "After practice this is what I drink, it's sugar-free and it's got electrolytes for summer heat.",
-    seg: "s3",
-    judge: [{ itemId: "sugarfree", quote: "it's sugar-free and it's got electrolytes for summer heat." }],
-    gapAfter: 1800,
+    partId: "s3",
+    lines: [
+      { text: "Quick break, this video is sponsored by NimbuFresh.", judge: [{ itemId: "disclosure", quote: "this video is sponsored by NimbuFresh." }] },
+      {
+        text: "After practice this is what I drink, it's sugar-free and it's got electrolytes for summer heat.",
+        judge: [{ itemId: "sugarfree", quote: "it's sugar-free and it's got electrolytes for summer heat." }],
+        gapAfter: 1500,
+      },
+      { text: "Use code NIMBU 25 for twenty percent off.", gapAfter: 2800 },
+      { text: "And the link is in the description, nimbufresh dot example slash creator.", judge: [{ itemId: "cta", quote: "the link is in the description," }], gapAfter: 900 },
+    ],
   },
-  { text: "Use code NIMBU 25 for twenty percent off.", seg: "s3", gapAfter: 3200 },
-  { text: "And the link is in the description, nimbufresh dot example slash creator.", seg: "s3", judge: [{ itemId: "cta", quote: "the link is in the description," }], gapAfter: 1400 },
-  { text: "Tell me your summer routine down in the comments.", seg: "s4" },
-  { text: "And subscribe, because my match day vlog drops next week.", seg: "s4", gapAfter: 2600 },
-  { text: "See you in the next one, and stay hydrated!", seg: "s5", gapAfter: 1800 },
-  { text: "One more thing, use code NIMBU20 for twenty percent off.", seg: "s3", pickup: true, gapAfter: 2500 },
+  {
+    partId: "s3",
+    lines: [
+      { text: "Quick break, this video is sponsored by NimbuFresh.", judge: [{ itemId: "disclosure", quote: "this video is sponsored by NimbuFresh." }] },
+      {
+        text: "It's sugar-free and it's got electrolytes for summer heat.",
+        judge: [{ itemId: "sugarfree", quote: "It's sugar-free and it's got electrolytes for summer heat." }],
+      },
+      { text: "Use code NIMBU20 for twenty percent off.", gapAfter: 400 },
+      { text: "The link is in the description, nimbufresh dot example slash creator.", judge: [{ itemId: "cta", quote: "The link is in the description," }], gapAfter: 900 },
+    ],
+  },
 ];
 
 function layout() {
   const lines: SampleLine[] = [];
   const events: SampleEvent[] = [];
-  let t = 600;
-  let stopAt = 0;
-  let pickupAt = 0;
-  LINES.forEach((line, k) => {
-    if (line.pickup) {
-      stopAt = t;
-      t += 5200;
-      pickupAt = t;
-      t += 900;
-    }
-    const n = line.text.split(/\s+/).length;
+  const takes: SampleTake[] = [];
+  let t = 1500;
+  for (const tk of TAKES) {
     const start = t;
-    const end = start + n * WORD_MS;
-    lines.push({ text: line.text, start, end, pickup: line.pickup });
-    const prev = LINES[k - 1];
-    if (!line.pickup && (!prev || prev.seg !== line.seg)) events.push({ t: start + 3 * WORD_MS, kind: "seg", seg: line.seg });
-    if (line.pickup) events.push({ t: start, kind: "seg", seg: line.seg });
-    for (const j of line.judge ?? []) {
-      const res: JudgeResponse = { covered: [{ itemId: j.itemId, evidenceQuote: j.quote, confidence: "high" }], forbiddenHits: [], currentBeatId: null };
-      events.push({ t: end + FINAL_LAG + JUDGE_LAG, kind: "judge", res });
+    t += 700;
+    for (const line of tk.lines) {
+      const n = line.text.split(/\s+/).length;
+      const ls = t;
+      const le = ls + n * WORD_MS;
+      lines.push({ text: line.text, start: ls, end: le });
+      for (const j of line.judge ?? []) {
+        const res: JudgeResponse = { covered: [{ itemId: j.itemId, evidenceQuote: j.quote, confidence: "high" }], forbiddenHits: [], currentBeatId: null };
+        events.push({ t: le + FINAL_LAG + JUDGE_LAG, kind: "judge", res });
+      }
+      t = le + 700 + (line.gapAfter ?? 0);
     }
-    t = end + 900 + (line.gapAfter ?? 0);
-  });
-  // drift: "Oh and did you guys see…": off-script cue after a few words, cleared when the brand starts
-  events.push({ t: lines[4].start + 6 * WORD_MS, kind: "off", on: true });
-  events.push({ t: lines[5].start + 2 * WORD_MS, kind: "off", on: false });
-  return { lines, events, total: t, stopAt, pickupAt };
+    const stop = t + 1400; // a beat after the last word, then the creator stops
+    takes.push({ partId: tk.partId, start, stop, hold: HOLD });
+    t = stop + 1; // the next take starts right after the verdict hold
+  }
+  return { lines, events, takes, total: takes[takes.length - 1].stop + 2 };
 }
 
 const L = layout();
-const at = (k: number) => L.lines[k].start;
+const tk = L.takes;
 
 export const NIMBU: SampleDef = {
   key: "brand",
@@ -81,23 +97,21 @@ export const NIMBU: SampleDef = {
   },
   lines: L.lines,
   events: L.events,
+  takes: L.takes,
   total: L.total,
-  stopAt: L.stopAt,
-  pickupAt: L.pickupAt,
   intro: {
-    kicker: "Sample · 90 seconds · animated",
-    title: "A creator films a sponsored vlog",
-    body: "Her script has five parts. NimbuFresh (a made-up brand) paid for a spot in part 3, with six lines she must say. Watch OnCue coach her live, right under the lens.",
+    kicker: "Sample · animated · about a minute",
+    title: "A sponsored vlog, part by part",
+    body: "A creator shoots her cricket vlog one part at a time. NimbuFresh (a made-up brand) paid for part 3 and gave six lines she must say, one of them a promo code. Watch the prompter, the verdict after each take, and the retake.",
   },
   steps: [
-    { at: 0, title: "Ticks as she talks", body: "Each point on her script ticks off the moment she says it, in her own words, not read out word for word. This part runs on the device, in well under a second." },
-    { at: at(2), title: "It understands meaning", body: "“Up at 6 … two hours of batting” isn't the scripted wording. The AI judges the meaning and ticks it about a second later, quoting her exact words as proof." },
-    { at: at(3), title: "It knows when she drifts", body: "She skips her coach line and wanders into match talk. OnCue notices she's off script and points her back to what's left in this part." },
-    { at: at(5), title: "Brand time", body: "She starts the sponsor bit, and OnCue follows her there. The prompter now shows the lines NimbuFresh paid for, one at a time." },
-    { at: at(7), title: "Strict where it matters", body: "She says “NIMBU 25”. The code is NIMBU20, so it is not ticked: OnCue shows a ? and what it heard. Codes, prices and links must match exactly." },
-    { at: at(9), title: "It won't let it slide", body: "She has moved on, but the code never landed. The prompter keeps it up top: “Brand part not finished”." },
-    { at: L.stopAt, title: "Before she packs up", body: "She stops. OnCue lists what's missing: one of her own points (her call) and the brand's promo code (must fix). A ten-second pickup fixes the code." },
-    { at: L.total, title: "Proof for the brand", body: "Every line the brand asked for, with the moment and her exact words. The editor gets a marked-up take log; the brand gets a share link." },
+    { at: 0, title: "One part at a time", body: "She picks “Story” from her shot list. The prompter shows how to open it, then each point as a short cue, ticking off as she says it in her own words." },
+    { at: tk[0].stop, title: "The take verdict", body: "She stops. Every point in this part was said, so OnCue keeps the take and moves her on to the next part." },
+    { at: tk[1].start + 1, title: "Brand time", body: "The sponsor part. The prompter shows the brand's lines one at a time, in amber. Codes, prices and links must be said exactly." },
+    { at: tk[1].start + 9000, title: "Strict where it matters", body: "She says “NIMBU 25”. The code is NIMBU20, so it is not ticked: the prompter shows what it heard and asks her to say it again, exactly." },
+    { at: tk[1].stop, title: "Caught before she packs up", body: "The take verdict flags the code. A brand line can't be skipped, so OnCue suggests a retake of just this part." },
+    { at: tk[2].start + 1, title: "The retake", body: "Take 2 of the brand part. This time every line lands, including NIMBU20, digit for digit." },
+    { at: L.total, title: "Her shot list", body: "Each part has a kept take, every brand line has the moment and her exact words, and the editor knows which take to use." },
   ],
   note: "A replay through the real matcher. Lines judged on meaning use recorded AI answers, so it plays the same every time and needs no network. The creator is an illustration and NimbuFresh is made up.",
 };

@@ -489,6 +489,14 @@ export const SIM_SCRIPT_TAKE = [
   "See you in the next one, and stay hydrated.",
 ];
 export const SIM_PICKUP = ["One more thing, use code NIMBU20 for twenty percent off."];
+/** Part-by-part sim (demo script): per part, [first take, retake]. The first story and brand takes miss a point. */
+export const SIM_PARTS: Record<string, string[][]> = {
+  s1: [SIM_SCRIPT_TAKE.slice(0, 2)],
+  s2: [SIM_SCRIPT_TAKE.slice(2, 4), [...SIM_SCRIPT_TAKE.slice(2, 4), "And my coach said water alone isn't enough, you need salts too."]],
+  s3: [SIM_SCRIPT_TAKE.slice(4, 7), [...SIM_SCRIPT_TAKE.slice(4, 7), "Use code NIMBU20 for twenty percent off."]],
+  s4: [SIM_SCRIPT_TAKE.slice(7, 9)],
+  s5: [SIM_SCRIPT_TAKE.slice(9, 10)],
+};
 
 /** Create a session for the configured (or requested) provider. */
 export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {

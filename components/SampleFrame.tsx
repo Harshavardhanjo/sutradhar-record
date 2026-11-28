@@ -1,24 +1,48 @@
 "use client";
-// The guided sample's viewfinder: real video (YouTube's player) or the animated creator, camera chrome,
-// and the real OnCue overlay.
+// The guided sample's viewfinder: real video (YouTube's player) or the animated creator, camera chrome, and the
+// same part-by-part overlay the record screen uses (PartPrompter + PartRails), then the take verdict and the
+// shot list. Nothing here shows the live transcript: the creator never sees captions (the sample page shows
+// "what OnCue hears" below the frame, for viewers).
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Creator } from "@/components/Creator";
-import { PrompterLine, SideRails, pointerText } from "@/components/hud";
+import { PartPrompter, PartRails, cueOf, pointerText, type PartStatus } from "@/components/hud";
 import { StatusIcon } from "@/components/ui";
-import { Replay, type SampleDef, type Snapshot } from "@/lib/replay";
+import { Replay, partItems, type SampleDef, type Snapshot } from "@/lib/replay";
 import { fmtMs } from "@/lib/match/transcript";
 import { loadYouTube, type YTPlayer } from "@/lib/youtube";
-import type { MustSayItem } from "@/lib/types";
 
-/** Playback clock over a Replay. With a video, the video's own clock drives the overlay until the clip ends. */
-export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loopAt?: number } = {}) {
+/**
+ * Playback clock over a Replay. During a take with real footage, the video's own clock drives the overlay
+ * (until the end of the speech); otherwise a frame clock. After each take the verdict holds the screen, then
+ * the next take starts (the video seeks to its stretch).
+ */
+export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boolean } = {}) {
   const replay = useMemo(() => new Replay(def), [def]);
-  const [snap, setSnap] = useState<Snapshot>(() => replay.at(-1)); // before anything happens (events at 0:00 apply on play)
+  const [snap, setSnap] = useState<Snapshot>(() => replay.at(-1)); // before anything happens
   const [playing, setPlaying] = useState(!!opts.autoplay);
-  const tRef = useRef(0);
+  const tRef = useRef(-1);
   const yt = useRef<YTPlayer | null>(null);
-  const loopAt = opts.loopAt;
-  const clipEnd = def.video?.end;
+  const hold = useRef<{ until: number; next: number } | null>(null);
+  const held = useRef(new Set<number>());
+  const loop = !!opts.loop;
+
+  const takeAt = useCallback((t: number) => def.takes.findIndex((k) => t >= k.start && t < k.stop), [def.takes]);
+  const videoTo = useCallback(
+    (t: number, play: boolean) => {
+      const p = yt.current;
+      const k = takeAt(t);
+      if (!p || !def.video) return;
+      const tk = def.takes[k];
+      if (!tk || tk.videoOffset === undefined || (tk.videoEnd !== undefined && t >= tk.videoEnd)) {
+        p.pauseVideo();
+        return;
+      }
+      p.seekTo(Math.max(0, (t - tk.videoOffset) / 1000), true);
+      if (play) p.playVideo();
+      else p.pauseVideo();
+    },
+    [def, takeAt],
+  );
 
   useEffect(() => {
     if (!playing) return;
@@ -28,19 +52,44 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loopAt?: n
     const tick = (now: number) => {
       const dt = now - last;
       last = now;
-      if (clipEnd !== undefined && tRef.current < clipEnd && yt.current) {
-        const v = yt.current.getCurrentTime() * 1000;
-        if (v > 0) tRef.current = v;
-        if (tRef.current >= clipEnd) yt.current.pauseVideo();
-      } else tRef.current += dt;
-      if (loopAt && tRef.current > loopAt) tRef.current = 0;
-      if (tRef.current >= def.total) {
-        tRef.current = def.total;
-        setSnap(replay.at(def.total));
-        setPlaying(false);
-        return;
+      const h = hold.current;
+      if (h) {
+        if (now >= h.until) {
+          hold.current = null;
+          tRef.current = h.next;
+          if (h.next >= def.total) {
+            setSnap(replay.at(def.total));
+            if (loop) {
+              tRef.current = -1;
+              held.current.clear();
+            } else {
+              setPlaying(false);
+              return;
+            }
+          } else videoTo(h.next, true);
+        }
+      } else {
+        const k = takeAt(tRef.current);
+        const tk = def.takes[k];
+        const p = yt.current;
+        if (tk && def.video && p && tk.videoOffset !== undefined && tk.videoEnd !== undefined && tRef.current < tk.videoEnd) {
+          const v = p.getCurrentTime() * 1000 + tk.videoOffset;
+          if (v > tRef.current - 50 && v < tk.stop) tRef.current = v; // follow the video (it may buffer)
+          if (tRef.current >= tk.videoEnd) p.pauseVideo();
+        } else tRef.current += dt;
+        // reached the end of a take: show the verdict and hold
+        for (let i = 0; i < def.takes.length; i++) {
+          const x = def.takes[i];
+          if (!held.current.has(i) && tRef.current >= x.stop) {
+            held.current.add(i);
+            tRef.current = x.stop;
+            yt.current?.pauseVideo();
+            hold.current = { until: now + x.hold, next: def.takes[i + 1]?.start ?? def.total };
+            break;
+          }
+        }
       }
-      if (now - lastPaint > 33) {
+      if (now - lastPaint > 33 || hold.current) {
         lastPaint = now;
         setSnap(replay.at(tRef.current));
       }
@@ -48,24 +97,30 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loopAt?: n
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, loopAt, clipEnd, def.total, replay]);
+  }, [playing, def, replay, takeAt, videoTo, loop]);
 
+  /** Jump to t. Landing on a verdict (end of a take) holds it as if the take just stopped. */
   const seek = useCallback(
-    (t: number) => {
-      tRef.current = Math.max(0, Math.min(def.total, t));
-      if (yt.current && clipEnd !== undefined) {
-        if (tRef.current < clipEnd) yt.current.seekTo(tRef.current / 1000, true);
-        else yt.current.pauseVideo();
-      }
-      setSnap(replay.at(tRef.current));
+    (t: number, play = true) => {
+      t = Math.max(-1, Math.min(def.total, t));
+      tRef.current = t;
+      held.current = new Set(def.takes.map((x, i) => (x.stop <= t ? i : -1)).filter((i) => i >= 0));
+      hold.current = null;
+      const ended = def.takes.findIndex((x) => x.stop === t);
+      if (ended >= 0) {
+        hold.current = { until: performance.now() + def.takes[ended].hold, next: def.takes[ended + 1]?.start ?? def.total };
+        yt.current?.pauseVideo();
+      } else videoTo(Math.max(t, def.takes[0].start), play);
+      setSnap(replay.at(t));
     },
-    [def.total, clipEnd, replay],
+    [def, replay, videoTo],
   );
   const play = useCallback(() => {
-    if (tRef.current >= def.total) seek(0);
-    if (yt.current && clipEnd !== undefined && tRef.current < clipEnd) yt.current.playVideo();
+    if (tRef.current >= def.total || tRef.current < 0) {
+      seek(def.takes[0].start, true);
+    } else if (!hold.current) videoTo(tRef.current, true);
     setPlaying(true);
-  }, [def.total, clipEnd, seek]);
+  }, [def, seek, videoTo]);
   const pause = useCallback(() => {
     yt.current?.pauseVideo();
     setPlaying(false);
@@ -74,7 +129,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loopAt?: n
 }
 
 /** YouTube's own embedded player, filling the frame; clicks go to OnCue's controls, not YouTube's. */
-function YouTubeBackground({ video, ytRef }: { video: NonNullable<SampleDef["video"]>; ytRef: RefObject<YTPlayer | null> }) {
+function YouTubeBackground({ videoId, startMs, ytRef }: { videoId: string; startMs: number; ytRef: RefObject<YTPlayer | null> }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let p: YTPlayer | null = null;
@@ -85,15 +140,15 @@ function YouTubeBackground({ video, ytRef }: { video: NonNullable<SampleDef["vid
       const el = document.createElement("div");
       box.appendChild(el);
       p = new YT.Player(el, {
-        videoId: video.id,
+        videoId,
         host: "https://www.youtube-nocookie.com",
         width: "100%",
         height: "100%",
-        playerVars: { controls: 0, rel: 0, cc_load_policy: 0, playsinline: 1, disablekb: 1, iv_load_policy: 3, fs: 0, modestbranding: 1, start: Math.floor(video.start / 1000) },
+        playerVars: { controls: 0, rel: 0, cc_load_policy: 0, playsinline: 1, disablekb: 1, iv_load_policy: 3, fs: 0, modestbranding: 1, start: Math.floor(startMs / 1000) },
         events: {
           onReady: (e) => {
             ytRef.current = e.target;
-            e.target.unloadModule?.("captions"); // OnCue shows what it hears; hide YouTube's own captions
+            e.target.unloadModule?.("captions"); // OnCue shows its own cues; hide YouTube's captions
           },
           onStateChange: (e) => e.target.unloadModule?.("captions"),
         },
@@ -105,7 +160,7 @@ function YouTubeBackground({ video, ytRef }: { video: NonNullable<SampleDef["vid
       p?.destroy();
       if (box) box.replaceChildren();
     };
-  }, [video.id, video.start, ytRef]);
+  }, [videoId, startMs, ytRef]);
   return (
     <>
       <div ref={host} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
@@ -126,31 +181,29 @@ function Meter({ level, t }: { level: number; t: number }) {
   );
 }
 
-export function SampleFrame({
-  snap,
-  replay,
-  ytRef,
-  onPickup,
-  onPlay,
-  showPlay,
-}: {
-  snap: Snapshot;
-  replay: Replay;
-  ytRef?: RefObject<YTPlayer | null>;
-  onPickup?: () => void;
-  onPlay?: () => void;
-  showPlay?: boolean;
-}) {
-  const { project, items, def } = replay;
-  const live = snap.phase === "live" || snap.phase === "pickup";
-  const takeT = snap.phase === "pickup" && def.pickupAt ? snap.t - def.pickupAt : snap.t;
-  const missing = replay.missing(snap.confirmed);
-  const brandMissing = missing.some((i) => !/^s\d+-/.test(i.id));
+/** Shot-list status as of this moment in the sample. */
+function statusAt(replay: Replay, snap: Snapshot): Record<string, PartStatus> {
+  const out: Record<string, PartStatus> = {};
+  for (const b of replay.project.beats) {
+    const rs = snap.results.filter((r) => r.partId === b.id);
+    out[b.id] = { takes: rs.length + (snap.phase === "live" && snap.partId === b.id ? 1 : 0), kept: rs.some((r) => r.missing.length === 0) || (b.id !== snap.partId && rs.length > 0 && snap.phase !== "intro") };
+  }
+  return out;
+}
+
+export function SampleFrame({ snap, replay, ytRef, onPlay, showPlay }: { snap: Snapshot; replay: Replay; ytRef?: RefObject<YTPlayer | null>; onPlay?: () => void; showPlay?: boolean }) {
+  const { project, def } = replay;
+  const live = snap.phase === "live";
   const fallback = useRef<YTPlayer | null>(null);
+  const items = partItems(project, snap.partId);
+  const takeN = snap.take >= 0 ? def.takes.slice(0, snap.take + 1).filter((x) => x.partId === def.takes[snap.take].partId).length : 1;
+  const elapsed = live ? Math.max(0, snap.t - snap.takeStart) : 0;
+  const status = statusAt(replay, snap);
+  const firstVideoMs = def.takes[0].videoOffset !== undefined ? def.takes[0].start - def.takes[0].videoOffset : 0;
   return (
     <div className={`@container relative aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${def.video ? "" : "grain"}`}>
-      {def.video ? <YouTubeBackground video={def.video} ytRef={ytRef ?? fallback} /> : <Creator level={snap.level} speaking={snap.speaking} />}
-      {def.video && <div className="pointer-events-none absolute inset-0 z-[6] bg-gradient-to-b from-black/55 via-transparent to-black/30" />}
+      {def.video ? <YouTubeBackground videoId={def.video.id} startMs={firstVideoMs} ytRef={ytRef ?? fallback} /> : <Creator level={snap.level} speaking={snap.speaking} />}
+      {def.video && <div className="pointer-events-none absolute inset-0 z-[6] bg-gradient-to-b from-black/60 via-transparent to-black/25" />}
       <div className="vf-corners pointer-events-none absolute inset-[2.2cqw] z-[7]" />
 
       {/* camera chrome */}
@@ -158,63 +211,30 @@ export function SampleFrame({
         {live ? (
           <span className="flex items-center gap-[0.6cqw] rounded-md bg-red-500 px-[0.8cqw] py-[0.25cqw] font-semibold text-white">
             <span className="h-[0.8cqw] min-h-1.5 w-[0.8cqw] min-w-1.5 animate-pulse rounded-full bg-white" />
-            {snap.phase === "pickup" ? "PICKUP" : "REC"}
+            REC
           </span>
         ) : (
-          <span className="rounded-md bg-white/15 px-[0.8cqw] py-[0.25cqw] font-semibold text-zinc-200">{snap.phase === "intro" ? "STANDBY" : "STOPPED"}</span>
+          <span className="rounded-md bg-white/15 px-[0.8cqw] py-[0.25cqw] font-semibold text-zinc-200">STBY</span>
         )}
-        <span className="text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,.6)]">{fmtMs(Math.max(0, live ? takeT : snap.phase === "intro" ? 0 : def.stopAt))}</span>
+        <span className="text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,.6)]">{fmtMs(elapsed)}</span>
+        {snap.take >= 0 && <span className="text-white/70 [text-shadow:0_1px_6px_rgba(0,0,0,.6)]">take {takeN}</span>}
       </div>
-      {!def.video && <div className="absolute right-[3cqw] top-[2.6cqw] z-20 font-mono text-[clamp(9px,1.2cqw,16px)] text-white/70 [text-shadow:0_1px_6px_rgba(0,0,0,.6)]">1080p · 30</div>}
       <div className="absolute bottom-[2.8cqw] left-[3cqw] z-20">
         <Meter level={snap.level} t={snap.t} />
       </div>
 
-      {/* OnCue overlay */}
+      {/* OnCue overlay: the same part prompter and rails as the record screen */}
       {(snap.phase === "intro" || live) && (
         <>
           <div className="absolute inset-x-0 top-[5.5cqw] z-10">
-            <PrompterLine beats={project.beats} items={items} coverage={snap.coverage} hearing={snap.hearing} segId={snap.segId} live={live} offScript={snap.offScript} inFrame />
+            <PartPrompter beats={project.beats} items={items} coverage={snap.coverage} hearing={snap.hearing} partId={snap.partId} live={live} elapsedMs={elapsed} offScript={snap.offScript} inFrame />
           </div>
-          {snap.phase !== "pickup" && <SideRails beats={project.beats} items={items} coverage={snap.coverage} hearing={snap.hearing} segId={snap.segId} live={live} inFrame />}
-          {snap.caption && (
-            <div className="absolute inset-x-[18cqw] bottom-[2.6cqw] z-10 text-center">
-              <span className="glass inline rounded-lg px-[1cqw] py-[0.3cqw] text-[clamp(10px,1.45cqw,22px)] leading-relaxed text-zinc-100 [box-decoration-break:clone]">
-                <span className="text-zinc-400">Hearing </span>
-                {snap.caption}
-              </span>
-            </div>
-          )}
+          <PartRails beats={project.beats} items={items} coverage={snap.coverage} hearing={snap.hearing} partId={snap.partId} live={live} elapsedMs={elapsed} status={status} inFrame />
         </>
       )}
 
-      {/* the wrap: what's missing before packing up */}
-      {snap.phase === "wrap" && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-[3cqw]">
-          <div className="glass rise w-full max-w-[62cqw] rounded-2xl p-[2.4cqw] text-[clamp(11px,1.55cqw,22px)]">
-            <p className="font-semibold text-white">
-              <span className="text-red-400">■</span> Stopped · {missing.length ? `${missing.length} ${missing.length === 1 ? "point" : "lines"} missing` : "nothing missing"}
-            </p>
-            <ul className="mt-[1.4cqw] space-y-[1cqw]">
-              {missing.map((i) => (
-                <MissingRow key={i.id} item={i} heard={snap.confirmed[i.id]?.heard} status={snap.confirmed[i.id]?.status ?? "missing"} />
-              ))}
-            </ul>
-            {brandMissing && def.pickupAt ? (
-              <div className="mt-[1.8cqw] flex items-center gap-[1.2cqw]">
-                <button onClick={onPickup} className="rounded-xl bg-red-500 px-[1.6cqw] py-[0.8cqw] font-semibold text-white hover:bg-red-600">
-                  ● Record a pickup
-                </button>
-                <span className="text-zinc-400">for the promo code: about ten seconds</span>
-              </div>
-            ) : (
-              <p className="mt-[1.6cqw] text-zinc-400">No brand lines in this video, so nothing has to be re-shot. She can add it in a pickup, or let it go.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {snap.phase === "proof" && <Proof snap={snap} replay={replay} />}
+      {snap.phase === "verdict" && <Verdict snap={snap} replay={replay} />}
+      {snap.phase === "proof" && <ShotList snap={snap} replay={replay} />}
 
       {showPlay && (
         <button onClick={onPlay} className="group absolute inset-0 z-40 flex items-center justify-center bg-black/40" aria-label="Play the sample">
@@ -222,7 +242,7 @@ export function SampleFrame({
             <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em]" fill="currentColor" aria-hidden>
               <path d="M7 4.5v15l13-7.5z" />
             </svg>
-            {def.video ? "Play with sound" : "Play the 90-second sample"}
+            {def.video ? "Play with sound" : "Play the sample"}
           </span>
         </button>
       )}
@@ -230,61 +250,117 @@ export function SampleFrame({
   );
 }
 
-function MissingRow({ item, heard, status }: { item: MustSayItem; heard?: string; status: "said" | "maybe" | "missing" | "forbidden" }) {
-  const own = /^s\d+-/.test(item.id);
+/** The take verdict, as on the record screen: said, missing, and what comes next. */
+function Verdict({ snap, replay }: { snap: Snapshot; replay: Replay }) {
+  const r = snap.results.find((x) => x.take === snap.take);
+  if (!r) return null;
+  const { def, project } = replay;
+  const part = project.beats.find((b) => b.id === r.partId);
+  const items = partItems(project, r.partId);
+  const n = def.takes.slice(0, snap.take + 1).filter((x) => x.partId === r.partId).length;
+  const next = def.takes[snap.take + 1];
+  const nextPart = next ? project.beats.find((b) => b.id === next.partId) : undefined;
+  const ok = r.missing.length === 0;
+  const brandMissing = r.missing.some((i) => !/^s\d+-/.test(i.id));
   return (
-    <li className="flex items-start gap-[1cqw]">
-      <StatusIcon status={status === "maybe" ? "maybe" : "missing"} />
-      <span className="min-w-0">
-        <span className="block font-medium text-white">{pointerText(item)}</span>
-        <span className={own ? "text-zinc-400" : "text-amber-300"}>
-          {own ? "Own point · the creator's call" : `Brand line · must fix${heard ? ` · heard “${heard}”` : ""}`}
-        </span>
-      </span>
-    </li>
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-[3cqw]">
+      <div className="glass rise w-full max-w-[60cqw] rounded-2xl p-[2.4cqw] text-[clamp(11px,1.5cqw,21px)]">
+        <p className="font-mono text-[0.75em] uppercase tracking-widest text-zinc-400">
+          {part?.title} · take {n} · {fmtMs(r.durationMs)}
+        </p>
+        {ok ? (
+          <p className="mt-[0.6cqw] text-[1.6em] font-semibold tracking-tight text-white">
+            <span className="text-emerald-400">✓</span> All {items.length} points said
+          </p>
+        ) : (
+          <>
+            <p className="mt-[0.6cqw] text-[1.35em] font-semibold text-amber-300">
+              {r.missing.length} {r.missing.length === 1 ? "point" : "points"} missing
+            </p>
+            <ul className="mt-[0.8cqw] space-y-[0.8cqw]">
+              {r.missing.map((i) => {
+                const c = r.coverage[i.id];
+                const own = /^s\d+-/.test(i.id);
+                return (
+                  <li key={i.id} className="flex items-start gap-[1cqw]">
+                    <StatusIcon status={c?.status === "maybe" ? "maybe" : "missing"} />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-white">{cueOf(i)}</span>
+                      <span className={own ? "text-zinc-400" : "text-amber-300"}>
+                        {own ? `${pointerText(i)} · own point, the creator's call` : `Brand line, must be exact${c?.heard ? ` · heard “${c.heard}”` : ""}`}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        <div className="mt-[1.6cqw] flex flex-wrap items-center gap-[1cqw]">
+          {!ok && brandMissing ? (
+            <span className="rounded-xl bg-red-500 px-[1.6cqw] py-[0.7cqw] font-semibold text-white">● Retake {part?.title}</span>
+          ) : nextPart ? (
+            <span className="rounded-xl bg-white px-[1.6cqw] py-[0.7cqw] font-semibold text-zinc-950">
+              {next.partId === r.partId ? `Retake ${part?.title}` : `Next: ${nextPart.title} →`}
+            </span>
+          ) : (
+            <span className="rounded-xl bg-white px-[1.6cqw] py-[0.7cqw] font-semibold text-zinc-950">Shot list →</span>
+          )}
+          {!ok && !brandMissing && <span className="text-zinc-400">or keep this take</span>}
+        </div>
+      </div>
+    </div>
   );
 }
 
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-function Proof({ snap, replay }: { snap: Snapshot; replay: Replay }) {
-  const brandSeg = replay.project.beats.find((b) => b.isIntegration);
-  const own = replay.items.filter((i) => /^s\d+-p/.test(i.id));
-  const ownSaid = own.filter((i) => snap.confirmed[i.id]?.status === "said").length;
-  const skipped = own.filter((i) => snap.confirmed[i.id]?.status !== "said");
-  const when = (id: string) => (id === "promo" ? Infinity : (snap.confirmed[id]?.startMs ?? Infinity));
-  const rows = (brandSeg ? replay.items.filter((i) => i.segmentId === brandSeg.id && i.required) : own).sort((a, b) => when(a.id) - when(b.id));
+/** The end of the shoot: each part with its kept take, and when each point was said, in the creator's words. */
+function ShotList({ snap, replay }: { snap: Snapshot; replay: Replay }) {
+  const { project, def } = replay;
+  const parts = project.beats.filter((b) => snap.results.some((r) => r.partId === b.id));
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-[3cqw]">
-      <div className="glass rise w-full max-w-[78cqw] rounded-2xl p-[2.4cqw] text-[clamp(10px,1.35cqw,20px)]">
-        <p className="flex items-baseline justify-between gap-[2cqw]">
-          <span className="text-[1.15em] font-semibold text-white">
-            <span className="text-emerald-400">✓</span> {brandSeg ? `NimbuFresh: all ${rows.length} brand lines said` : `${ownSaid} of ${own.length} points said`}
-          </span>
-          <span className="shrink-0 font-mono text-zinc-400">take log</span>
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-[2.4cqw]">
+      <div className="glass rise max-h-full w-full max-w-[82cqw] overflow-hidden rounded-2xl p-[2cqw] text-[clamp(9px,1.25cqw,18px)]">
+        <p className="flex items-baseline justify-between">
+          <span className="text-[1.2em] font-semibold text-white">Shot list</span>
+          <span className="font-mono text-zinc-400">{parts.length} parts · {snap.results.length} takes</span>
         </p>
-        <ul className="mt-[1.2cqw] divide-y divide-white/10">
-          {rows.map((i) => {
-            const c = snap.confirmed[i.id];
-            const pickup = i.id === "promo";
-            const said = c?.status === "said";
+        <div className="mt-[0.8cqw] space-y-[0.9cqw]">
+          {parts.map((b) => {
+            const rs = snap.results.filter((r) => r.partId === b.id);
+            const kept = rs.find((r) => r.missing.length === 0) ?? rs[rs.length - 1];
+            const keptN = def.takes.filter((x, i) => x.partId === b.id && i <= kept.take).length;
+            const items = partItems(project, b.id);
             return (
-              <li key={i.id} className="grid grid-cols-[4.5em_1fr] gap-[1.2cqw] py-[0.5cqw]">
-                <span className={`font-mono tabular ${said || pickup ? "text-zinc-400" : "text-red-400"}`}>{pickup ? "pickup" : said && c?.startMs !== undefined ? fmtMs(c.startMs) : "missed"}</span>
-                <span className="min-w-0 truncate">
-                  <span className={said ? "font-medium text-white" : "font-medium text-zinc-400"}>{pointerText(i)}</span>
-                  {said && c?.evidenceQuote && !pickup && norm(c.evidenceQuote) !== norm(i.textRequired) && <span className="text-zinc-400">{`  “${c.evidenceQuote}”`}</span>}
-                  {pickup && <span className="text-zinc-400">{"  “use code NIMBU20 for twenty percent off.”"}</span>}
-                </span>
-              </li>
+              <div key={b.id}>
+                <p className="flex items-baseline gap-[0.8cqw]">
+                  <span className={kept.missing.length ? "text-amber-300" : "text-emerald-400"}>{kept.missing.length ? "!" : "✓"}</span>
+                  <span className={`font-semibold ${b.isIntegration ? "text-amber-200" : "text-white"}`}>{b.title}</span>
+                  <span className="font-mono text-zinc-400">
+                    take {keptN} kept{rs.length > 1 ? ` of ${rs.length}` : ""}
+                  </span>
+                </p>
+                <ul className="pl-[1.8em]">
+                  {items.map((i) => {
+                    const c = kept.coverage[i.id];
+                    const said = c?.status === "said";
+                    return (
+                      <li key={i.id} className="grid grid-cols-[3.6em_1fr] gap-[0.8cqw]">
+                        <span className={`font-mono tabular ${said ? "text-zinc-500" : "text-amber-300"}`}>{said && c?.startMs !== undefined ? fmtMs(c.startMs - def.takes[kept.take].start) : "—"}</span>
+                        <span className="min-w-0 truncate">
+                          <span className={said ? "text-zinc-100" : "text-zinc-400"}>{cueOf(i)}</span>
+                          {said && c?.evidenceQuote && norm(c.evidenceQuote) !== norm(i.textRequired) && <span className="text-zinc-500">{`  “${c.evidenceQuote}”`}</span>}
+                          {!said && <span className="text-zinc-500"> · not said in the kept take</span>}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             );
           })}
-        </ul>
-        {brandSeg && (
-          <p className="mt-[1cqw] text-zinc-400">
-            Own script: {ownSaid} of {own.length} points{skipped.length ? `. Skipped: “${pointerText(skipped[0])}”` : ""}
-          </p>
-        )}
+        </div>
       </div>
     </div>
   );

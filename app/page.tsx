@@ -31,7 +31,7 @@ export default function Home() {
   const [recent, setRecent] = useState<Project[]>([]);
   useEffect(() => setRecent(listProjects()), []);
   // the hero plays the sample's first half on a loop, muted, with no narration
-  const { replay, snap } = usePlayer(NIMBU, { autoplay: true, loopAt: NIMBU.stopAt - 400 });
+  const { replay, snap } = usePlayer(NIMBU, { autoplay: true, loop: true });
 
   const startNew = () => {
     const p = newProject({ mode: "script", title: "My video" });

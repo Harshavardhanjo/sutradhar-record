@@ -43,6 +43,8 @@ export const MustSayItem = z.object({
   segmentId: z.string().optional(),
   /** Short HUD label (≤ 4 words). */
   short: z.string().optional(),
+  /** The creator edited the prompter cue themselves: AI suggestions never overwrite it. */
+  cueEdited: z.boolean().optional(),
   /** Clarifying question when the brief is vague. */
   question: z.string().optional(),
 });
@@ -55,6 +57,10 @@ export const Beat = z.object({
   isIntegration: z.boolean().optional(),
   /** The creator's own script text for this segment (script mode). */
   text: z.string().optional(),
+  /** Suggested opening line for this part (shoot prep; the creator can edit it). */
+  opener: z.string().optional(),
+  /** Target length of this part in seconds (shoot prep). */
+  targetSec: z.number().optional(),
 });
 export type Beat = z.infer<typeof Beat>;
 
@@ -115,6 +121,10 @@ export type Take = {
   /** Live latency, for debugging real sessions. */
   timing?: { ticks: { itemId: string; ms: number; via: string }[]; judgeMs: number[] };
   finalPassDone?: boolean;
+  /** Part-by-part shooting: the part (segment) this take is of. Absent = the whole video in one take. */
+  partId?: string;
+  /** The take the creator keeps for its part (one per part). */
+  keep?: boolean;
 };
 
 export type Project = {

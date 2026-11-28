@@ -2,120 +2,112 @@
 
 **Live link:** https://sutradhar-record.vercel.app. No login needed.
 
-**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. Sample 1 is a real creator's unedited talking-head video (CC BY) with OnCue following his talking points; sample 2 is a sponsored take with brand lines, a wrong promo code and a pickup. No mic, no camera, no login.
+**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. Sample 1 is a real creator's unedited video (CC BY), shot as three part takes with a verdict after each; sample 2 is a sponsored part with brand lines, a wrong promo code and a retake. No mic, no camera, no login.
 
 **Best setup:** a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too.
 
 ---
 
-## The script you'll say on camera (read this first)
+## What you'll say on camera (read this first)
 
-This is the whole video you'll record in the demo. It's a short summer cricket vlog with a sponsored part. **Bold lines are skipped on purpose**, so OnCue can show what it catches.
+You shoot two parts of a summer cricket vlog with a sponsored part, one take at a time. **Bold** marks the slips you make on purpose, so OnCue can show what it catches.
 
-**Hook**
-> Hey everyone, it's 40 degrees outside and I'm heading to cricket practice. Today I'll show you how I stay fit in this heat.
-
-**Story**
-> So every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated.
+**Part 2: Story** (one take)
+> So here's what my mornings look like. Every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated.
 >
-> **Skip:** "My coach said water alone isn't enough, you need salts too."
+> **Skip:** "My coach said water alone isn't enough, you need salts too." (Keep the take anyway: it's your own point.)
 
-**Brand (the sponsored part)**
-> Quick break: this video is sponsored by NimbuFresh. After practice, this is what I drink. It's sugar-free and it has electrolytes for summer heat. The link is in the description: nimbufresh dot example slash creator.
->
-> **Skip:** "Use code NIMBU20 for twenty percent off."
+**Part 3: Brand** (take 1)
+> Quick break: this video is sponsored by NimbuFresh. After practice, this is what I drink: it's sugar-free and it has electrolytes for summer heat. Use code **NIMBU 25** for twenty percent off. The link is in the description: nimbufresh dot example slash creator.
 
-**Call to action**
-> Tell me your summer routine in the comments. And subscribe, because my match day vlog is coming next week.
-
-**Outro**
-> See you in the next one, and stay hydrated.
-
-**Then the pickup** (after OnCue tells you what you missed):
-> One more thing: use code NIMBU20 for twenty percent off.
+**Part 3: Brand** (take 2, the retake OnCue asks for)
+> Quick break: this video is sponsored by NimbuFresh. It's sugar-free and it has electrolytes for summer heat. Use code NIMBU20 for twenty percent off. The link is in the description: nimbufresh dot example slash creator.
 
 ---
 
 ## Before you start (1 minute, off stage)
 
 1. Open the live link in Chrome and plug in your camera and mic.
-2. Click **Try it with your voice**, then **Go to recording**. Allow the camera and mic.
-3. Click **⚙ Camera & mic** and pick your camera and mic. It's remembered after that.
+2. Click **Try it with your voice**, then **Go to the shoot**. Allow the camera and mic.
+3. Click **Camera and mic** and pick your camera and mic. It's remembered after that.
 4. Go back to the home page so you start the demo from the top.
 
 **Keys during the demo:**
-- **Space**: start / stop recording.
-- **→ or PageDown** (works with a presentation clicker): next segment.
+- **Space**: start / stop the take.
+- **← / →** (works with a presentation clicker): pick the previous / next part before you record.
 
 ---
 
-## The demo
+## The demo (about 2½ minutes)
+
+You shoot two parts of the video, the way creators actually do: one part at a time.
 
 ### 1. The problem (15 s): home page
 
 **Say:**
-> "When I shoot a YouTube video, I have a script in my head: hook, story, the sponsor bit, call to action. Halfway through I go off on a tangent, and I forget a point, or worse, a line the brand paid me to say. Then I find out in the edit and have to reshoot."
+> "Creators don't shoot a video in one go. We shoot it part by part: the intro, the story, the sponsor bit. And in every part there are points we mean to make. Halfway through we go off on a tangent and forget one, or worse, a line the brand paid for. Then we find out in the edit and reshoot."
 >
-> "OnCue is an AI that follows my script **while I'm shooting**."
+> "OnCue is a teleprompter that listens. It cues me through each part **while I'm shooting**."
 
-**Do:** click **Try it with your voice**. (If the room is noisy or the mic fails, click **Watch the 90-second sample** instead and narrate over it.)
+**Do:** click **Try it with your voice**. (If the room is noisy or the mic fails, click **Watch the sample** instead and narrate over sample 1.)
 
-### 2. My script (20 s): script page
+### 2. My plan (20 s): script page
 
 **Say:**
-> "This is my script for today's video. OnCue split it into segments (Hook, Story, Brand, CTA, Outro) with the points I want to hit in each one."
+> "This is my plan: five parts, with the points I want to make in each. I decide what goes in; the AI only helps me get ready. It wrote a short cue for each point, the green words, and an opening line for each part. I can change any of it."
 >
-> "I decide where the brand goes. This segment is starred. The brand's brief adds its must-says here: the product name, sugar-free, the promo code, the link, the sponsor disclosure."
+> "Part 3 is the sponsor. The brand's must-say lines live there: the product name, sugar-free, the promo code, the link."
 
-**Do:** point at the **Brand** card ("Brand goes here"), then click **Go to recording**.
+**Do:** point at a green cue and the **Open with** line, then click **Go to the shoot**.
 
-### 3. Recording (60 s): record screen
+### 3. The shot list (10 s)
 
 **Say:**
-> "On the left is my camera. On the right, OnCue shows the segment I'm in and the points I still have to make. Watch it follow me."
+> "Here's my shot list. I'll shoot the Story first."
 
-**Do:** press **Space** and read these lines to the camera, naturally:
+**Do:** click **Shoot** on **Story**.
 
-> "Hey everyone, it's 40 degrees outside and I'm heading to cricket practice. Today I'll show you how I stay fit in this heat."
+### 4. Shoot the Story (30 s)
 
-*(Point out the Hook points ticking ✓ as you say them.)*
+**Say:** "Under the lens it tells me how to open this part." Then press **Space** and say, naturally:
 
-> "So every morning at 6 I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated."
+> "So here's what my mornings look like. Every morning at 6, I do two hours of batting in the nets. And last week I actually felt dizzy at practice because I was dehydrated."
 
-*(It moves to **Story** on its own. You skipped the coach line on purpose. The next unsaid point is outlined.)*
-
-> "Quick break, this video is sponsored by NimbuFresh. After practice this is what I drink: it's sugar-free and it has electrolytes for summer heat. The link is in the description, nimbufresh dot example slash creator."
-
-*(It shows **"★ Brand time — say: …"** and ticks each brand line. You skipped the promo code on purpose.)*
-
-> "Tell me your summer routine in the comments, and subscribe, my match day vlog is coming next week. See you in the next one, and stay hydrated."
-
-*(When you leave the brand segment it warns, in red: **"Brand segment not finished — still say: NIMBU20"**.)*
+*(Point out: each cue ticks as you say it in your own words; the next cue moves up; the time bar runs against the part's target. You skipped the coach line on purpose.)*
 
 **Do:** press **Space** to stop.
 
-### 4. What I missed (20 s): stop card
+**Say:**
+> "The moment I stop, I get a verdict: one point missing, the coach line. It's my own point, so it's my call. I'll keep this one."
+
+**Do:** click **Keep this take anyway**, then **Shot list**, then **Shoot** on **Brand (NimbuFresh)**.
+
+### 5. Shoot the brand part (40 s)
+
+Press **Space** and say:
+
+> "Quick break: this video is sponsored by NimbuFresh. After practice this is what I drink: it's sugar-free and it has electrolytes for summer heat. Use code NIMBU 25 for twenty percent off. The link is in the description, nimbufresh dot example slash creator."
+
+*(The prompter turns amber for brand lines. When you say "NIMBU 25" it does **not** tick: it shows "Heard code NIMBU 25. Say it again, exactly.")*
+
+**Do:** press **Space** to stop.
 
 **Say:**
-> "Before I pack up, it tells me exactly what I missed: one story point and the promo code. No more finding out in the edit."
+> "A brand line can't be skipped, so it tells me to retake just this part."
 
-**Do:** click **Record a pickup**, press **Space**, say:
+**Do:** click **Retake**, press **Space**, say the same lines with **"NIMBU20"**, press **Space**. It's all ✓.
 
-> "One more thing, use code NIMBU20 for twenty percent off."
+### 6. The take log (15 s)
 
-Press **Space** again. It turns ✓.
-
-### 5. The take log (20 s): take log page
-
-**Do:** click **Open take log**.
+**Do:** click **Take log**.
 
 **Say:**
-> "My editor gets this: every line, when I said it, the exact words, and the brand section marked on the timeline. One click exports markers for the edit, and one link proves to the brand that every paid line was said."
+> "My editor gets each part's kept take: every point, when I said it, my exact words, and the brand lines marked. One link proves to the brand that every paid line was said."
 
-### 6. Close (10 s)
+### 7. Close (10 s)
 
 **Say:**
-> "A teleprompter makes you read. OnCue lets you talk naturally, knows where you are in your script, and makes sure you never miss a line you were paid to say."
+> "A teleprompter makes you read. OnCue lets you talk naturally, cues you through each part, and makes sure you never miss a line you were paid to say."
 
 ---
 

@@ -1,7 +1,8 @@
 "use client";
-// The guided samples: one click, no mic, no camera, no login.
-//   1. A real creator: a real CC BY talking-head video with the talking points as a script.
-//   2. A brand deal: the animated NimbuFresh take (made-up brand) with the brand-line checks.
+// The guided samples: one click, no mic, no camera, no login. Both show a shoot part by part, the way OnCue
+// is used: pick a part, get cued through it, a verdict after each take.
+//   1. A real creator: a real, unedited CC BY YouTube video, three part takes.
+//   2. A brand deal: an animated NimbuFresh take (made-up brand), with a wrong promo code and a retake.
 // See lib/replay.ts for what is real and what is recorded.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -72,8 +73,13 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
   };
   const go = (i: number) => {
     const k = Math.max(0, Math.min(steps.length - 1, i));
-    seek(k === steps.length - 1 ? def.total : steps[k].at + (k === 0 ? 0 : 1));
     setStarted(true);
+    if (k === 0) {
+      seek(def.takes[0].start);
+      play();
+      return;
+    }
+    seek(steps[k].at);
     if (k < steps.length - 1) play();
     else pause();
   };
@@ -83,28 +89,32 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
     router.push(`/p/${project.id}/takes/${takeId}`);
   };
   const feed = [...snap.feed].reverse().slice(0, 7);
-  const feedT = (t: number) => (def.pickupAt && t >= def.pickupAt ? t - def.pickupAt : t);
+  // feed times are shown within their take, like the take timer
+  const takeStartFor = (t: number) => [...def.takes].reverse().find((k) => t >= k.start)?.start ?? 0;
 
   return (
     <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
-      <section aria-label="Sample take">
-        <SampleFrame snap={snap} replay={replay} ytRef={yt} showPlay={!started} onPlay={start} onPickup={() => def.pickupAt && seek(def.pickupAt)} />
+      <section aria-label="Sample shoot">
+        <SampleFrame snap={snap} replay={replay} ytRef={yt} showPlay={!started} onPlay={start} />
+        {/* what OnCue hears: for viewers of the sample only (the creator's screen never shows it) */}
+        <p className="mt-2 min-h-6 truncate px-1 text-sm text-zinc-400" aria-live="off">
+          {snap.caption ? (
+            <>
+              <span className="font-mono text-xs uppercase tracking-wider text-zinc-600">OnCue hears </span>
+              {snap.caption}
+            </>
+          ) : (
+            <span className="text-zinc-700"> </span>
+          )}
+        </p>
         {/* chapter bar */}
-        <div className="mt-3 flex gap-1" role="tablist" aria-label="Chapters">
+        <div className="mt-2 flex gap-1" role="tablist" aria-label="Chapters">
           {steps.map((s, i) => {
             const end = steps[i + 1]?.at ?? def.total + 1;
             const span = Math.max(1, end - s.at);
             const fill = i === steps.length - 1 ? (ended ? 1 : 0) : Math.max(0, Math.min(1, (snap.t - s.at) / span));
             return (
-              <button
-                key={s.title}
-                role="tab"
-                aria-selected={i === stepIdx}
-                onClick={() => go(i)}
-                className="group min-w-0 flex-1 text-left"
-                style={{ flexGrow: i === steps.length - 1 ? 0.6 : span / 1000 }}
-                title={s.title}
-              >
+              <button key={s.title} role="tab" aria-selected={i === stepIdx} onClick={() => go(i)} className="group min-w-0 flex-1 text-left" title={s.title}>
                 <span className="block h-1.5 overflow-hidden rounded-full bg-white/10 group-hover:bg-white/20">
                   <span className={`block h-full rounded-full ${i === stepIdx ? "bg-white" : "bg-white/60"}`} style={{ width: `${(started ? fill : 0) * 100}%` }} />
                 </span>
@@ -119,8 +129,8 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
             <a href={def.video.credit.url} target="_blank" rel="noreferrer" className="text-zinc-300 underline underline-offset-2 hover:text-white">
               &ldquo;{def.video.credit.title}&rdquo;
             </a>{" "}
-            by {def.video.credit.channel}, {def.video.credit.licence}, played from YouTube and unchanged. OnCue&apos;s overlay is added on top; the talking points are
-            ours, written as the creator's notes. Not affiliated with or endorsed by the creator.
+            by {def.video.credit.channel}, {def.video.credit.licence}, played from YouTube and unchanged; three uncut stretches are treated as three part takes.
+            OnCue&apos;s overlay is added on top, and the plan is ours, written as the creator&apos;s notes. Not affiliated with or endorsed by the creator.
           </p>
         )}
       </section>
@@ -167,7 +177,7 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
             {next ? (
               <>
                 <p className="font-semibold">Next: a brand deal</p>
-                <p className="text-sm text-zinc-400">The same engine on a sponsored take: brand time, an exact promo code, and a pickup.</p>
+                <p className="text-sm text-zinc-400">The same flow on a sponsored part: brand lines in amber, a wrong promo code caught, and a retake.</p>
                 <button onClick={next} className="w-full rounded-xl bg-zinc-100 py-3 font-semibold text-zinc-950 hover:bg-white">
                   Watch sample 2 ›
                 </button>
@@ -182,19 +192,19 @@ function SamplePlayer({ def, next, tryVoice, ownScript }: { def: SampleDef; next
               Start with my own script
             </button>
             <button onClick={openLog} className="w-full py-2 text-sm text-zinc-300 underline-offset-4 hover:underline">
-              Open this take&apos;s full log
+              Open these takes&apos; logs
             </button>
           </div>
         ) : (
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
             <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">What OnCue did</p>
             {feed.length === 0 ? (
-              <p className="mt-3 text-sm text-zinc-500">Every tick, move and warning shows up here as it happens.</p>
+              <p className="mt-3 text-sm text-zinc-500">Every take, tick and verdict shows up here as it happens.</p>
             ) : (
               <ul className="mt-3 space-y-2.5">
                 {feed.map((f) => (
                   <li key={`${f.t}-${f.text}`} className="rise grid grid-cols-[3.2rem_1.2rem_1fr] items-baseline gap-1 text-sm">
-                    <span className="font-mono text-xs tabular text-zinc-500">{fmtMs(Math.max(0, feedT(f.t)))}</span>
+                    <span className="font-mono text-xs tabular text-zinc-500">{fmtMs(Math.max(0, f.t - takeStartFor(f.t)))}</span>
                     <span
                       className={
                         f.tone === "said" ? "text-emerald-400" : f.tone === "maybe" ? "text-amber-400" : f.tone === "back" ? "text-sky-400" : f.tone === "stop" ? "text-red-400" : "text-zinc-400"

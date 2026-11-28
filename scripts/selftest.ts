@@ -182,38 +182,39 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
   eq(e4.provisional.has("cta") || e4.coverage["cta"].status === "said", false, "provisional: dropped if the words never reach the finished text");
 }
 
-// --- the guided sample (/sample) must keep telling the same story through the real engine ---
+// --- the brand-deal sample: Story ✓ → Brand take 1 (NIMBU 25) → Brand retake ✓, through the real engine ---
 {
-  const TOTAL_MS = NIMBU.total;
   const r = new Replay(NIMBU);
-  const mid = r.at(NIMBU.stopAt - 1);
-  eq(mid.confirmed["promo"].status, "maybe", "sample: NIMBU 25 is held at ? (digits must match)");
-  eq(mid.confirmed["promo"].heard, "code NIMBU 25", "sample: shows what it heard");
-  eq(mid.confirmed["s2-p3"].status, "missing", "sample: skipped coach point stays missing");
-  eq(mid.feed.some((f) => f.tone === "back"), true, "sample: off-script nudge fires");
-  const end = r.at(TOTAL_MS);
-  eq(end.phase, "proof", "sample: ends on the proof");
-  eq(end.confirmed["promo"].status, "said", "sample: pickup fixes the code");
-  const brandLeft = r.items.filter((i) => i.segmentId === "s3" && i.required && end.confirmed[i.id]?.status !== "said");
-  eq(brandLeft.length, 0, "sample: every brand line said by the end");
+  const [t0, t1, t2] = NIMBU.takes;
+  eq(r.at(t0.stop).results[0].missing.length, 0, "sample: story take covers every point");
+  const v1 = r.at(t1.stop);
+  const promo = v1.results[1].coverage["promo"];
+  eq(promo?.status, "maybe", "sample: NIMBU 25 is held at ? (digits must match)");
+  eq(promo?.heard, "code NIMBU 25", "sample: shows what it heard");
+  eq(v1.results[1].missing.map((i) => i.id).join(","), "promo", "sample: brand take 1 misses only the code");
+  eq(r.at(t2.start + 1).coverage["promo"]?.status ?? "missing", "missing", "sample: the retake starts fresh");
+  const end = r.at(NIMBU.total);
+  eq(end.phase, "proof", "sample: ends on the shot list");
+  eq(end.results[2].missing.length, 0, "sample: the retake lands every brand line");
   eq(r.at(1000).feed.length < end.feed.length, true, "sample: seeking back rebuilds state");
-  const { project, takeId } = r.toProject();
-  const take = project.takes.find((t) => t.id === takeId)!;
-  eq(!!take.brandSpan && take.brandSpan.startMs > 20_000, true, "sample: brand span covers the sponsor part only");
+  const { project } = r.toProject();
+  eq(project.takes.map((t) => `${t.partId}:${t.keep ? "kept" : "-"}`).join(" "), "s2:kept s3:- s3:kept", "sample: part takes, the right ones kept");
+  const brandTake = project.takes[2];
+  eq(!!brandTake.brandSpan, true, "sample: the brand take has a brand span");
 }
 
-// --- the real-creator sample: real engine on her caption words + recorded judge answers ---
+// --- the real-creator sample: three part takes of real, unedited footage + recorded judge answers ---
 {
   const r = new Replay(REAL);
   const end = r.at(REAL.total);
-  const own = r.items.filter((i) => /^s\d+-p/.test(i.id));
-  eq(own.filter((i) => end.confirmed[i.id]?.status === "said").length, own.length - 1, "real sample: all but one point said");
-  eq(end.confirmed["s3-p3"].status, "missing", "real sample: the comment ask (never said in the clip) stays missing");
-  eq(end.feed.filter((f) => f.tone === "seg").map((f) => f.text).join(">"), r.project.beats.map((b) => b.title).join(">"), "real sample: follows each part in order, no false jumps");
+  eq(end.results.length, 3, "real sample: three part takes");
+  eq(end.results.map((x) => x.missing.map((i) => i.id).join("+") || "ok").join(" "), "ok s2-p4 ok", "real sample: only the London point is missing");
   const judged = REAL.events.filter((e) => e.kind === "judge");
   eq(judged.length > 0, true, "real sample: has recorded judge answers");
   const text = REAL.lines.map((l) => l.text).join(" ");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
+  eq(REAL.takes.every((t, i) => i === 0 || t.start > REAL.takes[i - 1].stop), true, "real sample: takes are in order on the clock");
+  eq(r.project.items.filter((i) => i.matchMode === "semantic").every((i) => !!i.short), true, "real sample: every point has a prompter cue");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

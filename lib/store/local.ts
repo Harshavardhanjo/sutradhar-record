@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
-import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_SCRIPT } from "../demo";
+import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
 import { parseScript } from "../script/parse";
 
 const INDEX = "sr:projects";
@@ -89,8 +89,11 @@ export function newDemoScriptProject(): Project {
     mode: "script",
     script: { rawText: DEMO_SCRIPT, source: "paste" },
     brief: { rawText: DEMO_BRIEF, source: "paste" },
-    beats: parsed.segments,
-    items: [...parsed.pointers, ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id }))],
+    beats: parsed.segments.map((b) => ({ ...b, ...DEMO_PREP.parts[b.id] })),
+    items: [
+      ...parsed.pointers.map((i) => (DEMO_PREP.cues[i.id] ? { ...i, short: DEMO_PREP.cues[i.id] } : i)),
+      ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
+    ],
     isDemo: true,
     confirmed: true,
   });
