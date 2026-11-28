@@ -9,13 +9,23 @@ const STOP = new Set(
   "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just la ku nu um ah dhaan thaan naan nee enna idhu adhu indha andha oru irukku seri so friends guys".split(" "),
 );
 
+export function contentTokens(s: string): string[] {
+  return tokens(s);
+}
+
 function tokens(s: string): string[] {
   return normalizeText(s, [])
     .map((t) => t.t)
     .filter((t) => t.length > 2 && !STOP.has(t) && !/^[./]$/.test(t));
 }
 
-export type TrackerState = { currentId: string | null; index: number; scores: Record<string, number> };
+export type TrackerState = {
+  currentId: string | null;
+  index: number;
+  scores: Record<string, number>;
+  /** Recent speech matches some segment of the script (false = improvising / off script). */
+  onScript: boolean;
+};
 
 export class SegmentTracker {
   private vocab: Map<string, Set<string>> = new Map();
@@ -69,7 +79,9 @@ export class SegmentTracker {
   update(recentText: string, totalWords: number): TrackerState {
     const win = tokens(recentText).slice(-16);
     const scores = this.score(win);
-    if (!win.length || !this.order.length) return { currentId: this.currentId, index: this.current, scores };
+    const top = Math.max(0, ...Object.values(scores));
+    const onScript = win.length < 6 || top >= 0.4;
+    if (!win.length || !this.order.length) return { currentId: this.currentId, index: this.current, scores, onScript };
     let best = -1;
     let bestScore = 0;
     this.order.forEach((id, i) => {
@@ -94,7 +106,7 @@ export class SegmentTracker {
         this.hits.clear();
       }
     } else if (best === this.current) this.hits.clear();
-    return { currentId: this.currentId, index: this.current, scores };
+    return { currentId: this.currentId, index: this.current, scores, onScript };
   }
 
   /** External signal (pointer ticked in segment X, LLM judge, or user tap). Forward-only unless forced. */

@@ -151,6 +151,7 @@ export function parseScript(raw: string): ParsedScript {
         required: true,
         sourceQuote: b,
         segmentId: id,
+        fromScript: true,
         short: firstWords(b, 4).replace(/…$/, ""),
       });
     });

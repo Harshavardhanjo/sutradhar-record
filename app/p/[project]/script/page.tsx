@@ -97,6 +97,7 @@ export default function ScriptPage() {
       required: true,
       sourceQuote: "",
       segmentId: sid,
+      fromScript: true,
       short: t.trim().split(/\s+/).slice(0, 4).join(" "),
     };
     update((p) => ({ ...p, items: [...p.items, base, ...exactItemsIn(t, sid, `${sid}-u${n}`)] }));

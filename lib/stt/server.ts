@@ -60,7 +60,7 @@ export async function mintDeepgram(keyterms: string[], languageHint: string, mod
   const p = new URLSearchParams({
     model: "nova-3",
     interim_results: "true",
-    endpointing: "300",
+    endpointing: "150",
     utterance_end_ms: "1000",
     smart_format: "true",
     punctuate: "true",

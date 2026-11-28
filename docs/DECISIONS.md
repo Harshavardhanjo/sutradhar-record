@@ -179,3 +179,15 @@ Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_sid
 **Known limits:**
 - Merged Tamil compounds written as one word (e.g. "irubaththanju") are not parsed as numbers. Separate words are ("irupathi anju").
 - Real Tanglish STT quality is untested on a phone.
+
+## 2026-11-29: Live guidance during the shoot is the product focus (user direction)
+The user: helping the creator **during** the shoot comes first. That means knowing the segment, guiding them back when they drift, telling them when it's brand time, at minimum latency. Post-shoot editing and AI-native editing come later.
+
+- **Latency work** is described in `docs/LIVE_LATENCY.md`, with measurements:
+  - live judge with thinking off (p50 3.3 s → 1.7 s, accuracy held);
+  - own-script pointers ticked locally by word overlap;
+  - script pointers also get the "hearing it" preview from interim text;
+  - Deepgram endpointing 300 → 150 ms.
+- **Guidance cues:** off-script after 20 s ("back to <segment>: <next pointer>"), brand-time cues (up next / now / unfinished), "say next" outline, optional vibration.
+- **Brand proof page:** kept as built. It works, and it's a payer and defensibility story for the pitch. No further work on it now; effort goes to live guidance.
+- **Rejected for now:** Deepgram Flux (no Tamil), judging interim text with Claude (would break verbatim evidence), an in-browser embedding model (too heavy for cheap phones).

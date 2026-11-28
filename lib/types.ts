@@ -37,6 +37,8 @@ export const MustSayItem = z.object({
   nonSpoken: z.boolean().optional(),
   /** Auto-suggested helper (ASCI), not from the brief itself. */
   helper: z.boolean().optional(),
+  /** Pointer comes from the creator's own script (ticked locally by word overlap, no LLM wait). */
+  fromScript: z.boolean().optional(),
   /** Script segment this pointer belongs to (script mode). */
   segmentId: z.string().optional(),
   /** Short HUD label (≤ 4 words). */
@@ -86,7 +88,7 @@ export type ItemCoverage = {
   startMs?: number;
   endMs?: number;
   confidence?: number | "high" | "medium";
-  source?: "exact" | "live_judge" | "final_pass" | "user" | "pickup";
+  source?: "exact" | "live_judge" | "final_pass" | "user" | "pickup" | "script_match";
 };
 
 export type Coverage = Record<string, ItemCoverage>;

@@ -5,6 +5,50 @@ import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
 import { finalWords, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { contentTokens } from "./segments";
+import { ratio } from "./exact";
+
+/** Creator's own script pointer: ticked locally by word overlap (they say close to what they wrote). */
+type ScriptPointer = { item: MustSayItem; toks: string[] };
+export const SCRIPT_SAID = 0.75;
+export const SCRIPT_HEARING = 0.5;
+
+function isScriptPointer(i: MustSayItem) {
+  return i.matchMode === "semantic" && !!i.segmentId && (i.fromScript || /^s\d+-/.test(i.id));
+}
+
+/** Best window coverage of a pointer's content words in normalised tokens (fuzzy per word). */
+export function scriptCoverage(p: ScriptPointer, toks: string[], fromToken = 0): { cov: number; s: number; e: number } {
+  const n = p.toks.length;
+  if (!n) return { cov: 0, s: -1, e: -1 };
+  const L = Math.max(4, Math.ceil(n * 2));
+  let best = { cov: 0, s: -1, e: -1 };
+  const start0 = Math.max(0, fromToken - L);
+  for (let s = start0; s < toks.length; s++) {
+    const win = toks.slice(s, s + L);
+    const used = new Set<number>();
+    let hit = 0;
+    let first = -1;
+    let last = -1;
+    for (const pt of p.toks) {
+      for (let k = 0; k < win.length; k++) {
+        if (used.has(k)) continue;
+        const w = win[k];
+        if (w === pt || (pt.length >= 5 && w.length >= 4 && ratio(w, pt) >= 0.84)) {
+          used.add(k);
+          hit++;
+          if (first < 0 || k < first) first = k;
+          if (k > last) last = k;
+          break;
+        }
+      }
+    }
+    const cov = hit / n;
+    if (cov > best.cov) best = { cov, s: s + first, e: s + last + 1 };
+    if (s + L >= toks.length && cov <= best.cov) break;
+  }
+  return best;
+}
 
 export type JudgeRequest = {
   items: { id: string; kind: string; textRequired: string; matchMode: string }[];
@@ -37,6 +81,7 @@ export class CoverageEngine {
   private lastJudgedStartMs?: number;
   private prepared: PreparedItem[];
   private forbiddenPrepared: PreparedItem[];
+  private scriptPointers: ScriptPointer[];
   private words: Word[] = [];
   private toks: NToken[] = [];
   private judgedUpToWord = 0;
@@ -59,6 +104,10 @@ export class CoverageEngine {
     this.forbiddenPrepared = this.items
       .filter((i) => i.matchMode === "forbidden" && i.spokenForms.length)
       .map((i) => prepareExactItem({ ...i, textRequired: i.spokenForms[0] }, this.confusions));
+    this.scriptPointers = this.items
+      .filter(isScriptPointer)
+      .map((item) => ({ item, toks: [...new Set(contentTokens(item.textRequired))] }))
+      .filter((p) => p.toks.length >= 2);
     for (const i of this.items) this.coverage[i.id] = { itemId: i.id, status: "missing" };
   }
 
@@ -93,6 +142,27 @@ export class CoverageEngine {
       if (this.coverage[p.item.id]?.status === "said") continue;
       const hit = matchExact(p, this.toks, from);
       if (hit.status !== "missing") this.set(hitToCoverage(p, hit, this.toks, this.words));
+    }
+    // Own-script pointers: instant local tick on finals (no LLM round trip).
+    const T = this.toks.map((t) => t.t);
+    for (const sp of this.scriptPointers) {
+      if (this.coverage[sp.item.id]?.status === "said") continue;
+      const m = scriptCoverage(sp, T, from);
+      const need = sp.toks.length <= 3 ? 1 : SCRIPT_SAID;
+      if (m.cov >= need && m.s >= 0) {
+        const rs = this.toks[m.s].s;
+        const re = this.toks[m.e - 1].e;
+        const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");
+        this.set({
+          itemId: sp.item.id,
+          status: "said",
+          evidenceQuote: quote,
+          startMs: this.words[rs]?.startMs,
+          endMs: this.words[re - 1]?.endMs,
+          confidence: Math.round(m.cov * 100) / 100,
+          source: "script_match",
+        });
+      }
     }
     for (const p of this.forbiddenPrepared) {
       if (this.coverage[p.item.id]?.status === "forbidden") continue;
@@ -221,6 +291,11 @@ export class CoverageEngine {
     for (const p of this.prepared) {
       if (this.coverage[p.item.id]?.status === "said") continue;
       if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") out.add(p.item.id);
+    }
+    const T = [...this.toks.slice(-30), ...extra].map((t) => t.t);
+    for (const sp of this.scriptPointers) {
+      if (this.coverage[sp.item.id]?.status === "said") continue;
+      if (scriptCoverage(sp, T, Math.max(0, T.length - extra.length)).cov >= SCRIPT_HEARING) out.add(sp.item.id);
     }
     return out;
   }

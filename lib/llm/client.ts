@@ -27,6 +27,8 @@ export async function structured<T extends z.ZodType>(opts: {
   schema: T;
   maxTokens?: number;
   effort?: "low" | "medium" | "high";
+  /** Turn thinking off (Haiku 5.5 allows it at effort ≤ high): lowest latency for simple judgements. */
+  noThinking?: boolean;
   label: string;
   timeoutMs?: number;
 }): Promise<z.infer<T>> {
@@ -42,6 +44,7 @@ export async function structured<T extends z.ZodType>(opts: {
         system: opts.system,
         messages: [{ role: "user", content: userMsg }],
         output_config: { format: zodOutputFormat(opts.schema), effort: opts.effort ?? "low" },
+        ...(opts.noThinking ? { thinking: { type: "disabled" as const } } : {}),
       },
       { timeout: opts.timeoutMs ?? 60_000 },
     );

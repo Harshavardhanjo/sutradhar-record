@@ -131,8 +131,9 @@ export async function judgeLive(req: JudgeRequest): Promise<JudgeResponse> {
     system: judgeSystem,
     user: judgeUser(req),
     schema: JudgeOut,
-    maxTokens: 2000,
+    maxTokens: 1200,
     effort: "low",
+    noThinking: true, // measured: p50 3.3 s → 1.7 s, accuracy held (scripts/judge-latency.ts)
     label: "judge",
     timeoutMs: 8000,
   });
@@ -252,6 +253,7 @@ export async function scriptPointers(segs: { id: string; title: string; text: st
         required: true,
         sourceQuote: p.sourceQuote,
         segmentId: seg.id,
+        fromScript: true,
         short: p.shortLabel.trim().slice(0, 40) || undefined,
       });
     });

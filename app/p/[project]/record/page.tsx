@@ -25,6 +25,8 @@ export default function RecordPage() {
 
 const DRIFT_MS = 45_000;
 const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
+const nowMs = () => performance.now();
+const OFF_SCRIPT_MS = 20_000; // improvising this long -> gentle "back to script" cue
 const MEDIA_OK = "sr:media-ok";
 
 async function judgeFetch(req: JudgeRequest) {
@@ -44,6 +46,7 @@ function Recorder() {
   const search = useSearchParams();
   const pickupOf = search.get("pickup");
   const sim = search.get("sim") === "1";
+  const debug = sim || search.get("debug") === "1";
   const router = useRouter();
   const { project, update } = useProject(id);
 
@@ -64,6 +67,8 @@ function Recorder() {
   const [finalChecking, setFinalChecking] = useState(false);
   const [provider, setProvider] = useState<string>("");
   const [vibeOn, setVibeOn] = useState(false);
+  const vibeRef = useRef(false);
+  vibeRef.current = vibeOn;
   const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
   // Explain mic/camera before the browser prompt (first visit only).
   const [permReady, setPermReady] = useState<boolean | null>(null);
@@ -73,6 +78,10 @@ function Recorder() {
   const [hearing, setHearing] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const tracker = useRef<SegmentTracker | null>(null);
+  const lastOnScript = useRef(0);
+  const tickDelays = useRef<number[]>([]);
+  const [lastTick, setLastTick] = useState<{ ms: number; via: string } | null>(null);
+  const [offScript, setOffScript] = useState(false);
   const segRef = useRef<string | null>(null);
 
   const videoEl = useRef<HTMLVideoElement>(null);
@@ -162,6 +171,13 @@ function Recorder() {
       if (!e) return;
       if (e.wantsJudge(Date.now(), 2500)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
       if (project?.beats.length) setDrifting(now - (e.lastBeatMatchMs || 0) > DRIFT_MS && now > DRIFT_MS);
+      if (tracker.current) {
+        const off = performance.now() - lastOnScript.current > OFF_SCRIPT_MS && now > OFF_SCRIPT_MS;
+        setOffScript((prev) => {
+          if (off && !prev && vibeRef.current) vibrate(60);
+          return off;
+        });
+      }
     }, 500);
     return () => clearInterval(t);
   }, [phase, project?.beats.length]);
@@ -190,6 +206,7 @@ function Recorder() {
     const words = e.wordList.slice(-30).map((w) => w.w);
     const pw = partialText.split(/\s+/).filter(Boolean);
     const st = t.update([...words, ...pw].join(" "), e.wordList.length + pw.length);
+    if (st.onScript) lastOnScript.current = nowMs();
     if (st.currentId !== segRef.current) changeSeg(e, st.currentId);
   };
 
@@ -198,6 +215,7 @@ function Recorder() {
     if (!next || next === prev || !project) return;
     segRef.current = next;
     setSegId(next);
+    if (vibeRef.current && project.beats.find((b) => b.id === next)?.isIntegration) vibrate([60, 80, 60]);
     const at = Math.round(performance.now() - recStart.current);
     e.beatEvents.push({ beatId: next, atMs: at });
     e.currentBeatId = next;
@@ -234,10 +252,20 @@ function Recorder() {
     tracker.current = scriptMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
     setSegId(null);
+    lastOnScript.current = performance.now();
+    setOffScript(false);
     setHearing(new Set());
     let prevSaid = new Set<string>();
     e.onChange((c) => {
       setCoverage(c);
+      // latency: end of the spoken words → ✓ on screen (take time)
+      const nowTake = nowMs() - recStart.current;
+      for (const x of Object.values(c)) {
+        if (x.status === "said" && !prevSaid.has(x.itemId) && x.endMs !== undefined && nowTake - x.endMs >= 0 && nowTake - x.endMs < 30_000) {
+          tickDelays.current.push(Math.round(nowTake - x.endMs));
+          setLastTick({ ms: Math.round(nowTake - x.endMs), via: x.source ?? "" });
+        }
+      }
       // a meaning-based pointer of a later segment was just covered → we're in that segment
       if (tracker.current) {
         for (const it of items) {
@@ -247,7 +275,7 @@ function Recorder() {
           }
         }
         prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
-      }
+      } else prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
     });
     engine.current = e;
     setCoverage({ ...e.coverage });
@@ -433,6 +461,7 @@ function Recorder() {
             hearing={hearing}
             segId={segId}
             live={isLive}
+            offScript={isLive && offScript}
             onJump={jumpTo}
           />
         ) : (
@@ -464,6 +493,12 @@ function Recorder() {
               </span>
             ))}
           </div>
+        )}
+        {debug && isLive && lastTick && (
+          <p className="mt-1 text-right font-mono text-[10px] text-zinc-400">
+            tick +{(lastTick.ms / 1000).toFixed(1)}s ({lastTick.via}) · median +
+            {(([...tickDelays.current].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
+          </p>
         )}
         {toast && <p className="mt-2 rounded-lg bg-amber-500/25 px-2 py-1 text-xs text-amber-100">{toast}</p>}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
@@ -515,7 +550,7 @@ function Recorder() {
               </button>
             )}
             <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
-              <input type="checkbox" checked={vibeOn} onChange={(e) => setVibeOn(e.target.checked)} /> Vibrate if missing
+              <input type="checkbox" checked={vibeOn} onChange={(e) => setVibeOn(e.target.checked)} /> Vibrate cues
             </label>
           </div>
         )}
@@ -735,6 +770,7 @@ function ScriptHud({
   hearing,
   segId,
   live,
+  offScript,
   onJump,
 }: {
   beats: Beat[];
@@ -743,6 +779,7 @@ function ScriptHud({
   hearing: Set<string>;
   segId: string | null;
   live: boolean;
+  offScript: boolean;
   onJump: (id: string) => void;
 }) {
   const curIdx = Math.max(0, beats.findIndex((b) => b.id === segId));
@@ -757,6 +794,26 @@ function ScriptHud({
     if (segId && i < curIdx && done < req.length) return "missed";
     return "open";
   };
+  // ---- proactive cues ----
+  const unsaid = (sid: string) => segItems(sid).filter((x) => x.required && coverage[x.id]?.status !== "said");
+  const nextPointer = cur ? unsaid(cur.id)[0] : undefined;
+  const brandIdx = beats.findIndex((b) => b.isIntegration);
+  const brand = brandIdx >= 0 ? beats[brandIdx] : undefined;
+  const brandLeft = brand ? unsaid(brand.id) : [];
+  const list = (xs: MustSayItem[]) => xs.map((i) => shortLabel(i)).join(" · ");
+  let cue: { tone: "brand" | "warn" | "info"; text: string } | null = null;
+  if (live && segId) {
+    if (offScript && cur) {
+      const back = nextPointer ? `: "${shortLabel(nextPointer)}"` : next ? ` -> ${next.title}` : "";
+      cue = { tone: "info", text: `Off script for a bit — back to ${cur.title}${back}` };
+    } else if (brand && cur?.id === brand.id && brandLeft.length) {
+      cue = { tone: "brand", text: `★ Brand time — say: ${list(brandLeft)}` };
+    } else if (brand && curIdx === brandIdx - 1 && cur && !unsaid(cur.id).length) {
+      cue = { tone: "brand", text: `Up next: ★ ${brand.title} — ${list(brandLeft)}` };
+    } else if (brand && curIdx > brandIdx && brandLeft.length) {
+      cue = { tone: "warn", text: `Brand segment not finished — still say: ${list(brandLeft)}` };
+    }
+  }
   return (
     <div className="space-y-2">
       <div className="flex gap-1 overflow-x-auto">
@@ -797,10 +854,11 @@ function ScriptHud({
             {segItems(cur.id).map((i) => {
               const st = coverage[i.id]?.status ?? "missing";
               const h = hearing.has(i.id) && st !== "said";
+              const isNext = live && !!segId && nextPointer?.id === i.id && !h;
               return (
                 <li
                   key={`${i.id}-${st}`}
-                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[15px] leading-snug ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${!i.required ? "opacity-70" : ""}`}
+                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[15px] leading-snug ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${isNext ? "border-white/80 ring-1 ring-white/60" : ""} ${!i.required ? "opacity-70" : ""}`}
                 >
                   <b className="w-4 shrink-0 text-center">{h ? "…" : STATUS_META[st].icon}</b>
                   <span className={i.matchMode === "exact" ? "font-mono" : ""}>{i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired}</span>
@@ -809,6 +867,15 @@ function ScriptHud({
             })}
             {!segItems(cur.id).length && <li className="text-sm text-zinc-400">{cur.cue}</li>}
           </ul>
+          {cue && (
+            <p
+              className={`mt-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+                cue.tone === "brand" ? "bg-amber-400 text-zinc-950" : cue.tone === "warn" ? "bg-red-500/30 text-red-100" : "bg-sky-500/25 text-sky-100"
+              }`}
+            >
+              {cue.text}
+            </p>
+          )}
           {next && (
             <p className="mt-2 truncate text-xs text-zinc-400">
               Next: <b className="text-zinc-200">{next.title}</b> — {next.cue}

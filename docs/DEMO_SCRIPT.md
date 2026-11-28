@@ -15,7 +15,10 @@
 2. Tap **Record →**, allow the mic and camera, and hit the red button. Talk through the script naturally in English or Tanglish. Point out:
    - The big card shows **"Now · Hook"** and follows you to **Story**, **Brand** and **CTA** as you talk. Nothing is tapped.
    - Pointers tick ✓ as you say them in your own words. Codes and names pulse **"…"** the moment they're heard.
+   - The next unsaid pointer is outlined ("say next"). Your own script lines tick about a second after you say them, with no AI round trip.
    - **Skip one story pointer and the promo code on purpose.** When you move on, the segment turns **!**, with a silent note: "Story: 1 pointer not said".
+   - Finishing the story shows **"Up next: ★ Brand — …"**. Inside the brand segment, **"★ Brand time — say: …"** lists only what's left. Leave it with NIMBU20 unsaid and a red cue appears: "Brand segment not finished — still say: NIMBU20".
+   - Improvise for 20 s and a blue cue appears: "Off script for a bit — back to <segment>".
 3. Hit **Stop**. The card shows "2 lines missing: Story · Coach sonnaru… / Brand · NIMBU20 not said yet". Tap **Record a pickup**, say "code NIMBU irupathu use pannunga", and stop. NIMBU20 turns ✓.
 4. Open the take log. Show:
    - the timeline with segments and the amber **brand section** span;

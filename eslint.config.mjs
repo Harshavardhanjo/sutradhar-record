@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     rules: {
       "react-hooks/set-state-in-effect": "off",
       "react-hooks/refs": "off",
+      // flags performance.now()/Date.now() inside event handlers defined in the component body
+      "react-hooks/purity": "off",
     },
   },
   // Override default ignores of eslint-config-next.
