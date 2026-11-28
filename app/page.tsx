@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { SampleFrame, usePlayer } from "@/components/SampleFrame";
 import { listProjects, newDemoScriptProject, newProject, saveProject } from "@/lib/store/local";
-import { STEPS } from "@/lib/replay";
+import { NIMBU } from "@/lib/samples/nimbu";
 import type { Project } from "@/lib/types";
 
 const FEATURES = [
@@ -31,7 +31,7 @@ export default function Home() {
   const [recent, setRecent] = useState<Project[]>([]);
   useEffect(() => setRecent(listProjects()), []);
   // the hero plays the sample's first half on a loop, muted, with no narration
-  const { replay, snap } = usePlayer({ autoplay: true, loopAt: STEPS[6].at - 400 });
+  const { replay, snap } = usePlayer(NIMBU, { autoplay: true, loopAt: NIMBU.stopAt - 400 });
 
   const startNew = () => {
     const p = newProject({ mode: "script", title: "My video" });

@@ -1,0 +1,162 @@
+{
+ "note": "Recorded by scripts/build-real-sample.ts: real engine + tracker + live AI judge (claude-haiku-5-5) on the clip's caption words.",
+ "recordedAt": "2026-11-28T15:11:59.453Z",
+ "finalLagMs": 350,
+ "events": [
+  {
+   "t": 0,
+   "kind": "seg",
+   "seg": "s1"
+  },
+  {
+   "t": 11870,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p2",
+      "evidenceQuote": "The camera is better, battery life",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 36986,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p3",
+      "evidenceQuote": "I don't think",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 45330,
+   "kind": "seg",
+   "seg": "s2"
+  },
+  {
+   "t": 46375,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s1-p3",
+      "evidenceQuote": "But at the same time, if you gave me an iPhone 17 Pro and an iPhone 18 Pro and asked me which generation feels more revolutionary, I don't think there is even a competition.",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s1"
+   }
+  },
+  {
+   "t": 67638,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s2-p2",
+      "evidenceQuote": "The main camera can physically change its aperture between F1.48, F1.8, F2.8, and F4.",
+      "confidence": "high"
+     },
+     {
+      "itemId": "s2-p3",
+      "evidenceQuote": "That's real camera",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s2"
+   }
+  },
+  {
+   "t": 71952,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s2-p3",
+      "evidenceQuote": "That's real camera",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s2"
+   }
+  },
+  {
+   "t": 74730,
+   "kind": "seg",
+   "seg": "s3"
+  },
+  {
+   "t": 75752,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s2-p3",
+      "evidenceQuote": "That's real camera hardware moving inside your iPhone.",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  },
+  {
+   "t": 89776,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s3-p1",
+      "evidenceQuote": "Look at these two photos. One is from iPhone 17 Pro, and the other one is from iPhone 18 Pro.",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  },
+  {
+   "t": 98078,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s3-p2",
+      "evidenceQuote": "for an average photo taken in good lighting and viewed",
+      "confidence": "medium"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  },
+  {
+   "t": 108572,
+   "kind": "judge",
+   "res": {
+    "covered": [
+     {
+      "itemId": "s3-p2",
+      "evidenceQuote": "for an average photo taken in good lighting and viewed at normal size, you're not talking about the kind of difference where you look at the iPhone 17 Pro image and suddenly think it looks outdated",
+      "confidence": "high"
+     }
+    ],
+    "forbiddenHits": [],
+    "currentBeatId": "s3"
+   }
+  }
+ ]
+}
