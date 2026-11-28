@@ -57,7 +57,8 @@ export const JudgeOut = z.object({
 export const judgeSystem = `You check, live, whether a creator has covered brand-deal talking points while recording. The speech is English or Tanglish (Tamil + English; Tamil words are transliterated to Latin script) from speech recognition, so expect mishearings and odd spellings of Tamil words.
 
 Rules:
-- Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language). Paraphrase is fine; partial coverage is not "high".
+- Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language).
+- Judge meaning, not wording: Tamil or Tanglish words and English synonyms count exactly like the English words in the item. Do not downgrade because a specific English word was not used. Paraphrase is fine; partial coverage is not "high".
 - For a talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
 - evidenceQuote MUST be copied exactly from the transcript text (an exact substring, same spelling, no fixes). Keep it to the shortest span that proves coverage. If you cannot quote it exactly, do not report it.
 - "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
@@ -98,7 +99,7 @@ export const FinalOut = z.object({
 export const finalSystem = `You do the final check of a creator's recorded take against their brand-deal checklist. The transcript is English or Tanglish (Tamil in Latin script) from speech recognition.
 
 For each item given, decide:
-- "said": clearly conveyed (semantic items: meaning, own words OK; all parts needed). Give an exact evidenceQuote.
+- "said": clearly conveyed (semantic items: meaning, own words OK; all parts needed). Tamil/Tanglish words and English synonyms count like the English wording — never downgrade only because a specific English word wasn't used. Give an exact evidenceQuote.
 - "maybe": probably or partly said. Give an exact evidenceQuote and a short reason ("only sugar-free mentioned, electrolytes missing").
 - "missing": not said. evidenceQuote null.
 - "forbidden": only for FORBIDDEN items that were actually asserted. Exact evidenceQuote.

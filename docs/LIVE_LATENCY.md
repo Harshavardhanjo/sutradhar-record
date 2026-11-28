@@ -10,7 +10,7 @@
 | Speech → final text | endpointing 300 ms + model | endpointing **150 ms** | Final text arrives sooner after each pause. |
 | Your own script pointers | Claude judge: 2–4 s wait + 1.5–3.3 s call | **local word match on final text** | No network call. Sim median **+0.3 s** after the final text; with real Deepgram, expect ~1 s after you finish the line. |
 | "Hearing it" preview | codes and names only | **also script pointers**, from interim text | A pulsing "…" appears as soon as interim text matches. It never shows ✓. |
-| Brand must-says / meaning lines (Claude Haiku 5.5) | thinking on: **p50 3.3 s** (max 4.0 s) | thinking **off**: **p50 1.7 s** (max 3.1 s) | Measured with `scripts/judge-latency.ts`, 8 calls each. Accuracy held: 8/8 correct with thinking off, vs 7/8 on. |
+| Brand must-says / meaning lines (Claude Haiku 5.5) | thinking on: **p50 3.3 s** (max 4.0 s) | thinking **off**: **p50 1.7 s** (max 3.1 s); full eval: judge p50 1.4 s, words→✓ p50 1.7 s (was 2.6 s), semantic 30/30 | Measured with `scripts/judge-latency.ts`, 8 calls each. Accuracy held: 8/8 correct with thinking off, vs 7/8 on. |
 | Judge cadence | every 4 s | every 2–2.5 s | It also gets fewer items, because script pointers no longer go to it. |
 | Which segment you're in | — | **local, every partial (~1 s)** | IDF word overlap with your script; no network call. |
 
