@@ -50,7 +50,7 @@ export async function saveProject(p: Project) {
       idx: t.idx,
       parent_take_id: isUuid(t.parentTakeId) ? t.parentTakeId : null,
       transcript: { segments: t.segments, sttProvider: t.sttProvider, offsetMs: t.offsetMs, durationMs: t.durationMs },
-      coverage: { coverage: t.coverage, brandSpan: t.brandSpan, markedDoneAnyway: t.markedDoneAnyway },
+      coverage: { coverage: t.coverage, brandSpan: t.brandSpan, markedDoneAnyway: t.markedDoneAnyway, beatEvents: t.beatEvents, timing: t.timing },
       started_at: t.startedAt,
       ended_at: t.endedAt ?? null,
     });

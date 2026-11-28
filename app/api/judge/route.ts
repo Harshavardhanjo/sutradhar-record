@@ -10,7 +10,9 @@ export async function POST(req: Request) {
   if (limited) return limited;
   try {
     const body = await readJson<JudgeRequest>(req, 300_000);
-    return Response.json(await judgeLive(body));
+    const r = await judgeLive(body);
+    console.log(`[judge] ms=${r.ms} provider=${r.provider} items=${body.items.length} words=${body.newText.split(/\s+/).length} covered=${r.covered.length}`);
+    return Response.json(r);
   } catch (e) {
     return handleError(e);
   }

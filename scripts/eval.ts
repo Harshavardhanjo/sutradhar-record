@@ -6,9 +6,11 @@
 // the clip is transcribed with Deepgram (pre-recorded API, same model/params as live).
 // Otherwise the simulated ASR transcript in fixtures/clips.json is used.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { CoverageEngine, type JudgeRequest } from "../lib/match/engine";
-import { DEMO_BRIEF, DEMO_ITEMS } from "../lib/demo";
+import { DEMO_BRIEF, DEMO_ITEMS, DEMO_SCRIPT } from "../lib/demo";
+import { parseScript } from "../lib/script/parse";
+import type { MustSayItem } from "../lib/types";
 import { isVerbatim } from "../lib/match/transcript";
 import type { ItemStatus, TranscriptSegment, Word } from "../lib/types";
 
@@ -16,6 +18,7 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const args = new Set(process.argv.slice(2));
 const NO_LLM = args.has("--no-llm");
+const REAL_ONLY = args.has("--real-only");
 
 type Clip = { id: string; title: string; segments: string[] };
 const clips: Clip[] = JSON.parse(readFileSync("fixtures/clips.json", "utf8")).clips;
@@ -80,7 +83,7 @@ async function main() {
 
   // ---------- B1: brief extraction ----------
   let b1Ok = true;
-  if (services) {
+  if (services && !REAL_ONLY) {
     try {
       const r = await services.extractBrief(DEMO_BRIEF);
       const fromBrief = r.items.filter((i) => !i.helper);
@@ -125,7 +128,7 @@ async function main() {
   const tickDelays: number[] = [];
   const failures: string[] = [];
 
-  for (const clip of clips) {
+  for (const clip of REAL_ONLY ? [] : clips) {
     const audio = audioFor(clip.id);
     let segs: TranscriptSegment[];
     let src = "sim";
@@ -205,6 +208,50 @@ async function main() {
     console.log(`${clip.id} [${src}] ${clip.title}\n     ${row.join("  ")}`);
   }
 
+  // ---------- Real recorded sessions, script mode (fixtures/real) ----------
+  let realTotal = 0;
+  let realOk = 0;
+  let realFalse = 0;
+  const realFails: string[] = [];
+  if (judge && services && existsSync("fixtures/real")) {
+    const ps = parseScript(DEMO_SCRIPT);
+    const brandSeg = ps.segments.find((s) => s.isIntegration)!.id;
+    const items: MustSayItem[] = [
+      ...ps.pointers,
+      ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg })),
+    ];
+    for (const f of readdirSync("fixtures/real").filter((x) => x.endsWith(".json"))) {
+      const fx = JSON.parse(readFileSync(`fixtures/real/${f}`, "utf8")) as { segments: TranscriptSegment[]; expect: Record<string, string> };
+      const engine = new CoverageEngine({ items, beats: ps.segments, judge, externalBeats: true });
+      let last = -Infinity;
+      for (const s of fx.segments) {
+        engine.addFinal({ ...s, isFinal: true });
+        if (s.endMs - last >= 2000) {
+          last = s.endMs;
+          await engine.runJudge(Number.MAX_SAFE_INTEGER - 1);
+        }
+      }
+      const live: Record<string, string> = {};
+      for (const [k, v] of Object.entries(engine.coverage)) live[k] = v.status;
+      const fin = await services.finalPass({ items: engine.items, live, transcript: engine.text });
+      engine.applyFinal(fin.results);
+      const row: string[] = [];
+      for (const [id, want] of Object.entries(fx.expect)) {
+        const got = engine.coverage[id]?.status ?? "missing";
+        const ok = want === "said_or_maybe" ? got === "said" || got === "maybe" : got === want;
+        realTotal++;
+        if (ok) realOk++;
+        if (got === "said" && want === "missing") realFalse++;
+        row.push(`${id}:${STATUS_ICON[got as ItemStatus]}${ok ? "" : `(want ${want})`}`);
+        if (!ok) {
+          const c = engine.coverage[id];
+          realFails.push(`  ${f} ${id}: got ${got}, want ${want}${c?.evidenceQuote ? ` — "${c.evidenceQuote}"` : ""}${c?.reason ? ` [${c.reason}]` : ""}`);
+        }
+      }
+      console.log(`real ${f}\n     ${row.join("  ")}`);
+    }
+  }
+
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "n/a");
   const p = (arr: number[], q: number) => (arr.length ? [...arr].sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor(q * arr.length))] : NaN);
   console.log("\n— Results —");
@@ -217,9 +264,11 @@ async function main() {
     console.log(`Judge latency p50 ${p(latencies, 0.5)} ms · p90 ${p(latencies, 0.9)} ms`);
     console.log(`Semantic tick delay (end of words → ✓) p50 ${p(tickDelays, 0.5)} ms · p90 ${p(tickDelays, 0.9)} ms (target ≈ 4000)`);
   } else console.log("Semantic items: skipped (no ANTHROPIC_API_KEY or --no-llm)");
+  if (realTotal) console.log(`Real sessions (script mode): ${realOk}/${realTotal} as expected · false ✓: ${realFalse}`);
+  if (realFails.length) console.log(`\nReal-session mismatches:\n${realFails.join("\n")}`);
   if (failures.length) console.log(`\nMismatches:\n${failures.join("\n")}`);
 
-  const hardFail = exactFalseTick > 0 || exactTrulySaidHit / Math.max(1, exactTrulySaid) < 0.85 || forbFlagged < forbTotal || !b1Ok;
+  const hardFail = realFalse > 0 || exactFalseTick > 0 || (!REAL_ONLY && exactTrulySaidHit / Math.max(1, exactTrulySaid) < 0.85) || forbFlagged < forbTotal || !b1Ok;
   console.log(`\n${hardFail ? "EVAL FAILED" : "EVAL PASSED"}`);
   process.exit(hardFail ? 1 : 0);
 }

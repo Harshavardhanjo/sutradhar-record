@@ -20,6 +20,7 @@ async function main() {
   const { data: beats } = await c.from("beats").select("project_id, idx, json").in("project_id", projIds.length ? projIds : ["00000000-0000-0000-0000-000000000000"]);
   console.log(`${takes?.length ?? 0} takes in the last ${hours} h across ${projIds.length} projects`);
   if (out) writeFileSync(out, JSON.stringify({ takes, projects, items, beats }, null, 1));
+  const med = (a: number[]) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
   for (const t of takes ?? []) {
     const p = projects?.find((x) => x.id === t.project_id);
     const segs = (t.transcript?.segments ?? []) as { text: string; rawText?: string; startMs: number }[];
@@ -29,6 +30,10 @@ async function main() {
     console.log(
       `\n— ${t.started_at} | ${p?.title ?? t.project_id} | take ${t.idx}${t.parent_take_id ? " (pickup)" : ""} | ${Math.round((t.transcript?.durationMs ?? 0) / 1000)} s | stt=${t.transcript?.sttProvider} | ${segs.length} final segments | ${JSON.stringify(counts)}`,
     );
+    const be = t.coverage?.beatEvents as { beatId: string; atMs: number; via?: string }[] | undefined;
+    if (be?.length) console.log(`   segments: ${be.map((e) => `${e.beatId}@${(e.atMs / 1000).toFixed(1)}s${e.via ? `(${e.via})` : ""}`).join(" → ")}`);
+    const tm = t.coverage?.timing as { ticks: { ms: number; via: string }[]; judgeMs: number[] } | undefined;
+    if (tm) console.log(`   ticks: median +${(med(tm.ticks.map((x) => x.ms)) / 1000).toFixed(1)}s over ${tm.ticks.length} · judge calls: ${tm.judgeMs.length}, median ${med(tm.judgeMs)} ms`);
   }
 }
 main().catch((e) => {

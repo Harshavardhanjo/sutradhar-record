@@ -4,6 +4,7 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 import { structured, MODEL_FAST } from "../lib/llm/client";
 import { JudgeOut, judgeSystem, judgeUser } from "../lib/llm/prompts";
 import { DEMO_ITEMS } from "../lib/demo";
+import { fastJudge, fastJudgeProvider } from "../lib/llm/fastJudge";
 
 const items = DEMO_ITEMS.filter((i) => i.matchMode !== "exact" && !i.nonSpoken).map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode }));
 const req = {
@@ -24,7 +25,21 @@ async function run(noThinking: boolean, n = 8) {
   ms.sort((a, b) => a - b);
   console.log(`${noThinking ? "thinking OFF" : "thinking ON "}: p50 ${ms[Math.floor(n / 2)]} ms, max ${ms[n - 1]} ms, correct ${ok}/${n}`);
 }
+async function runFast(n = 8) {
+  const p = fastJudgeProvider();
+  if (!p) return console.log("fast provider: not configured (set JUDGE_PROVIDER + key)");
+  const ms: number[] = [];
+  let ok = 0;
+  for (let i = 0; i < n; i++) {
+    const t0 = Date.now();
+    const out = await fastJudge(p, judgeSystem, judgeUser(req));
+    ms.push(Date.now() - t0);
+    if (out.covered.some((c) => c.itemId === "sugarfree" && c.confidence === "high") && out.covered.some((c) => c.itemId === "disclosure")) ok++;
+  }
+  ms.sort((a, b) => a - b);
+  console.log(`${p.id}/${p.model}: p50 ${ms[Math.floor(n / 2)]} ms, max ${ms[n - 1]} ms, correct ${ok}/${n}`);
+}
 (async () => {
-  await run(false);
   await run(true);
+  await runFast();
 })();

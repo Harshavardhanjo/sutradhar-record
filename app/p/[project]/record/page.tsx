@@ -84,8 +84,9 @@ function Recorder() {
   const [hearing, setHearing] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const tracker = useRef<SegmentTracker | null>(null);
+  const advancing = useRef(false);
   const lastOnScript = useRef(0);
-  const tickDelays = useRef<number[]>([]);
+  const tickDelays = useRef<{ itemId: string; ms: number; via: string }[]>([]);
   const [lastTick, setLastTick] = useState<{ ms: number; via: string } | null>(null);
   const [offScript, setOffScript] = useState(false);
   const segRef = useRef<string | null>(null);
@@ -239,19 +240,26 @@ function Recorder() {
     const pw = partialText.split(/\s+/).filter(Boolean);
     const st = t.update([...words, ...pw].join(" "), e.wordList.length + pw.length);
     if (st.onScript) lastOnScript.current = nowMs();
-    if (st.currentId !== segRef.current) changeSeg(e, st.currentId);
+    if (st.currentId !== segRef.current) changeSeg(e, st.currentId, "auto");
   };
 
-  const changeSeg = (e: CoverageEngine, next: string | null) => {
+  const changeSeg = (e: CoverageEngine, next: string | null, via: "auto" | "complete" | "manual" | "hint" = "auto") => {
     const prev = segRef.current;
     if (!next || next === prev || !project) return;
     segRef.current = next;
     setSegId(next);
     if (vibeRef.current && project.beats.find((b) => b.id === next)?.isIntegration) vibrate([60, 80, 60]);
     const at = Math.round(performance.now() - recStart.current);
-    e.beatEvents.push({ beatId: next, atMs: at });
+    e.beatEvents.push({ beatId: next, atMs: at, via });
     e.currentBeatId = next;
     e.lastBeatMatchMs = at;
+    {
+      // judge only what matters right now: this segment, the next one, and the brand segment
+      const ids = project.beats.map((b) => b.id);
+      const i = ids.indexOf(next);
+      const brandId = project.beats.find((b) => b.isIntegration)?.id;
+      e.focusIds = [next, ids[i + 1], brandId].filter((x): x is string => !!x);
+    }
     // moved forward past a segment with unsaid pointers → silent amber nudge
     const order = project.beats.map((b) => b.id);
     if (prev && order.indexOf(next) > order.indexOf(prev)) {
@@ -268,7 +276,7 @@ function Recorder() {
     const e = engine.current;
     if (!e || !tracker.current) return;
     tracker.current.hint(sid, e.wordList.length, true);
-    changeSeg(e, sid);
+    changeSeg(e, sid, "manual");
   };
 
   const start = async () => {
@@ -280,6 +288,7 @@ function Recorder() {
     setPartial("");
     setLastFinal("");
     takeId.current = uuid();
+    recStart.current = performance.now(); // provisional; reset when the recorder starts
     const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
     tracker.current = scriptMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
@@ -294,7 +303,7 @@ function Recorder() {
       const nowTake = nowMs() - recStart.current;
       for (const x of Object.values(c)) {
         if (x.status === "said" && !prevSaid.has(x.itemId) && x.endMs !== undefined && nowTake - x.endMs >= 0 && nowTake - x.endMs < 30_000) {
-          tickDelays.current.push(Math.round(nowTake - x.endMs));
+          tickDelays.current.push({ itemId: x.itemId, ms: Math.round(nowTake - x.endMs), via: x.source ?? "" });
           setLastTick({ ms: Math.round(nowTake - x.endMs), via: x.source ?? "" });
         }
       }
@@ -303,14 +312,33 @@ function Recorder() {
         for (const it of items) {
           if (c[it.id]?.status === "said" && !prevSaid.has(it.id) && it.segmentId && it.matchMode === "semantic") {
             tracker.current.hint(it.segmentId, e.wordList.length);
-            if (tracker.current.currentId !== segRef.current) changeSeg(e, tracker.current.currentId);
+            if (tracker.current.currentId !== segRef.current) changeSeg(e, tracker.current.currentId, "hint");
           }
+        }
+        // every required point of the current segment said → move on to the next segment by itself
+        const cur = segRef.current;
+        const order = project.beats.map((b) => b.id);
+        const nextId = cur ? order[order.indexOf(cur) + 1] : undefined;
+        const req = items.filter((i) => i.segmentId === cur && i.required && i.matchMode !== "forbidden");
+        if (cur && nextId && req.length && req.every((i) => c[i.id]?.status === "said") && !advancing.current) {
+          advancing.current = true;
+          setTimeout(() => {
+            advancing.current = false;
+            if (segRef.current !== cur || !tracker.current) return;
+            tracker.current.hint(nextId, e.wordList.length, true);
+            changeSeg(e, nextId, "complete");
+          }, 900);
         }
         prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
       } else prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
     });
     engine.current = e;
     setCoverage({ ...e.coverage });
+    if (tracker.current && project.beats[0]) {
+      // start on the first segment straight away ("Now: Hook")
+      tracker.current.hint(project.beats[0].id, 0);
+      changeSeg(e, project.beats[0].id, "auto");
+    }
 
     // recorders
     chunks.current = { main: [], audio: [] };
@@ -363,7 +391,7 @@ function Recorder() {
         setHearing(new Set());
         setLastFinal(seg.text);
         track(e, "");
-        if (e.wantsJudge(Date.now(), 2000)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
+        e.requestJudge(Date.now());
       });
       sess.onLevel((l) => setLevel(l));
       sess.onError((m) => setSttError(m));
@@ -409,6 +437,7 @@ function Recorder() {
       sttProvider: sess?.provider ?? provider,
       offsetMs,
       beatEvents: e.beatEvents,
+      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies] },
     };
     setSavedTake(baseTake);
     setPhase("done");
@@ -473,19 +502,7 @@ function Recorder() {
 
   const hudBody = (size: "compact" | "panel") => (
     <>
-      {scriptMode ? (
-        <ScriptHud
-          size={size}
-          beats={project.beats}
-          items={hudItems}
-          coverage={coverage}
-          hearing={hearing}
-          segId={segId}
-          live={isLive}
-          offScript={isLive && offScript}
-          onJump={jumpTo}
-        />
-      ) : (
+      {(
         <div className="flex flex-wrap gap-1.5">
           {hudItems.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
@@ -513,7 +530,7 @@ function Recorder() {
       {debug && isLive && lastTick && (
         <p className="mt-1 text-right font-mono text-[10px] text-zinc-400">
           tick +{(lastTick.ms / 1000).toFixed(1)}s ({lastTick.via}) · median +
-          {(([...tickDelays.current].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
+          {(([...tickDelays.current.map((t) => t.ms)].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
         </p>
       )}
       {toast && <p className={`mt-3 border-l-2 border-red-500 bg-black/60 py-1 pl-3 pr-2 text-zinc-200 ${size === "panel" ? "text-base" : "text-xs"}`}>{toast}</p>}
@@ -527,7 +544,7 @@ function Recorder() {
       <div className="vf-corners pointer-events-none absolute inset-4 z-[5] lg:inset-8" aria-hidden />
       {/* preview */}
       {!audioOnly ? (
-        <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover lg:object-contain ${mirror ? "-scale-x-100" : ""}`} />
+        <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
           <div
@@ -539,7 +556,7 @@ function Recorder() {
       )}
 
       {/* top HUD */}
-      <div className="relative z-10 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 safe-top lg:px-10 lg:pt-6">
+      <div className="relative z-10 bg-gradient-to-b from-black/85 via-black/55 to-transparent px-3 pb-10 pt-2 safe-top lg:px-10 lg:pt-4">
         <div className="flex items-center justify-between pb-2 text-sm">
           <Link href={`/p/${id}/${project.mode === "script" ? "script" : "checklist"}`} className="text-zinc-300 underline-offset-4 hover:underline" onClick={() => stopStream(stream.current)}>
             {parentTake ? `Pickup for take ${parentTake.idx}` : project.mode === "script" ? "Back to script" : "Back to checklist"}
@@ -553,7 +570,17 @@ function Recorder() {
             {isLive && elapsed > MAX_MS - 30_000 && <span className="text-amber-300">stops at 5:00</span>}
           </span>
         </div>
-        <div className="lg:hidden">{hudBody("compact")}</div>
+        {scriptMode ? (
+          <PrompterLine beats={project.beats} items={hudItems} coverage={coverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
+        ) : (
+          hudBody("compact")
+        )}
+        {scriptMode && toast && <p className="mx-auto mt-2 max-w-3xl text-center text-base text-red-300 lg:text-lg">{toast}</p>}
+        {scriptMode && hitForbidden.length > 0 && (
+          <p className="mx-auto mt-2 max-w-3xl text-center text-base font-semibold text-red-300 lg:text-lg">
+            You said a line the brand ruled out: {hitForbidden.map((i) => shortLabel(i)).join(", ")}
+          </p>
+        )}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
           <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
@@ -690,18 +717,12 @@ function Recorder() {
         )}
       </div>
 
-      </div>
 
-      {/* wide screens: big script panel beside the camera */}
-      <aside className="hidden w-[min(42vw,600px)] shrink-0 flex-col overflow-y-auto bg-[#141414] p-6 lg:flex">
-        {hudBody("panel")}
-        {isLive && (lastFinal || partial) && (
-          <p className="mt-auto pt-4 text-base text-zinc-400">
-            <span>{lastFinal}</span> <span className="text-zinc-600">{partial}</span>
-          </p>
-        )}
-        {phase === "setup" && <p className="mt-auto pt-4 text-sm text-zinc-500">Press Space to start. Arrow keys or a presentation clicker jump between segments.</p>}
-      </aside>
+      {/* wide screens: parts of the video on the left edge, this part's points on the right edge */}
+      {scriptMode && (
+        <SideRails beats={project.beats} items={hudItems} coverage={coverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+      )}
+      </div>
 
       {phase === "setup" && permReady === false && (
         <div className="absolute inset-0 z-20 flex items-end bg-black/80 lg:items-center lg:justify-center">
@@ -883,33 +904,98 @@ function StopCard({
 }
 
 /** Script mode HUD: segment strip + the current segment's pointers, big and glanceable. */
-function ScriptHud({
-  size = "compact",
-  beats,
-  items,
-  coverage,
-  hearing,
-  segId,
-  live,
-  offScript,
-  onJump,
-}: {
+type HudProps = {
   beats: Beat[];
   items: MustSayItem[];
   coverage: Coverage;
   hearing: Set<string>;
   segId: string | null;
   live: boolean;
-  offScript: boolean;
-  onJump: (id: string) => void;
-  size?: "compact" | "panel";
-}) {
-  const P = size === "panel";
+};
+
+function hudState({ beats, items, coverage, segId }: HudProps) {
   const curIdx = Math.max(0, beats.findIndex((b) => b.id === segId));
   const cur = beats[curIdx];
   const next = beats[curIdx + 1];
   const segItems = (sid: string) => items.filter((i) => i.segmentId === sid);
-  const loose = items.filter((i) => !i.segmentId || !beats.some((b) => b.id === i.segmentId));
+  const unsaid = (sid: string) => segItems(sid).filter((x) => x.required && coverage[x.id]?.status !== "said");
+  const brandIdx = beats.findIndex((b) => b.isIntegration);
+  const brand = brandIdx >= 0 ? beats[brandIdx] : undefined;
+  return { curIdx, cur, next, segItems, unsaid, brandIdx, brand, brandLeft: brand ? unsaid(brand.id) : [] };
+}
+
+const pointerText = (i: MustSayItem) => (i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 70 ? i.short : i.textRequired);
+
+/**
+ * The prompter line: one big line right under the camera (top of the screen), so reading it looks like
+ * looking into the lens. It shows the single most useful thing to say next.
+ */
+function PrompterLine(props: HudProps & { offScript: boolean }) {
+  const { coverage, hearing, segId, live, offScript } = props;
+  const { curIdx, cur, next, unsaid, brandIdx, brand, brandLeft, segItems } = hudState(props);
+  if (!cur) return null;
+  const left = unsaid(cur.id);
+  const say = left[0];
+  const then = left[1];
+  let kicker = `${cur.title}, ${curIdx + 1} of ${props.beats.length}`;
+  let line = say ? pointerText(say) : next ? `Next: ${next.title}` : "That's everything. Wrap up when you're ready.";
+  let sub = then ? `then: ${pointerText(then)}` : say && next ? `then: ${next.title}` : next ? next.cue : "";
+  let tone: "say" | "brand" | "back" | "warn" | "done" = say ? "say" : "done";
+  if (!live && !segId) {
+    kicker = "Up first";
+    line = cur.title;
+    sub = say ? pointerText(say) : cur.cue;
+  } else if (offScript) {
+    tone = "back";
+    kicker = "You're off script";
+    line = `Back to ${cur.title}${say ? `: ${pointerText(say)}` : ""}`;
+    sub = "";
+  } else if (brand && cur.id === brand.id && brandLeft.length) {
+    tone = "brand";
+    kicker = "Brand time";
+    line = pointerText(brandLeft[0]);
+    sub = brandLeft.length > 1 ? `then: ${brandLeft.slice(1).map((i) => shortLabel(i)).join(", ")}` : "";
+  } else if (brand && curIdx > brandIdx && brandLeft.length) {
+    tone = "warn";
+    kicker = "Brand part not finished";
+    line = `Still say: ${brandLeft.map((i) => shortLabel(i)).join(", ")}`;
+    sub = say ? `then back to: ${pointerText(say)}` : "";
+  } else if (brand && curIdx === brandIdx - 1 && !left.length) {
+    tone = "brand";
+    kicker = "Brand comes next";
+    line = brand.title;
+    sub = brandLeft.map((i) => shortLabel(i)).join(", ");
+  }
+  const heard = say && hearing.has(say.id) && coverage[say.id]?.status !== "said";
+  const doneCount = segItems(cur.id).filter((i) => coverage[i.id]?.status === "said").length;
+  return (
+    <div className="mx-auto max-w-5xl text-center" role="status" aria-live="polite">
+      <p
+        className={`text-sm font-semibold lg:text-lg ${tone === "warn" ? "text-red-300" : tone === "back" ? "text-sky-300" : tone === "brand" ? "text-amber-300" : "text-zinc-300"}`}
+        style={{ fontStretch: "85%" }}
+      >
+        {kicker}
+        {tone === "say" && segItems(cur.id).length > 1 && <span className="text-zinc-500">{`   ${doneCount}/${segItems(cur.id).length} done`}</span>}
+      </p>
+      <p
+        className="mt-1 text-[1.6rem] font-bold leading-[1.1] tracking-tight text-white lg:text-[clamp(2.2rem,3.6vw,3.9rem)]"
+        style={{ fontStretch: "88%", textShadow: "0 2px 18px rgba(0,0,0,.7)", textWrap: "balance" }}
+      >
+        <span className={heard ? "highlight text-zinc-950" : tone === "brand" ? "highlight text-zinc-950" : ""}>{line}</span>
+      </p>
+      {sub && (
+        <p className="mt-2 line-clamp-1 text-base text-zinc-300 lg:text-2xl" style={{ textShadow: "0 1px 10px rgba(0,0,0,.8)" }}>
+          {sub}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Slim rails at the screen edges (laptops): parts of the video on the left, this part's points on the right. */
+function SideRails(props: HudProps & { onJump: (id: string) => void }) {
+  const { beats, coverage, hearing, segId, live, onJump } = props;
+  const { curIdx, cur, segItems } = hudState(props);
   const segState = (sid: string, i: number) => {
     const req = segItems(sid).filter((x) => x.required);
     const done = req.filter((x) => coverage[x.id]?.status === "said").length;
@@ -917,122 +1003,48 @@ function ScriptHud({
     if (segId && i < curIdx && done < req.length) return "missed";
     return "open";
   };
-  // ---- proactive cues ----
-  const unsaid = (sid: string) => segItems(sid).filter((x) => x.required && coverage[x.id]?.status !== "said");
-  const nextPointer = cur ? unsaid(cur.id)[0] : undefined;
-  const brandIdx = beats.findIndex((b) => b.isIntegration);
-  const brand = brandIdx >= 0 ? beats[brandIdx] : undefined;
-  const brandLeft = brand ? unsaid(brand.id) : [];
-  const list = (xs: MustSayItem[]) => xs.map((i) => shortLabel(i)).join(", ");
-  let cue: { tone: "brand" | "warn" | "info"; text: string } | null = null;
-  if (live && segId) {
-    if (offScript && cur) {
-      const back = nextPointer ? `: ${shortLabel(nextPointer)}` : next ? `, then ${next.title}` : "";
-      cue = { tone: "info", text: `You're off script. Pick up with ${cur.title}${back}` };
-    } else if (brand && cur?.id === brand.id && brandLeft.length) {
-      cue = { tone: "brand", text: `Brand time. Still to say: ${list(brandLeft)}` };
-    } else if (brand && curIdx === brandIdx - 1 && cur && !unsaid(cur.id).length) {
-      cue = { tone: "brand", text: `Brand comes next: ${list(brandLeft)}` };
-    } else if (brand && curIdx > brandIdx && brandLeft.length) {
-      cue = { tone: "warn", text: `The brand part isn't finished. Still to say: ${list(brandLeft)}` };
-    }
-  }
-  const pointerText = (i: MustSayItem) => (i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired);
-
+  if (!cur) return null;
   return (
-    <div className={`paper overflow-hidden rounded-sm bg-zinc-900 text-zinc-100 ${P ? "" : "shadow-lg"}`} style={{ borderTop: "3px solid var(--color-rule)" }}>
-      {/* the order of the video: one tab per card */}
-      <nav className={`flex gap-4 overflow-x-auto border-b border-zinc-800 ${P ? "px-6 pt-3" : "px-3 pt-2"}`} aria-label="Parts of your script">
+    <>
+      <nav
+        aria-label="Parts of your script"
+        className="absolute left-4 top-1/2 z-10 hidden w-56 -translate-y-1/2 space-y-1 rounded-sm bg-black/45 p-3 backdrop-blur-sm lg:block xl:left-8 xl:w-64"
+      >
         {beats.map((b, i) => {
           const st = segState(b.id, i);
-          const active = b.id === cur?.id && !!(live || segId);
+          const active = b.id === cur.id && !!(live || segId);
           return (
             <button
               key={b.id}
               onClick={() => onJump(b.id)}
-              aria-current={active ? "step" : undefined}
-              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2 ${P ? "text-[15px]" : "text-xs"} ${
-                active ? "border-red-500 font-semibold text-zinc-100" : "border-transparent text-zinc-500 hover:text-zinc-300"
-              }`}
+              className={`flex w-full items-center gap-3 border-l-[3px] py-1.5 pl-3 text-left text-lg ${active ? "border-red-500 font-bold text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
             >
-              {st === "done" ? (
-                <span className="font-bold text-emerald-400">✓</span>
-              ) : st === "missed" ? (
-                <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-label="points missed" />
-              ) : (
-                <span className="tabular text-zinc-500">{i + 1}</span>
-              )}
-              {b.title}
+              <span className="w-5 shrink-0 text-center tabular">
+                {st === "done" ? <span className="text-emerald-400">✓</span> : st === "missed" ? <span className="text-red-400">!</span> : i + 1}
+              </span>
+              <span className="truncate">{b.title}</span>
             </button>
           );
         })}
       </nav>
-
-      {cur && (
-        <div className={P ? "px-6 pb-6 pt-5" : "px-3 pb-3 pt-2"}>
-          <div className="flex items-baseline justify-between gap-3">
-            <p className={`font-bold leading-none tracking-tight ${P ? "text-5xl" : "text-2xl"}`} style={{ fontStretch: "82%" }}>
-              {cur.title}
-            </p>
-            <p className={`shrink-0 text-zinc-500 tabular ${P ? "text-base" : "text-xs"}`}>
-              {segId ? `${curIdx + 1} of ${beats.length}` : "Up first"}
-            </p>
-          </div>
-
-          <ul className={`font-script ${P ? "mt-5 space-y-1 text-[1.7rem] leading-snug" : "mt-2 space-y-0.5 text-[15px] leading-snug"}`}>
-            {segItems(cur.id).map((i) => {
-              const st = coverage[i.id]?.status ?? "missing";
-              const h = hearing.has(i.id) && st !== "said";
-              const isNext = live && !!segId && nextPointer?.id === i.id && !h;
-              return (
-                <li key={`${i.id}-${st}`} className={`flex items-start border-l-[3px] ${P ? "gap-4 py-2 pl-3" : "gap-2 py-1 pl-2"} ${isNext ? "border-red-500" : "border-transparent"}`}>
-                  <span className={P ? "pt-1.5" : "pt-0.5"}>
-                    <StatusIcon status={st} className={`${st === "said" ? "pop" : ""} ${P ? "h-8 w-8 text-lg" : ""}`} />
-                  </span>
-                  <span
-                    className={`${st === "said" ? "text-zinc-500" : h ? "highlight" : isNext ? "font-bold" : ""} ${i.matchMode === "exact" ? "font-bold" : ""} ${!i.required ? "text-zinc-500" : ""}`}
-                  >
-                    {pointerText(i)}
-                  </span>
-                </li>
-              );
-            })}
-            {!segItems(cur.id).length && <li className="font-sans text-zinc-500">{cur.cue}</li>}
-          </ul>
-
-          {cue && (
-            <p
-              className={`${P ? "mt-5 text-xl" : "mt-2 text-sm"} font-medium ${
-                cue.tone === "brand"
-                  ? "bg-amber-400 px-3 py-2 text-zinc-100"
-                  : cue.tone === "warn"
-                    ? "border-l-[3px] border-red-500 py-1 pl-3 text-red-300"
-                    : "border-l-[3px] border-emerald-400 py-1 pl-3 text-emerald-300"
-              }`}
-              role="status"
-            >
-              {cue.text}
-            </p>
-          )}
-          {next && (
-            <p className={`text-zinc-500 ${P ? "mt-5 text-lg" : "mt-2 truncate text-xs"}`}>
-              Then {next.title}: {next.cue}
-            </p>
-          )}
-        </div>
-      )}
-      {loose.length > 0 && (
-        <div className={`flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 ${P ? "px-6 py-3 text-base" : "px-3 py-2 text-xs"}`}>
-          {loose.map((i) => {
-            const st = coverage[i.id]?.status ?? "missing";
-            return (
-              <span key={`${i.id}-${st}`} className="inline-flex items-center gap-1.5">
-                <StatusIcon status={st} className="h-4 w-4 border text-[9px]" /> {shortLabel(i)}
+      <ul
+        aria-label={`Points in ${cur.title}`}
+        className="absolute right-4 top-1/2 z-10 hidden w-72 -translate-y-1/2 space-y-2 rounded-sm bg-black/45 p-4 backdrop-blur-sm lg:block xl:right-8 xl:w-80"
+      >
+        {segItems(cur.id).map((i) => {
+          const st = coverage[i.id]?.status ?? "missing";
+          const h = hearing.has(i.id) && st !== "said";
+          return (
+            <li key={`${i.id}-${st}`} className="flex items-start gap-3 text-lg leading-snug">
+              <span className="pt-0.5">
+                <StatusIcon status={st} className={st === "said" ? "pop" : ""} />
               </span>
-            );
-          })}
-        </div>
-      )}
-    </div>
+              <span className={st === "said" ? "text-zinc-500 line-through decoration-zinc-600" : h ? "highlight text-zinc-950" : "text-zinc-100"}>{pointerText(i)}</span>
+            </li>
+          );
+        })}
+        {!segItems(cur.id).length && <li className="text-lg text-zinc-400">{cur.cue}</li>}
+      </ul>
+    </>
   );
 }

@@ -146,7 +146,7 @@ body {
 
 /* Highlighter swipe behind text (being heard / brand time). */
 .highlight {
-  background: linear-gradient(transparent 12%, var(--color-highlighter) 12%, var(--color-highlighter) 88%, transparent 88%);
+  background: linear-gradient(transparent 12%, #ffe34d 12%, #ffe34d 88%, transparent 88%);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }

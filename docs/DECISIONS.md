@@ -208,3 +208,35 @@ The user: creators record with a camera, and the live feed is pulled into a lapt
 - **User:** "the UI looks like it was developed by Claude… use some skill from the internet" and "the name is very Hindi oriented, rename it".
 - **Redesign** following Anthropic's public `frontend-design` skill: paper and index cards for planning, a viewfinder plus cue card for recording, pen-mark status. Details in `docs/DESIGN.md`.
 - **Renamed to OnCue** (cue cards; "on cue"). Repo, Vercel project and URL unchanged, so the live link keeps working.
+
+## 2026-11-29: Fixes from the first real session (user's demo run)
+**What the logs showed.** The creator improvised a lot.
+- 12 lines ✓, including every brand line.
+- "Get out of dehydration within fifteen minutes" was correctly flagged ⚠ as a cure claim.
+- The CTA ("summon time routine", no "comments") was missed, and the coach line was marked ? even though it was said.
+
+**Fixes:**
+- **Own script points vs brand lines.** The live judge and final pass now label each item `YOUR SCRIPT` or `BRAND`.
+  - Own points are a reminder: the main idea counts, even with different wording, misheard words or a missing minor detail.
+  - Brand lines stay strict.
+  - Verbatim quotes are still required for everything.
+- **Regression fixture.** The real session is saved as `fixtures/real/2026-11-28-demo.json` and replayed by `npm run eval` (`--real-only` for speed). Result: 16–17 of 17 as expected, with 0 false ✓. "sugarfree" may be ? because "for summer heat" wasn't said; correct for a brand line.
+- **Logging.**
+  - Each take now syncs `beatEvents`: segment switches with how they happened (auto / complete / manual / hint).
+  - It also syncs `timing`: each tick's delay from the end of the words, plus every judge call's duration.
+  - Server logs record `[judge] ms=… provider=…` and `[final] ms=…`.
+  - `scripts/recent-takes.ts` prints all of this.
+
+## 2026-11-29: Recording screen for a camera on top of the screen (user request)
+- **The prompter line** is the most important thing to say next. It's huge (up to ~3.9rem), centred in a band at the very top of the screen, right under the lens, so reading it looks like looking at the camera. It changes to "Brand time", "You're off script, back to …" or "Brand part not finished" when those apply.
+- **Slim rails at the screen edges** (laptops): parts of the video on the left, this part's points on the right (struck through when said, highlighter while being heard). The centre of the frame, your face, stays clear. The side panel is gone and the video fills the screen.
+- **Auto-advance.** When every required point of the current part is said, it moves to the next part after ~0.9 s by itself (`via: "complete"`). It also starts on part 1 as soon as you press record. Arrow keys and clickers still work.
+
+## 2026-11-29: Faster live judge
+- **Check per sentence.** The judge runs right after every final sentence; if a call is still running, the next one queues immediately. The fixed 2–2.5 s cadence is gone.
+- **Narrower calls.** In script mode the judge only sees points from the current part, the next part and the brand part.
+- **Swappable provider** (`lib/llm/fastJudge.ts`): `JUDGE_PROVIDER=cerebras|groq` with that provider's key. It uses their OpenAI-compatible chat completions with a strict JSON schema, and falls back to Claude Haiku on any error.
+  - Research (28 Nov): Cerebras `gpt-oss-120b` ≈ 0.8 s and Groq `gpt-oss-120b` ≈ 1.2 s on Artificial Analysis, vs Haiku 5.5 at 1.4–1.7 s measured.
+  - Both need a paid tier for one call every 2 s.
+  - Their Tamil-English judgement is unproven. Verified quotes mean the risk is more "?" marks, not false ticks.
+  - **Not enabled until benchmarked** with `scripts/judge-latency.ts` and `npm run eval`.

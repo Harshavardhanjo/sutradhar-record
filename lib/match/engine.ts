@@ -51,7 +51,7 @@ export function scriptCoverage(p: ScriptPointer, toks: string[], fromToken = 0):
 }
 
 export type JudgeRequest = {
-  items: { id: string; kind: string; textRequired: string; matchMode: string }[];
+  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean }[];
   beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
@@ -77,7 +77,10 @@ export class CoverageEngine {
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
   judgeFailures = 0;
-  beatEvents: { beatId: string; atMs: number }[] = [];
+  /** Script mode: only judge points of these segments (current, next, brand). null = all. */
+  focusIds: string[] | null = null;
+  private judgePending = false;
+  beatEvents: { beatId: string; atMs: number; via?: "auto" | "complete" | "manual" | "hint" }[] = [];
   private lastJudgedStartMs?: number;
   private prepared: PreparedItem[];
   private forbiddenPrepared: PreparedItem[];
@@ -182,9 +185,21 @@ export class CoverageEngine {
 
   semanticOpen() {
     return this.items.filter(
-      (i) => (i.matchMode === "semantic" && this.coverage[i.id]?.status !== "said") ||
-        (i.matchMode === "forbidden" && this.coverage[i.id]?.status !== "forbidden"),
+      (i) =>
+        ((i.matchMode === "semantic" && this.coverage[i.id]?.status !== "said") ||
+          (i.matchMode === "forbidden" && this.coverage[i.id]?.status !== "forbidden")) &&
+        (!this.focusIds || !i.segmentId || this.focusIds.includes(i.segmentId)),
     );
+  }
+
+  /** Judge now; if a call is already running, run again as soon as it finishes (no fixed cadence). */
+  requestJudge(nowMs = Date.now()) {
+    if (!this.judge) return;
+    if (this.judging) {
+      this.judgePending = true;
+      return;
+    }
+    void this.runJudge(nowMs);
   }
 
   async runJudge(nowMs = Date.now()) {
@@ -203,7 +218,7 @@ export class CoverageEngine {
     const ctxWords = this.words.slice(0, this.judgedUpToWord).filter((w) => w.startMs >= newStart - 20000);
     const transcript = this.text;
     const req: JudgeRequest = {
-      items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode })),
+      items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, own: isScriptPointer(i) })),
       beats: this.beats.map((b) => ({ id: b.id, title: b.title, cue: b.cue, text: b.text?.slice(0, 300) })),
       newText: newWords.map((w) => w.w).join(" "),
       context: ctxWords.map((w) => w.w).join(" "),
@@ -222,6 +237,10 @@ export class CoverageEngine {
       this.lastJudgeAt = nowMs + 11_000;
     } finally {
       this.judging = false;
+      if (this.judgePending) {
+        this.judgePending = false;
+        setTimeout(() => void this.runJudge(Date.now()), 0);
+      }
     }
   }
 

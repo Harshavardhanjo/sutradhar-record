@@ -110,7 +110,10 @@ export type Take = {
   markedDoneAnyway?: boolean;
   sttProvider?: string;
   offsetMs?: number;
-  beatEvents?: { beatId: string; atMs: number }[];
+  /** Segment switches. via: auto (speech), complete (all points said), manual (key/tap), hint (point ticked). */
+  beatEvents?: { beatId: string; atMs: number; via?: "auto" | "complete" | "manual" | "hint" }[];
+  /** Live latency, for debugging real sessions. */
+  timing?: { ticks: { itemId: string; ms: number; via: string }[]; judgeMs: number[] };
   finalPassDone?: boolean;
 };
 

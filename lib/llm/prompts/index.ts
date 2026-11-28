@@ -64,15 +64,16 @@ Rules:
 - "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
 - forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee illa" / "no guarantee" is not a hit).
 - currentBeatId: which planned beat the latest speech belongs to, or null if none fits.
-- Be strict: a false "covered" is far worse than a miss.`;
+- YOUR SCRIPT items are the creator's own planned points, a reminder rather than a contract. Mark them "high" when the main idea was clearly said, even if worded differently, partly misheard by speech recognition (e.g. "summon" for "summer"), spread over two sentences, or missing a minor detail (e.g. "in the comments"). Use "medium" only if the main idea itself is unclear.
+- BRAND items are what a sponsor paid for: be strict. A false "covered" is far worse than a miss.`;
 
 export const judgeUser = (r: {
-  items: { id: string; kind: string; textRequired: string; matchMode: string }[];
+  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean }[];
   beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
 }) =>
-  `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.kind}] ${i.textRequired}`).join("\n")}
+  `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${i.textRequired}`).join("\n")}
 
 Planned beats / script segments:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${b.title}: ${b.cue}${b.text ? ` — script: "${b.text.replace(/\s+/g, " ").slice(0, 240)}"` : ""}`).join("\n") : "(none)"}
 
@@ -104,12 +105,13 @@ For each item given, decide:
 - "missing": not said. evidenceQuote null.
 - "forbidden": only for FORBIDDEN items that were actually asserted. Exact evidenceQuote.
   For FORBIDDEN items that were not said, use "missing".
-Every evidenceQuote MUST be copied character-for-character from the transcript. Never fix spelling. If unsure, prefer "maybe" over "said".
+YOUR SCRIPT items are the creator's own planned points: "said" when the main idea was clearly made, even with different wording, speech-recognition mishearings, or a missing minor detail. Never downgrade a YOUR SCRIPT item that the live state already has as "said" unless it clearly wasn't said. BRAND items: be strict.
+Every evidenceQuote MUST be copied character-for-character from the transcript. Never fix spelling. If unsure about a BRAND item, prefer "maybe" over "said".
 
 brandSegment: the stretch of the transcript that is the brand integration (from where the sponsor is first brought up to where the brand talk ends). Give startQuote = the first 3–8 words of that stretch and endQuote = the last 3–8 words, both exact substrings. null if there is no brand talk.`;
 
-export const finalUser = (r: { items: { id: string; kind: string; textRequired: string; matchMode: string; live?: string }[]; transcript: string }) =>
-  `Checklist:\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.kind}] ${i.textRequired}${i.live ? ` (live state: ${i.live})` : ""}`).join("\n")}
+export const finalUser = (r: { items: { id: string; kind: string; textRequired: string; matchMode: string; live?: string; own?: boolean }[]; transcript: string }) =>
+  `Checklist:\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${i.textRequired}${i.live ? ` (live state: ${i.live})` : ""}`).join("\n")}
 
 Transcript:\n<transcript>${r.transcript}</transcript>`;
 

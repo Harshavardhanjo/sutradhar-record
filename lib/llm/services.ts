@@ -6,6 +6,8 @@ import type { JudgeRequest, JudgeResponse } from "../match/engine";
 import { isVerbatim } from "../match/transcript";
 import { normalizeText } from "../match/normalize";
 import { MODEL_FAST, MODEL_SMART, structured } from "./client";
+import { fastJudge, fastJudgeProvider } from "./fastJudge";
+import type { z } from "zod";
 import {
   BriefOut,
   briefSystem,
@@ -124,9 +126,20 @@ function asciHelpers(brief: string, out: BriefOut, items: MustSayItem[]): MustSa
   return helpers;
 }
 
-export async function judgeLive(req: JudgeRequest): Promise<JudgeResponse> {
+export async function judgeLive(req: JudgeRequest, opts: { provider?: "claude" | "fast" } = {}): Promise<JudgeResponse & { provider: string }> {
   const t0 = Date.now();
-  const out = await structured({
+  const fast = opts.provider === "claude" ? null : fastJudgeProvider();
+  let out: z.infer<typeof JudgeOut> | null = null;
+  let used = "claude-haiku-5-5";
+  if (fast) {
+    try {
+      out = await fastJudge(fast, judgeSystem, judgeUser(req));
+      used = `${fast.id}/${fast.model}`;
+    } catch (e) {
+      console.warn(`[judge] ${fast.id} failed, falling back to Claude:`, (e as Error).message);
+    }
+  }
+  out ??= await structured({
     model: MODEL_FAST,
     system: judgeSystem,
     user: judgeUser(req),
@@ -143,6 +156,7 @@ export async function judgeLive(req: JudgeRequest): Promise<JudgeResponse> {
     forbiddenHits: out.forbiddenHits.filter((f) => ids.has(f.itemId) && isVerbatim(f.evidenceQuote, req.transcript)),
     currentBeatId: out.currentBeatId,
     ms: Date.now() - t0,
+    provider: used,
   };
 }
 
@@ -158,7 +172,7 @@ export async function finalPass(opts: {
     model: MODEL_SMART,
     system: finalSystem,
     user: finalUser({
-      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id] })),
+      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: !!i.fromScript || /^s\d+-/.test(i.id) })),
       transcript: opts.transcript,
     }),
     schema: FinalOut,

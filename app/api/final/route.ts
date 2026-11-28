@@ -10,7 +10,9 @@ export async function POST(req: Request) {
   if (limited) return limited;
   try {
     const body = await readJson<{ items: MustSayItem[]; live: Record<string, string>; transcript: string }>(req, 400_000);
-    return Response.json(await finalPass(body));
+    const r = await finalPass(body);
+    console.log(`[final] ms=${r.ms} items=${body.items.length} chars=${body.transcript.length} results=${r.results.length}`);
+    return Response.json(r);
   } catch (e) {
     return handleError(e);
   }
