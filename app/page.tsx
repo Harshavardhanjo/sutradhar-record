@@ -55,18 +55,16 @@ export default function Home() {
         </nav>
 
         {/* hero */}
-        <section className="grid items-center gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
+        <section className="grid items-center gap-12 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14 lg:py-16">
           <div>
             <span className="sticker -rotate-3 bg-zinc-100 text-sm text-zinc-950">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden /> A teleprompter that listens
             </span>
-            <h1 className="font-display mt-6 text-[2.5rem] font-black uppercase leading-[0.98] sm:text-[3.4rem] lg:text-[4.1rem]">
-              Shoot your
-              <br />
-              script.
-              <br />
-              <span className="highlight">Never miss</span>
-              <br />a line.
+            <h1 className="font-display mt-6 text-[2rem] font-black leading-[1.12] text-balance sm:text-[2.75rem] lg:text-[min(calc(3.9vw-5.5px),2.8rem)]">
+              <span className="block">Shoot your script.</span>
+              <span className="mt-3 inline-block -rotate-1 rounded-md border-[3px] border-zinc-100 bg-[var(--color-cue)] px-3 py-1 text-zinc-100 shadow-[5px_5px_0_#111]">
+                Never miss a line.
+              </span>
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-zinc-400">
               OnCue listens while you record. It cues you through each part of your video, ticks every point the moment you make it, and won&apos;t let you
