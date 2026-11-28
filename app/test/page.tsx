@@ -15,7 +15,7 @@ type Health = { llm: boolean; stt: SttProvider; sttProviders: SttProvider[]; db:
 export default function TestPage() {
   const [health, setHealth] = useState<Health | null>(null);
   const [provider, setProvider] = useState<SttProvider | undefined>();
-  const [lang, setLang] = useState("hi-en");
+  const [lang, setLang] = useState("ta-en");
   const [running, setRunning] = useState(false);
   const [finals, setFinals] = useState<TranscriptSegment[]>([]);
   const [partial, setPartial] = useState("");
@@ -91,7 +91,7 @@ export default function TestPage() {
       </Link>
       <h1 className="text-xl font-bold">Mic &amp; transcription test</h1>
       <p className="text-sm text-zinc-400">
-        Audio only. Say something like &ldquo;Aaj ka video NimbuFresh ke saath, code NIMBU bees use karo&rdquo; and watch the demo checklist tick.
+        Audio only. Say something like &ldquo;Indha video NimbuFresh sponsor pannirukaanga, code NIMBU irupathu use pannunga&rdquo; and watch the demo checklist tick.
       </p>
       {health && (
         <p className="text-xs text-zinc-500">
@@ -107,8 +107,8 @@ export default function TestPage() {
           ))}
         </select>
         <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={running} className="min-h-11 rounded-lg border border-zinc-700 bg-zinc-800 px-2">
-          <option value="hi-en">Hinglish</option>
-          <option value="hi">Hindi</option>
+          <option value="ta-en">Tamil + English</option>
+          <option value="ta">Tamil</option>
           <option value="en">English</option>
         </select>
       </div>

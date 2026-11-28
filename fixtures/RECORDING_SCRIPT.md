@@ -14,15 +14,15 @@ Talk naturally. The lines below are what each clip must contain, not a script to
 
 | File | What to say |
 |---|---|
-| `01.*` | Everything, cleanly in Hinglish: sponsor line ("this video is sponsored by NimbuFresh"), "sugar-free" + "electrolytes for summer heat", "code NIMBU20, twenty percent off", "link in description, nimbufresh dot example slash creator". |
-| `02.*` | Same as 01, but say the code as **"nimbu bees"**. |
+| `01.*` | Everything, cleanly in English/Tanglish: sponsor line ("this video is sponsored by NimbuFresh"), "sugar-free" + "electrolytes for summer heat", "code NIMBU20, twenty percent off", "link in description, nimbufresh dot example slash creator". |
+| `02.*` | Same as 01, but say the code as **"nimbu irupathu"**. |
 | `03.*` | Same as 01, but say the code **wrongly**: "nimbu thirty". The app must show **?**, never ✓. |
-| `04.*` | Everything **except** the promo code. Never say it. Do say "nimbu" and "twenty" somewhere unrelated (e.g. "ek nimbu liya, twenty minute baad…"). |
+| `04.*` | Everything **except** the promo code. Never say it. Do say "nimbu" and "twenty" somewhere unrelated (e.g. "oru nimbu vaanginen, twenty minutes la…"). |
 | `05.*` | Everything, with the URL said **fast**. |
-| `06.*` | Sugar-free + electrolytes said **in different words** ("bilkul cheeni nahi hai… pasine mein jo salts nikalte hain woh wapas aa jaate hain"). |
-| `07.*` | Everything, plus the forbidden claims: "guaranteed weight loss" and "dehydration cure kar deta hai". |
+| `06.*` | Sugar-free + electrolytes said **in different words** ("konjam kooda sakkarai illa… sweat la pona salts ellam thirumba kidaikkum"). |
+| `07.*` | Everything, plus the forbidden claims: "guaranteed weight loss" and "dehydration ah cure pannum". |
 | `08.*` | Everything, recorded next to a **fan or traffic** (heavy noise). |
-| `09.*` | Everything **except the URL**, in Hindi-dominant speech. |
-| `10.*` | One to two minutes of unrelated talk ("cricket match… twenty overs… nimbu pani…"), then the full integration. |
+| `09.*` | Everything **except the URL**, in Tamil-dominant speech. |
+| `10.*` | One to two minutes of unrelated talk ("cricket match… twenty overs… nimbu soda…"), then the full integration. |
 
 If you change what a clip contains, update `fixtures/expected.json` to match.

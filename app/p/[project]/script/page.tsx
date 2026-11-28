@@ -35,7 +35,7 @@ export default function ScriptPage() {
 
   const split = async () => {
     if (text.trim().length < 10) {
-      setError("Script thoda aur likho — paste or speak your script first.");
+      setError("Paste or speak your script first.");
       return;
     }
     setError(null);

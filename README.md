@@ -2,8 +2,8 @@
 
 **Your script, live while you shoot. Never miss a paid line.** A voice-first record mode for creators:
 - Paste or speak your own script. Sutradhar splits it into segments (Hook, Story, Brand ★, CTA…) with the pointers you must hit. You decide where the brand segment goes.
-- While you record in Hinglish, it follows **which segment you're in** and ticks each pointer as you say it, in your own words.
-- Before you stop, it warns you: *"promo code abhi tak nahi bola."*
+- While you record in English or Tanglish (Tamil-English, always shown in Latin script), it follows **which segment you're in** and ticks each pointer as you say it, in your own words.
+- Before you stop, it warns you: *"you haven't said the promo code yet."*
 
 - **Track:** Small business. Creators doing brand deals are micro-businesses.
 - **Live link:** https://sutradhar-record.vercel.app
@@ -13,7 +13,7 @@
 
 - Brand deals are the main income for about half of India's monetising creators. *(Source: Kofluence estimate, 2025.)*
 - A missed mandatory line (promo code, disclosure, claim) means a pickup shoot, another approval round, or a delayed second payment. Deals typically pay 50% upfront and 50% on approval. *(Agency guides put a reshoot at 25–35% of the fee. That figure is illustrative, not survey data.)*
-- ASCI requires disclosures and found 78 of the top 100 creators in violation. Teleprompters follow your exact words, but they don't know what the brand required and don't follow meaning in Hinglish.
+- ASCI requires disclosures and found 78 of the top 100 creators in violation. Teleprompters follow your exact words, but they don't know what the brand required and don't follow meaning in Tanglish.
 
 ## Who pays
 
@@ -21,14 +21,14 @@ The creator. Estimated price to test: **₹299–499 a month**, against a deal f
 
 ## Why voice is essential
 
-The creator is already talking to the camera. Typing a checklist mid-shoot is impossible, so the only workable interface is listening. Sutradhar matches **meaning in Hinglish** ("cheeni bilkul nahi hai" = sugar-free) and **exact codes in any form** ("nimbu bees" = NIMBU20). A wrong code ("nimbu thirty") is never ticked.
+The creator is already talking to the camera. Typing a checklist mid-shoot is impossible, so the only workable interface is listening. Sutradhar matches **meaning in Tanglish** ("konjam kooda sakkarai illa" = sugar-free) and **exact codes in any form** ("nimbu irupathu" = NIMBU20). A wrong code ("nimbu thirty") is never ticked.
 
 ## Try it in 60 seconds
 
 1. Open the live link → **Try the demo**. A sample vlog script loads with a NimbuFresh brand segment (fictional brand).
-2. **Record →**, then allow the mic. Talk through the script in Hinglish. The screen follows your segment and ticks pointers.
-3. Skip the promo code. Hit stop: "Brand · NIMBU20 nahi bola".
-4. **Record a pickup**, say "code nimbu bees" → ✓. Then open the take log and tap **Share proof**.
+2. **Record →**, then allow the mic. Talk through the script in English or Tanglish. The screen follows your segment and ticks pointers.
+3. Skip the promo code. Hit stop: "Brand · NIMBU20 not said yet".
+4. **Record a pickup**, say "code nimbu irupathu" → ✓. Then open the take log and tap **Share proof**.
 
 No mic? On the home page, tap **See a finished sample take**. It needs no API calls.
 
@@ -36,9 +36,9 @@ The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 
 ## How it works
 
-- **Speech-to-text:** the browser connects directly to Deepgram Nova-3 (Hindi + English code-switching), or to ElevenLabs Scribe v3 Live, using a short-lived token from `/api/stt-token`. Audio is 16 kHz PCM from an AudioWorklet. Chrome's built-in speech recognition is the no-key fallback.
+- **Speech-to-text:** the browser connects directly to Deepgram Nova-3 (Tamil + English code-switching), or to ElevenLabs Scribe v3 Live, using a short-lived token from `/api/stt-token`. Audio is 16 kHz PCM from an AudioWorklet. Chrome's built-in speech recognition is the no-key fallback.
 - **Matcher** (`lib/match`):
-  - Normalisation: Devanagari → Latin, Hindi and English number words → digits ("ek sau ninyanve" → 199), spelling folds, an editable confusion table.
+  - Normalisation: Tamil script → Latin (Tamil is never shown in Tamil script), Tamil and English number words → digits ("irupathi anju" → 25, "nimbu irupathu" → NIMBU20), spelling folds, an editable confusion table.
   - Codes, URLs and names: a deterministic matcher with **digits are sacred**.
   - Talking points and the disclosure: Claude Haiku 5.5 judges them live. At stop, Claude Sonnet 5.5 runs a final pass.
   - **Every evidence quote is checked server-side to be an exact substring of the transcript.**

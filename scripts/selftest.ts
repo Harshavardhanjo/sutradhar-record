@@ -1,6 +1,6 @@
 // Unit checks for normalisation + exact matcher. Run: npm run selftest
 import { normalizedString } from "../lib/match/normalize";
-import { transliterate } from "../lib/match/translit";
+import { toLatin, transliterate } from "../lib/match/translit";
 import { CoverageEngine } from "../lib/match/engine";
 import { DEMO_ITEMS, DEMO_BRIEF, DEMO_SCRIPT } from "../lib/demo";
 import { isVerbatim } from "../lib/match/transcript";
@@ -14,12 +14,20 @@ function eq(a: unknown, b: unknown, label: string) {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}${ok ? "" : `\n     got ${JSON.stringify(a)}\n     exp ${JSON.stringify(b)}`}`);
 }
 
-eq(transliterate("नींबू"), "nimbu", "translit नींबू");
+eq(transliterate("नींबू"), "nimbu", "translit नींबू (Devanagari kept, free)");
+eq(toLatin("நிம்பு இருபது"), "nimbu irubadhu", "Tamil script → Latin");
+eq(toLatin("பண்ணுங்க"), "pannunga", "Tamil ங்க → nga");
+eq(toLatin("சக்கரை"), "sakkarai", "Tamil gemination stays hard");
 eq(transliterate("बीस"), "bis", "translit बीस");
 eq(transliterate("फ्रेश"), "fresh", "translit फ्रेश");
 eq(normalizedString("NIMBU20"), "nimbu 20", "code split");
 eq(normalizedString("nimbu twenty"), "nimbu 20", "english twenty");
-eq(normalizedString("nimbu bees"), "nimbu 20", "hindi bees");
+eq(normalizedString("nimbu irupathu"), "nimbu 20", "tamil irupathu");
+eq(normalizedString("irupathi anju"), "25", "tamil 25");
+eq(normalizedString("nooru"), "100", "tamil nooru");
+eq(normalizedString("irunooru aimbathu"), "250", "tamil 250");
+eq(normalizedString("rendu aayiram"), "2000", "tamil 2000");
+eq(normalizedString("do you use code"), "you use code".replace("you", "do you"), "english do is not a number");
 eq(normalizedString("Nimboo two zero"), "nimbu 20", "two zero + fold");
 eq(normalizedString("N I M B U 20"), "nimbu 20", "spelled letters");
 eq(normalizedString("double zero seven"), "007", "double zero");
@@ -31,9 +39,8 @@ eq(normalizedString("nineteen ninety nine"), "1999", "1999");
 eq(normalizedString("two thousand twenty five"), "2025", "2025");
 eq(normalizedString("nimbufresh.example/creator"), "nimbufresh . example / creator", "url");
 eq(normalizedString("nimbufresh dot example slash creator"), "nimbufresh . example / creator", "spoken url");
-eq(normalizedString("निम्बू बीस"), "nimbu 20", "devanagari code");
+eq(normalizedString("நிம்பு இருபது"), "nimbu 20", "tamil-script code");
 eq(normalizedString("saath"), "60", "saath=60 (not 7)");
-eq(normalizedString("saat"), "7", "saat=7");
 
 function run(text: string) {
   const e = new CoverageEngine({ items: DEMO_ITEMS });
@@ -41,17 +48,17 @@ function run(text: string) {
   e.addFinal({ id: "s", text, startMs: 0, endMs: words.length * 400, isFinal: true });
   return e.coverage;
 }
-eq(run("code hai nimbu bees, use karo")["promo"].status, "said", "promo via bees");
+eq(run("code nimbu irupathu use pannunga")["promo"].status, "said", "promo via irupathu");
 eq(run("code hai nimbu thirty use karo")["promo"].status, "maybe", "nimbu thirty → ?");
 eq(run("code hai nimbu 2 0 use karo")["promo"].status, "said", "nimbu 2 0");
 eq(run("code hai nimbu 200 use karo")["promo"].status, "maybe", "nimbu 200 → ?");
-eq(run("code hai nimbu bees, bees percent off")["promo"].status, "said", "comma breaks number run");
+eq(run("code nimbu irupathu, irupathu percent off")["promo"].status, "said", "comma breaks number run");
 eq(run("code nimbu twenty five use karo")["promo"].status, "maybe", "nimbu 25 → ? never ✓");
 eq(run("code nimbu double zero")["promo"].status, "maybe", "nimbu 00 → ?");
 eq(run("nimbu pani peete hain, bahut fresh lagta hai")["promo"].status, "missing", "no code → ✗");
 eq(run("nimbu pani peete hain")["brand"].status, "missing", "nimbu pani ≠ brand");
 eq(run("aaj ka sponsor hai Nimbu Fresh doston")["brand"].status, "said", "Nimbu Fresh brand");
-eq(run("नींबू फ्रेश बहुत अच्छा है")["brand"].status, "said", "devanagari brand");
+eq(run("நிம்பு ஃப்ரெஷ் ரொம்ப நல்லா இருக்கு")["brand"].status, "said", "tamil-script brand");
 eq(run("jao nimbufresh dot example slash creator pe")["url"].status, "said", "url said");
 eq(run("result guaranteed hai bhai")["no-guarantee"].status, "forbidden", "forbidden guaranteed");
 const c = run("code hai nimbu thirty use karo")["promo"];
@@ -85,11 +92,11 @@ const step = (t: string) => {
   said += " " + t;
   return id;
 };
-eq(step("aaj Delhi mein 44 degree hai aur main cricket practice ke liye nikal raha hoon"), "s1", "tracker: hook");
-step("subah 6 baje net practice hoti hai do ghante batting");
-eq(step("pichle hafte chakkar aa gaya tha dehydration se, coach ne bola salts zaroori hain"), "s2", "tracker: story");
-step("comment mein batao tumhara summer routine");
-eq(step("aur channel subscribe karo next week match day vlog aa raha hai"), "s4", "tracker: cta");
+eq(step("Chennai la innaikku 40 degree, naan cricket practice ku kelambitten"), "s1", "tracker: hook");
+step("morning 6 manikku net practice, rendu mani neram batting");
+eq(step("last week dizzy aayiduchu dehydration naala, coach sonnaru salts um mukkiyam"), "s2", "tracker: story");
+step("comment la sollunga unga summer routine");
+eq(step("channel subscribe pannunga next week match day vlog varudhu"), "s4", "tracker: cta");
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

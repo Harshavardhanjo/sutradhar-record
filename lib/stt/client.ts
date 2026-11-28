@@ -3,6 +3,14 @@
 // Scribe v3 Live, and the browser's Web Speech API as a no-key fallback.
 
 import type { TranscriptSegment, Word } from "../types";
+import { toLatin } from "../match/translit";
+
+/** Latin-script copy for display and matching; the provider's raw text is kept in rawText. */
+function latinize(s: TranscriptSegment): TranscriptSegment {
+  const text = toLatin(s.text);
+  if (text === s.text && !s.words?.some((w) => toLatin(w.w) !== w.w)) return s;
+  return { ...s, rawText: s.text, text, words: s.words?.map((w) => ({ ...w, w: toLatin(w.w) })) };
+}
 
 export type SttProvider = "deepgram" | "elevenlabs" | "webspeech" | "sim";
 
@@ -10,7 +18,7 @@ export interface SttSession {
   readonly provider: SttProvider;
   /** performance.now() when the first audio frame was sent (t=0 for segment times) */
   readonly startedAt: number;
-  start(stream: MediaStream, opts: { languageHint: "hi-en" | "en" | "hi" | string }): Promise<void>;
+  start(stream: MediaStream, opts: { languageHint: "ta-en" | "en" | "ta" | string }): Promise<void>;
   onPartial(cb: (seg: TranscriptSegment) => void): void;
   onFinal(cb: (seg: TranscriptSegment) => void): void;
   onError(cb: (msg: string) => void): void;
@@ -38,11 +46,13 @@ abstract class Base {
   onLevel(cb: (l: number) => void) {
     this.levelCbs.push(cb);
   }
-  protected emitPartial(s: TranscriptSegment) {
+  protected emitPartial(s0: TranscriptSegment) {
+    const s = latinize(s0);
     for (const c of this.partialCbs) c(s);
   }
-  protected emitFinal(s: TranscriptSegment) {
-    if (!s.text.trim()) return;
+  protected emitFinal(s0: TranscriptSegment) {
+    if (!s0.text.trim()) return;
+    const s = latinize(s0);
     this.finals.push(s);
     for (const c of this.finalCbs) c(s);
   }
@@ -365,7 +375,8 @@ class WebSpeechSession extends Base implements SttSession {
     // level meter only (Web Speech captures the mic itself)
     this.cap.start(stream, (_p, level) => this.emitLevel(level)).catch(() => {});
     const rec = new Ctor();
-    rec.lang = opts.languageHint === "hi" ? "hi-IN" : "en-IN";
+    // "ta" → Tamil (transliterated to Latin afterwards); Tanglish/English → en-IN
+    rec.lang = opts.languageHint === "ta" ? "ta-IN" : "en-IN";
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e) => {
@@ -458,26 +469,26 @@ export class SimSession extends Base implements SttSession {
 }
 
 export const SIM_TAKE = [
-  "Hey doston, welcome back.",
+  "Hey friends, welcome back.",
   "This video is sponsored by NimbuFresh.",
-  "Garmi mein main yeh peeta hoon, sugar-free hai aur electrolytes bhi hain summer heat ke liye.",
-  "Link description mein hai, nimbufresh dot example slash creator.",
-  "Chalo ab story pe aate hain.",
+  "Heat la naan idhu dhaan kudikkiren, it's sugar-free and it has electrolytes for summer heat.",
+  "Link description la irukku, nimbufresh dot example slash creator.",
+  "Seri, ippo story ku poalaam.",
 ];
 /** Follows the demo script (lib/demo.ts DEMO_SCRIPT), skipping one story pointer and the promo code. */
 export const SIM_SCRIPT_TAKE = [
-  "Doston Delhi mein aaj 44 degree hai, aur main cricket practice ke liye nikal raha hoon.",
-  "Aaj main dikhaunga ki is garmi mein main fit kaise rehta hoon.",
-  "Toh subah 6 baje net practice hoti hai, do ghante batting.",
-  "Pichle hafte practice mein mujhe chakkar aa gaya tha, dehydration ki wajah se.",
-  "Achha ek minute, this video is sponsored by NimbuFresh.",
-  "Practice ke baad main yeh peeta hoon, sugar-free hai aur electrolytes hain summer heat ke liye.",
-  "Link description mein hai, nimbufresh dot example slash creator.",
-  "Comment mein batao tumhara summer routine kya hai.",
-  "Aur channel subscribe karo, next week match day vlog aa raha hai.",
-  "Milte hain next video mein, tab tak hydrated raho.",
+  "Friends, Chennai la innaikku 40 degree, naan cricket practice ku kelambitten.",
+  "Indha heat la epdi fit ah irukken nu ungalukku kaattaren.",
+  "So morning 6 manikku net practice, rendu mani neram batting.",
+  "Last week practice la enakku dizzy aayiduchu, dehydration naala.",
+  "Okay one minute, this video is sponsored by NimbuFresh.",
+  "Practice mudinjadhum idhu kudikkiren, it's sugar-free and it has electrolytes for summer heat.",
+  "Link description la irukku, nimbufresh dot example slash creator.",
+  "Comment la sollunga unga summer routine enna.",
+  "Channel subscribe pannunga, next week match day vlog varudhu.",
+  "Next video la paakalam, adhu varaikkum hydrated ah irunga.",
 ];
-export const SIM_PICKUP = ["Aur haan, code NIMBU bees use karo, twenty percent off."];
+export const SIM_PICKUP = ["And yes, code NIMBU irupathu use pannunga, twenty percent off."];
 
 /** Create a session for the configured (or requested) provider. */
 export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {

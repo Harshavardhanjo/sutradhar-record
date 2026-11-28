@@ -10,7 +10,7 @@ Indian creators earn mostly from brand deals. Miss one mandatory line (a promo c
 
 Sutradhar Record is a voice-first record mode:
 - Paste or speak the brand brief. It pulls out every must-say line and every never-say claim, quoted verbatim from the brief.
-- Record naturally in Hinglish. A silent checklist ticks each line ✓ as you say it in your own words. "nimbu bees" counts as NIMBU20, but "nimbu thirty" never does.
+- Record naturally in English or Tanglish. A silent checklist ticks each line ✓ as you say it in your own words. "nimbu irupathu" counts as NIMBU20, but "nimbu thirty" never does.
 - Before you stop, it tells you what you missed. Record a 10-second pickup.
 - Your editor gets a take log with markers and the ASCI brand-section span. The brand gets a proof-of-delivery link with audio clips.
 

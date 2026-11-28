@@ -110,3 +110,90 @@ export function transliterate(input: string): string {
   flushA(false);
   return out;
 }
+
+// ---------------- Tamil → Latin ("Tanglish" spelling) ----------------
+// Readable romanisation for display and matching: inherent "a" unless pulli (்),
+// long vowels doubled (ஆ aa, ஈ ee, ஊ oo), ழ → zh. Matching then folds spelling anyway.
+
+const TA_CONS: Record<string, string> = {
+  "க": "k", "ங": "ng", "ச": "ch", "ஞ": "nj", "ட": "t", "ண": "n", "த": "th", "ந": "n",
+  "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l",
+  "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h", "ஶ": "sh",
+};
+const TA_VOWELS: Record<string, string> = {
+  "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e",
+  "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au",
+};
+const TA_MATRAS: Record<string, string> = {
+  "ா": "aa", "ி": "i", "ீ": "ee", "ு": "u", "ூ": "oo", "ெ": "e", "ே": "e", "ை": "ai",
+  "ொ": "o", "ோ": "o", "ௌ": "au", "ௗ": "au",
+};
+const TA_PULLI = "்";
+const TA_DIGITS: Record<string, string> = {
+  "௦": "0", "௧": "1", "௨": "2", "௩": "3", "௪": "4", "௫": "5", "௬": "6", "௭": "7", "௮": "8", "௯": "9",
+};
+const TAMIL = /[஀-௿]/;
+
+export function hasTamil(s: string): boolean {
+  return TAMIL.test(s);
+}
+
+// Tamil voicing, as people actually spell Tanglish: after a nasal (ம்ப → mb, ந்த → nd,
+// ங்க → ng, ஞ்ச → nj, ண்ட → nd) and between vowels (வீடியோ → veediyo, சக்கரை → sakkarai).
+const VOICED: Record<string, string> = { k: "g", ch: "s", t: "d", th: "dh", p: "b" };
+const AFTER_NASAL: Record<string, string> = { k: "g", ch: "j", t: "d", th: "d", p: "b", r: "dr" };
+
+export function transliterateTamil(input: string): string {
+  if (!hasTamil(input)) return input;
+  const chars = Array.from(input.normalize("NFC"));
+  let out = "";
+  let prevPulliCons = ""; // consonant just written with pulli (no vowel)
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (TA_CONS[c] !== undefined) {
+      let base = TA_CONS[c];
+      const prevIsVowel = /[aeiou]$/.test(out) && !prevPulliCons;
+      const wordStart = out === "" || /[^a-z]$/i.test(out);
+      const geminate = chars[i + 1] === TA_PULLI && chars[i + 2] === c; // க்க, ச்ச, ட்ட… stay hard
+      if (c === "ற" && prevPulliCons === "r") base = "tr"; // ற்ற → tr
+      else if (prevPulliCons === "ng" && base === "k") base = ""; // ங்க → ng
+      else if (prevPulliCons === "nj" && base === "ch") base = ""; // ஞ்ச → nj
+      else if (prevPulliCons && /^(m|n|ng|nj)$/.test(prevPulliCons) && AFTER_NASAL[base]) base = AFTER_NASAL[base];
+      else if (prevIsVowel && !geminate && VOICED[base]) base = VOICED[base];
+      else if (wordStart && c === "ச") base = "s";
+      if (c === "ற" && prevPulliCons === "r") out = out.slice(0, -1); // drop the first r of ற்ற
+      out += base;
+      prevPulliCons = "";
+      const next = chars[i + 1];
+      if (next === TA_PULLI) {
+        i++;
+        prevPulliCons = base === "dr" ? "r" : base;
+      } else if (next && TA_MATRAS[next] !== undefined) {
+        out += TA_MATRAS[next];
+        i++;
+      } else out += "a";
+      continue;
+    }
+    prevPulliCons = "";
+    if (TA_VOWELS[c] !== undefined) {
+      out += TA_VOWELS[c];
+      continue;
+    }
+    if (TA_DIGITS[c] !== undefined) {
+      out += TA_DIGITS[c];
+      continue;
+    }
+    if (c === "ஃ") {
+      out += "h";
+      continue;
+    }
+    if (TA_MATRAS[c] !== undefined || c === TA_PULLI) continue; // stray sign
+    out += c;
+  }
+  return out;
+}
+
+/** Any Indic script we know → Latin. Used for display AND matching (Tamil is never shown in Tamil script). */
+export function toLatin(s: string): string {
+  return transliterate(transliterateTamil(s));
+}

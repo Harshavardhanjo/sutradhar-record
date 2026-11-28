@@ -60,7 +60,10 @@ export type Word = { w: string; startMs: number; endMs: number; conf?: number };
 
 export type TranscriptSegment = {
   id: string;
+  /** Display/matching text: Indic scripts transliterated to Latin (Tamil is never shown in Tamil script). */
   text: string;
+  /** Exactly as the STT provider returned it, when it differs from `text`. */
+  rawText?: string;
   startMs: number;
   endMs: number;
   words?: Word[];

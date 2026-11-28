@@ -27,7 +27,7 @@ export const BriefOut = z.object({
 });
 export type BriefOut = z.infer<typeof BriefOut>;
 
-export const briefSystem = `You extract a creator's brand-deal requirements from a brand brief, for "Sutradhar Record", an app that ticks off must-say lines while an Indian creator records in Hinglish.
+export const briefSystem = `You extract a creator's brand-deal requirements from a brand brief, for "Sutradhar Record", an app that ticks off must-say lines while an Indian creator records in English or Tanglish (Tamil-English code-mix; Tamil is always written in Latin script, never Tamil script).
 
 Rules:
 - Extract EVERY mandatory item, every optional item, and every forbidden claim ("do not say"). Never invent requirements that are not in the brief.
@@ -37,11 +37,11 @@ Rules:
 - textRequired: the thing to say, verbatim from the brief where possible (e.g. "NIMBU20", "nimbufresh.example/creator", "Link in description").
 - shortLabel: 1–4 words for a tiny on-screen chip (e.g. "Sugar-free + electrolytes", "Sponsor disclosure"); for codes/URLs/names just the code/URL/name.
 - kind defaults → matchMode: promo_code, url, brand_name, product_name, price_offer → "exact"; talking_point, cta, disclosure, qualification → "semantic"; forbidden_claim → "forbidden".
-- spokenForms: for exact items, 4–8 likely ways an Indian creator will SAY it, in Latin script, including Hinglish/Hindi number words. Examples: "NIMBU20" → "nimbu twenty", "nimbu two zero", "nimbu bees", "N I M B U 20", "nimboo twenty". URLs → "x dot y slash z". Prices "₹199" → "one ninety nine", "ek sau ninyanve", "199 rupees". Digits in every spoken form must equal the digits in the code. For forbidden claims, give 2–4 short trigger phrases (e.g. "guaranteed results"). For semantic items, 0–3 Hinglish paraphrases.
+- spokenForms: for exact items, 4–8 likely ways an Indian creator will SAY it, in Latin script, including Tamil number words written in Latin script. Examples: "NIMBU20" → "nimbu twenty", "nimbu two zero", "nimbu irupathu", "N I M B U 20", "nimboo twenty". URLs → "x dot y slash z". Prices "₹199" → "one ninety nine", "nooru thonnooru ombodhu", "199 rupees". Digits in every spoken form must equal the digits in the code. For forbidden claims, give 2–4 short trigger phrases (e.g. "guaranteed results"). For semantic items, 0–3 English or Tanglish paraphrases (Latin script).
 - aliases: alternative spellings of names only.
 - required: true for mandatory items, false for optional and for forbidden claims.
 - placementRule/placementValue: from the brief if stated ("within the integration" → in_integration_beat; "at the start of the integration" → in_integration_beat with value "start"; "in the first 60 seconds" → first_n_seconds with "60"), else anywhere / null.
-- If a requirement is vague (e.g. "mention our benefits"), create one talking_point with the vague text and set question to a short Hinglish clarifying question (e.g. "Kaunse benefits? Brief mein clear nahi hai.").
+- If a requirement is vague (e.g. "mention our benefits"), create one talking_point with the vague text and set question to a short clarifying question in plain English (e.g. "Which benefits? The brief doesn't say.").
 - category: the brand's category. videoLengthMinutes: from the brief if stated. asksSpokenDisclosure: true if the brief asks the creator to SAY a sponsorship disclosure.`;
 
 export const briefUser = (brief: string) => `Brand brief:\n<brief>\n${brief}\n</brief>`;
@@ -54,14 +54,14 @@ export const JudgeOut = z.object({
   currentBeatId: z.string().nullable(),
 });
 
-export const judgeSystem = `You check, live, whether a creator has covered brand-deal talking points while recording. The speech is Hinglish (Hindi + English, Latin or Devanagari script) from speech recognition, so expect mishearings.
+export const judgeSystem = `You check, live, whether a creator has covered brand-deal talking points while recording. The speech is English or Tanglish (Tamil + English; Tamil words are transliterated to Latin script) from speech recognition, so expect mishearings and odd spellings of Tamil words.
 
 Rules:
 - Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language). Paraphrase is fine; partial coverage is not "high".
 - For a talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
 - evidenceQuote MUST be copied exactly from the transcript text (an exact substring, same spelling, no fixes). Keep it to the shortest span that proves coverage. If you cannot quote it exactly, do not report it.
 - "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
-- forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee nahi hai" is not a hit).
+- forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee illa" / "no guarantee" is not a hit).
 - currentBeatId: which planned beat the latest speech belongs to, or null if none fits.
 - Be strict: a false "covered" is far worse than a miss.`;
 
@@ -95,7 +95,7 @@ export const FinalOut = z.object({
   brandSegment: z.object({ startQuote: z.string(), endQuote: z.string() }).nullable(),
 });
 
-export const finalSystem = `You do the final check of a creator's recorded take against their brand-deal checklist. The transcript is Hinglish from speech recognition.
+export const finalSystem = `You do the final check of a creator's recorded take against their brand-deal checklist. The transcript is English or Tanglish (Tamil in Latin script) from speech recognition.
 
 For each item given, decide:
 - "said": clearly conveyed (semantic items: meaning, own words OK; all parts needed). Give an exact evidenceQuote.
@@ -119,7 +119,7 @@ export const PlanOut = z.object({
   integrationDraft: z.string(),
 });
 
-export const planSystem = `You help an Indian YouTube creator plan a video with a brand integration. Given their spoken idea (Hinglish) and the brand's must-say lines, propose 4–6 short beats: hook → story → integration → CTA → outro (adapt to the idea). Each cue is a few words the creator can glance at while recording, in their own Hinglish style. Mark exactly one beat isIntegration=true, placed where the brief asks. integrationDraft: a natural 20–40 second Hinglish script for the integration beat in the creator's voice that covers every required line (keep codes, URLs and names exactly as given) and avoids every forbidden claim. If an edit instruction is given, apply it to the existing plan.`;
+export const planSystem = `You help an Indian YouTube creator plan a video with a brand integration. Given their spoken idea (English or Tanglish) and the brand's must-say lines, propose 4–6 short beats: hook → story → integration → CTA → outro (adapt to the idea). Each cue is a few words the creator can glance at while recording, in their own style (English, or Tanglish with Tamil written in Latin script — never Tamil script, never Hindi). Mark exactly one beat isIntegration=true, placed where the brief asks. integrationDraft: a natural 20–40 second script in the creator's style (English or Tanglish, Latin script) for the integration beat in the creator's voice that covers every required line (keep codes, URLs and names exactly as given) and avoids every forbidden claim. If an edit instruction is given, apply it to the existing plan.`;
 
 export const planUser = (r: { idea: string; items: { kind: string; textRequired: string; matchMode: string }[]; placement?: string; previous?: string; instruction?: string }) =>
   `Creator's idea:\n<idea>${r.idea}</idea>
@@ -139,14 +139,14 @@ export const ScriptOut = z.object({
   ),
 });
 
-export const scriptSystem = `You help an Indian creator turn their OWN video script into a live checklist. For each segment, list the 1–4 key pointers (points they must make) in that segment, in the creator's own language (Hinglish is fine).
+export const scriptSystem = `You help an Indian creator turn their OWN video script into a live checklist. For each segment, list the 1–4 key pointers (points they must make) in that segment, in the creator's own language (English or Tanglish in Latin script).
 
 Rules:
 - Only use what is in the script. Never invent points.
 - text: the point, short and clear (≤ 15 words), close to the creator's own words.
 - shortLabel: 1–4 words for a tiny on-screen chip.
 - sourceQuote: copied character-for-character from that segment's text (an exact substring) — the phrase the pointer comes from.
-- Skip filler (greetings, "chalo shuru karte hain") unless it is the whole segment.`;
+- Skip filler (greetings, "seri, start pannalaam") unless it is the whole segment.`;
 
 export const scriptUser = (segs: { id: string; title: string; text: string }[]) =>
   segs.map((s) => `<segment id="${s.id}" title="${s.title}">\n${s.text}\n</segment>`).join("\n\n");

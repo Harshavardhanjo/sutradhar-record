@@ -2,7 +2,7 @@
 // spoken forms. Output tokens remember which raw words they came from, so every
 // match can be mapped back to a verbatim evidence quote and a timestamp.
 
-import { transliterate } from "./translit";
+import { toLatin } from "./translit";
 
 export type NToken = {
   /** normalised token text */
@@ -75,6 +75,29 @@ const HI_LIST: [number, string[]][] = [
   [95, ["pachanave", "pachaanave"]], [96, ["chhiyanave", "chhiyaanave"]], [97, ["sattanave", "sattaanave"]],
   [98, ["atthanave", "atthaanave"]], [99, ["ninyanve", "ninyaanve", "ninyanave", "ninyaanave", "ninanve"]],
 ];
+// Tamil 0–99 essentials (romanised, common spellings). Tens also have a "-thi" combining form
+// (irupathi anju = 25). Hundreds 200–900 are single words.
+const TA_LIST: [number, string[]][] = [
+  [0, ["poojyam", "suzhiyam", "sunyam"]],
+  [1, ["onnu", "ondru", "onru", "oru"]], [2, ["rendu", "irandu", "randu"]], [3, ["moonu", "moondru", "munu", "munru"]],
+  [4, ["naalu", "nalu", "naangu", "nangu"]], [5, ["anju", "ainthu", "aindhu", "anji"]], [6, ["aaru"]],
+  [7, ["ezhu", "elu", "yezhu"]], [8, ["ettu", "yettu"]], [9, ["ombodhu", "onbathu", "onbadhu", "ompathu", "onpathu"]],
+  [10, ["pathu", "paththu", "padhu"]], [11, ["pathinonnu", "padhinonnu", "pathinondru"]], [12, ["pannendu", "panirendu", "pannirandu"]],
+  [13, ["pathimoonu", "padhimoonu", "pathimundru"]], [14, ["pathinaalu", "padhinaalu", "pathinangu"]], [15, ["pathinanju", "padhinanju", "pathinainthu"]],
+  [16, ["pathinaaru", "padhinaaru"]], [17, ["pathinezhu", "padhinezhu"]], [18, ["pathinettu", "padhinettu"]],
+  [19, ["pathombodhu", "patthonpathu", "pathonbathu"]],
+  [20, ["irupathu", "irubathu", "irupadhu", "irubadhu", "irupathi", "irubathi"]],
+  [30, ["muppathu", "muppadhu", "muppathi"]], [40, ["naarpathu", "naapathu", "narpadhu", "naarpathi"]],
+  [50, ["aimbathu", "aimpathu", "ambadhu", "aimbadhu", "aimbathi"]], [60, ["arupathu", "aruvadhu", "arubadhu", "arupathi"]],
+  [70, ["ezhupathu", "ezhubadhu", "elupadhu", "ezhupathi"]], [80, ["enbathu", "enpathu", "embadhu", "enbathi"]],
+  [90, ["thonnooru", "thonnuru", "thonnuthu", "thonnoothi"]],
+];
+const TA_HUNDREDS: [number, string[]][] = [
+  [100, ["nooru", "nuru", "nootru", "nootri"]], [200, ["irunooru", "irunootru"]], [300, ["munnooru", "munnootru"]],
+  [400, ["naanooru", "nanooru"]], [500, ["ainooru", "ainnooru"]], [600, ["arunooru"]], [700, ["ezhunooru"]],
+  [800, ["ennooru"]], [900, ["tholaayiram", "tholayiram"]],
+];
+
 const HI_MULT_LIST: [number, string[]][] = [
   [100, ["sau"]],
   [1000, ["hazar", "hazaar", "hajar", "hajaar"]],
@@ -88,8 +111,16 @@ const HI_SMALL = new Map<string, number>();
 for (const [n, ws] of HI_LIST) for (const w of ws) if (!HI_SMALL.has(hiKey(w))) HI_SMALL.set(hiKey(w), n);
 const HI_MULT = new Map<string, number>();
 for (const [n, ws] of HI_MULT_LIST) for (const w of ws) HI_MULT.set(hiKey(w), n);
+// Tamil takes priority over Hindi on key collisions (English + Tanglish is the primary target).
+for (const [n, ws] of TA_LIST) for (const w of ws) HI_SMALL.set(hiKey(w), n);
+const TA_HUNDRED = new Map<string, number>();
+for (const [n, ws] of TA_HUNDREDS) for (const w of ws) TA_HUNDRED.set(hiKey(w), n);
+TA_HUNDRED.set(hiKey("aayiram"), 1000);
+TA_HUNDRED.set(hiKey("ayiram"), 1000);
+// Hindi words that are also everyday English words — never read them as numbers.
+for (const w of ["do", "sat", "tin", "char", "so", "no", "oru"]) HI_SMALL.delete(hiKey(w));
 
-type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" };
+type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" | "hundreds" };
 
 function numberValue(orig: string): NumVal | null {
   if (orig in EN_SMALL) {
@@ -98,6 +129,10 @@ function numberValue(orig: string): NumVal | null {
   }
   if (orig in EN_MULT) return { v: EN_MULT[orig], kind: "mult" };
   const k = hiKey(orig);
+  if (TA_HUNDRED.has(k)) {
+    const v = TA_HUNDRED.get(k)!;
+    return v === 1000 ? { v, kind: "mult" } : { v, kind: "hundreds" };
+  }
   if (HI_MULT.has(k)) return { v: HI_MULT.get(k)!, kind: "mult" };
   if (HI_SMALL.has(k)) {
     const v = HI_SMALL.get(k)!;
@@ -149,7 +184,7 @@ function splitWord(word: string, idx: number): Piece[] {
 
 const SPOKEN_SYMBOLS: Record<string, string> = {
   dot: ".", daat: ".", slash: "/", forwardslash: "/",
-  rs: "rupees", rupee: "rupees", rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees",
+  rs: "rupees", rupee: "rupees", rooba: "rupees", ruba: "rupees", rubai: "rupees", roobai: "rupees", rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees",
   percentage: "percent", pratishat: "percent", parsent: "percent",
 };
 
@@ -162,7 +197,7 @@ export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEF
   // 1–2: lowercase + transliterate, split into pieces
   let pieces: Piece[] = [];
   rawWords.forEach((rw, i) => {
-    const w = transliterate(rw).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+    const w = toLatin(rw).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
     pieces.push(...splitWord(w, i));
   });
   pieces = pieces.map((p) => ({ ...p, t: SPOKEN_SYMBOLS[p.t] ?? p.t }));
@@ -258,6 +293,18 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
           part = 0;
           last = "thousand";
         }
+        continue;
+      }
+      if (nv.kind === "hundreds") {
+        // Tamil "irunooru" (200) etc.: behaves like "<n> hundred"
+        if (open && last === "thousand") {
+          part = nv.v;
+        } else {
+          flush();
+          open = true;
+          part = nv.v;
+        }
+        last = "hundred";
         continue;
       }
       const v = nv.v;

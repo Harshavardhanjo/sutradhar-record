@@ -283,7 +283,7 @@ function Recorder() {
     try {
       const sess = sim
         ? new SimSession(parentTake ? SIM_PICKUP : scriptMode ? SIM_SCRIPT_TAKE : SIM_TAKE)
-        : await createSttSession({ keyterms: keytermsFor(items), languageHint: "hi-en" });
+        : await createSttSession({ keyterms: keytermsFor(items), languageHint: "ta-en" });
       setProvider(sess.provider);
       sess.onPartial((seg) => {
         setPartial(seg.text);
@@ -307,7 +307,7 @@ function Recorder() {
       });
       sess.onLevel((l) => setLevel(l));
       sess.onError((m) => setSttError(m));
-      await sess.start(s, { languageHint: "hi-en" });
+      await sess.start(s, { languageHint: "ta-en" });
       stt.current = sess;
     } catch (err) {
       setSttError(`${(err as Error).message}. Recording continues, but lines can't be ticked live.`);
@@ -469,7 +469,7 @@ function Recorder() {
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
           <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
-            {health.stt === "webspeech" && "Using the browser's built-in speech recognition (less accurate for Hinglish). "}
+            {health.stt === "webspeech" && "Using the browser's built-in speech recognition (less accurate for Tamil-English). "}
             {!health.llm && "Meaning-based lines can't be checked right now — only codes, links and names will tick."}
           </p>
         )}
@@ -553,7 +553,7 @@ function Recorder() {
       {phase === "setup" && permReady === false && (
         <div className="absolute inset-0 z-20 flex items-end bg-black/80">
           <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom">
-            <p className="text-xl font-bold">Mic &amp; camera chahiye</p>
+            <p className="text-xl font-bold">Mic &amp; camera needed</p>
             <ul className="space-y-2 text-sm text-zinc-300">
               <li>🎙 <b>Mic</b> — so Sutradhar can hear you and tick off each paid line live. Audio is sent for transcription only.</li>
               <li>🎥 <b>Camera</b> — to record your video. The video stays on this phone; it is never uploaded.</li>
@@ -646,7 +646,7 @@ function StopCard({
         {all ? (
           <div className="space-y-1">
             <p className="text-2xl font-bold text-emerald-400">✓ All paid lines covered</p>
-            <p className="text-sm text-zinc-400">Sab bol diya. {checking ? "Double-checking the full take…" : ""}</p>
+            <p className="text-sm text-zinc-400">Everything said. {checking ? "Double-checking the full take…" : ""}</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -662,7 +662,7 @@ function StopCard({
                     <div>
                       <p className="font-semibold">
                         {segTitle(i) && <span className="mr-1 text-xs font-normal text-zinc-400">{segTitle(i)} ·</span>}
-                        {shortLabel(i)} <span className="text-sm font-normal text-zinc-400">{c?.status === "maybe" ? "— unclear" : "nahi bola"}</span>
+                        {shortLabel(i)} <span className="text-sm font-normal text-zinc-400">{c?.status === "maybe" ? "— unclear" : "not said yet"}</span>
                       </p>
                       {c?.reason && <p className="text-xs text-zinc-400">{c.reason}</p>}
                     </div>

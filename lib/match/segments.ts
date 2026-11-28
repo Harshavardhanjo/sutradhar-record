@@ -6,7 +6,7 @@ import type { Beat, MustSayItem } from "../types";
 import { normalizeText } from "./normalize";
 
 const STOP = new Set(
-  "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just".split(" "),
+  "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just la ku nu um ah dhaan thaan naan nee enna idhu adhu indha andha oru irukku seri so friends guys".split(" "),
 );
 
 function tokens(s: string): string[] {

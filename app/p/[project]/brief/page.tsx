@@ -58,7 +58,7 @@ export default function BriefPage() {
 
   const extract = async () => {
     if (text.trim().length < 20) {
-      setError("Brief bahut chhota hai — paste the full brief.");
+      setError("The brief looks too short — paste the full brief.");
       return;
     }
     setError(null);
@@ -135,7 +135,7 @@ export default function BriefPage() {
       {tab === "voice" && (
         <Card className="space-y-3">
           <p className="text-sm text-zinc-300">
-            Bol do jo brand ne bola hai — e.g. <em>&ldquo;brand ne bola hai ki NIMBU20 code bolna hai, aur sugar-free mention karna hai…&rdquo;</em>
+            Just say what the brand asked for — e.g. <em>&ldquo;brand sonnanga NIMBU20 code sollanum, sugar-free nu mention pannanum…&rdquo;</em>
           </p>
           <VoiceInput
             label="Speak the brief"

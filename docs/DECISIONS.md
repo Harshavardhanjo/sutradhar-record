@@ -147,3 +147,35 @@ Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_sid
 - **Stop card and take log** show which segment each missed or covered pointer belongs to.
 - **Demo** is now a Hinglish vlog script (Hook, Story, Brand ★ NimbuFresh, CTA, Outro) with the NimbuFresh must-says in the brand segment.
 - **Verified in sim mode, locally:** the tracker followed all 5 segments in order. The skipped story pointer and NIMBU20 were flagged when leaving those segments and on the stop card.
+
+## 2026-11-28 (night): Language switch to English + Tanglish (user request)
+**User request:** "I'm not comfortable with Hindi… English and Tamil if possible… you can write Tamil in English." The target is English plus Tamil-English code-mix ("Tanglish"). **Tamil is always shown in Latin script, never Tamil script.** Hindi is no longer the default.
+
+**Speech-to-text** (docs checked 28 Nov):
+- **Deepgram Nova-3 stays the default.** Tamil (`ta`) is in both the Nova-3 monolingual list and the 55-language `language=multi` code-switching list, and `language_hint` biases toward a language. The output script for Tamil isn't stated in the docs.
+  - New default hint `ta-en` → `language=multi&language_hint=ta&language_hint=en`. `en` → English only; `ta` → Tamil only.
+- **ElevenLabs Scribe v3 Live** lists Tamil for batch; realtime Tamil isn't stated. `multilang_mode` writes "each language in its own script", so Tamil would come out in Tamil script; we transliterate.
+- **Sarvam saaras:v4 streaming** supports `ta-IN` and a `codemix`/`translit` mode, but there is no browser-safe token (header key only). It would need a relay server. Not built; noted as the upgrade path if Deepgram's Tanglish is weak on real phones.
+- **Web Speech fallback:** `en-IN` for Tanglish and English, `ta-IN` for Tamil-only.
+
+**Transliteration:**
+- New Tamil → Latin mapper (`transliterateTamil` in `lib/match/translit.ts`), giving Tanglish-style spelling:
+  - inherent "a" unless the pulli (்) mark is present;
+  - long vowels doubled;
+  - ழ → zh;
+  - voicing after nasals and between vowels (நிம்பு → nimbu, வீடியோ → veediyo, பண்ணுங்க → pannunga);
+  - doubled consonants stay hard (சக்கரை → sakkarai).
+- The STT client transliterates every partial and final **at intake** (`latinize`). The display text, matching and evidence quotes are all Latin, so the verbatim rule holds on the stored transcript. The provider's original text is kept in `rawText`.
+
+**Numbers:** Tamil number words added:
+- 0–19 and tens, with "-thi" combining forms (irupathi anju = 25);
+- nooru (100), irunooru…tholaayiram (200–900), aayiram (1000);
+- the hundreds words behave like "<n> hundred".
+- Hindi words that are also common English words (do, sat, tin, char, so, no) are no longer read as numbers. The rest of the Hindi lexicon stays (it's free).
+- Tamil wins on key collisions.
+
+**Copy and content switched to English with light Tanglish:** UI microcopy, every LLM prompt (spoken forms now use Tamil number words in Latin script), the demo script and seed, the sample take, the sim scripts, and the 10 eval clips. Clip 09 is now Tamil-dominant, in Tamil script. Segment-tracker stopwords now include common Tamil fillers (la, ku, nu, um, dhaan, …).
+
+**Known limits:**
+- Merged Tamil compounds written as one word (e.g. "irubaththanju") are not parsed as numbers. Separate words are ("irupathi anju").
+- Real Tanglish STT quality is untested on a phone.

@@ -69,11 +69,12 @@ export async function mintDeepgram(keyterms: string[], languageHint: string, mod
     channels: "1",
   });
   if (languageHint === "en") p.set("language", "en");
-  else if (languageHint === "hi") p.set("language", "hi");
+  else if (languageHint === "ta") p.set("language", "ta");
   else {
+    // Code-switching (Nova-3 multi includes Tamil). Default: Tamil + English ("ta-en").
     p.set("language", "multi");
-    p.append("language_hint", "hi");
-    p.append("language_hint", "en");
+    const hints = languageHint === "hi-en" ? ["hi", "en"] : ["ta", "en"];
+    for (const h of hints) p.append("language_hint", h);
   }
   for (const k of keyterms) p.append("keyterm", k);
   return { provider: "deepgram" as const, token, scheme, url: `wss://api.deepgram.com/v1/listen?${p}` };

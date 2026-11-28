@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     const cfg = sttConfig();
     const provider = body.provider && cfg.available.includes(body.provider) ? body.provider : cfg.provider;
     const keyterms = cleanKeyterms(body.keyterms);
-    const lang = body.languageHint ?? "hi-en";
+    const lang = body.languageHint ?? "ta-en";
     if (provider === "deepgram") return Response.json(await mintDeepgram(keyterms, lang, body.mode === "key" ? "key" : "grant"));
     if (provider === "elevenlabs") return Response.json(await mintElevenLabs(keyterms, lang));
     return Response.json({ provider: "webspeech" });

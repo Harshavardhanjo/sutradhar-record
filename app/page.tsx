@@ -39,8 +39,8 @@ export default function Home() {
         <h1 className="text-3xl font-bold leading-tight">Your script, live while you shoot.</h1>
         <p className="text-zinc-300">
           Paste or speak your script. While you record, Sutradhar follows which segment you&apos;re in and ticks off each pointer as you say it, in
-          your own words. Hinglish chalega. Before you stop, it warns you:{" "}
-          <em className="text-amber-200">&ldquo;promo code abhi tak nahi bola.&rdquo;</em>
+          your own words — English or Tanglish. Before you stop, it warns you:{" "}
+          <em className="text-amber-200">&ldquo;you haven&apos;t said the promo code yet.&rdquo;</em>
         </p>
       </header>
 

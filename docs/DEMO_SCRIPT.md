@@ -12,11 +12,11 @@
    Each segment shows its pointers. The brand segment carries the brand's must-says (NimbuFresh, sugar-free + electrolytes, NIMBU20, link in description, the URL, the sponsor disclosure), and the never-says are attached too.
 
    Say: *"My script, my pointers. I decide where the brand goes."*
-2. Tap **Record →**, allow the mic and camera, and hit the red button. Talk through the script naturally in Hinglish. Point out:
+2. Tap **Record →**, allow the mic and camera, and hit the red button. Talk through the script naturally in English or Tanglish. Point out:
    - The big card shows **"Now · Hook"** and follows you to **Story**, **Brand** and **CTA** as you talk. Nothing is tapped.
    - Pointers tick ✓ as you say them in your own words. Codes and names pulse **"…"** the moment they're heard.
    - **Skip one story pointer and the promo code on purpose.** When you move on, the segment turns **!**, with a silent note: "Story: 1 pointer not said".
-3. Hit **Stop**. The card shows "2 lines missing: Story · Coach ne bola… / Brand · NIMBU20 nahi bola". Tap **Record a pickup**, say "code NIMBU bees use karo", and stop. NIMBU20 turns ✓.
+3. Hit **Stop**. The card shows "2 lines missing: Story · Coach sonnaru… / Brand · NIMBU20 not said yet". Tap **Record a pickup**, say "code NIMBU irupathu use pannunga", and stop. NIMBU20 turns ✓.
 4. Open the take log. Show:
    - the timeline with segments and the amber **brand section** span;
    - the evidence quotes with timestamps;

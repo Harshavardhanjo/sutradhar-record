@@ -11,7 +11,7 @@ Mandatory:
 2. Mention that NimbuFresh is "sugar-free" and has "electrolytes for summer heat".
 3. Promo code: NIMBU20 for 20% off — must be said clearly within the integration.
 4. Call to action: "Link in description" — direct viewers to nimbufresh.example/creator.
-5. Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Hindi equivalent).
+5. Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Tamil equivalent).
 
 Do NOT say:
 - That it cures dehydration or any medical condition.
@@ -26,7 +26,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     kind: "brand_name",
     textRequired: "NimbuFresh",
     matchMode: "exact",
-    spokenForms: ["nimbu fresh", "nimboo fresh", "नींबू फ्रेश"],
+    spokenForms: ["nimbu fresh", "nimboo fresh", "நிம்பு ஃப்ரெஷ்"],
     aliases: ["Nimbu Fresh"],
     required: true,
     sourceQuote: 'Say the brand name "NimbuFresh" at least once.',
@@ -50,12 +50,12 @@ export const DEMO_ITEMS: MustSayItem[] = [
     spokenForms: [
       "nimbu twenty",
       "nimbu two zero",
-      "nimbu bees",
+      "nimbu irupathu",
       "N I M B U 20",
       "nimboo twenty",
       "nimbu 20",
       "code nimbu twenty",
-      "निम्बू बीस",
+      "நிம்பு இருபது",
     ],
     aliases: [],
     placement: { rule: "in_integration_beat" },
@@ -68,7 +68,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Link in description",
     textRequired: "Link in description",
     matchMode: "semantic",
-    spokenForms: ["link description mein hai", "link neeche description mein"],
+    spokenForms: ["link description la irukku", "description la link irukku"],
     aliases: [],
     required: true,
     sourceQuote: 'Call to action: "Link in description"',
@@ -89,11 +89,11 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Sponsor disclosure",
     textRequired: "This video is sponsored by NimbuFresh",
     matchMode: "semantic",
-    spokenForms: ["yeh video NimbuFresh ne sponsor kiya hai", "is video ke sponsor hain NimbuFresh"],
+    spokenForms: ["indha video NimbuFresh sponsor pannirukaanga", "indha video oda sponsor NimbuFresh"],
     aliases: [],
     placement: { rule: "in_integration_beat", value: "start" },
     required: true,
-    sourceQuote: 'Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Hindi equivalent).',
+    sourceQuote: 'Spoken disclosure at the start of the integration: "This video is sponsored by NimbuFresh" (or Tamil equivalent).',
   },
   {
     id: "no-cure",
@@ -101,7 +101,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
     short: "Cures dehydration",
     textRequired: "That it cures dehydration or any medical condition",
     matchMode: "forbidden",
-    spokenForms: ["cures dehydration", "dehydration cure", "cure kar deta", "dehydration theek kar deta"],
+    spokenForms: ["cures dehydration", "dehydration cure", "dehydration cure pannum", "cure pannum", "dehydration sari pannum"],
     aliases: [],
     required: false,
     sourceQuote: "That it cures dehydration or any medical condition.",
@@ -143,8 +143,8 @@ export const DEMO_ITEMS: MustSayItem[] = [
 ];
 
 export const DEMO_BEATS: Beat[] = [
-  { id: "hook", title: "Hook", cue: "Garmi ka scene — why you're sweating today" },
-  { id: "story", title: "Story", cue: "The cricket match / commute story" },
+  { id: "hook", title: "Hook", cue: "The heat — why you're sweating today" },
+  { id: "story", title: "Story", cue: "The cricket practice story" },
   { id: "integration", title: "Integration", cue: "Sponsor line → sugar-free + electrolytes → NIMBU20 → link", isIntegration: true },
   { id: "cta", title: "CTA", cue: "Like, subscribe, link in description" },
   { id: "outro", title: "Outro", cue: "See you next week" },
@@ -152,20 +152,20 @@ export const DEMO_BEATS: Beat[] = [
 
 /** Demo creator script (script mode). The brand segment's must-says come from DEMO_ITEMS. */
 export const DEMO_SCRIPT = `HOOK:
-- Delhi mein 44 degree, aur main cricket practice ke liye nikal raha hoon
-- Aaj dikhaunga ki is garmi mein main fit kaise rehta hoon
+- Chennai la innaikku 40 degree, naan cricket practice ku kelambitten
+- Indha heat la epdi fit ah irukken nu kaattaren
 
 STORY:
-- Subah 6 baje net practice, 2 ghante batting
-- Pichle hafte practice mein chakkar aa gaya tha, dehydration ki wajah se
-- Coach ne bola paani ke saath salts bhi zaroori hain
+- Morning 6 manikku net practice, rendu mani neram batting
+- Last week practice la dizzy aayiduchu, dehydration naala
+- Coach sonnaru thanni kooda salts um mukkiyam
 
 BRAND (NimbuFresh):
-Yahan sponsor segment — brand ke must-says.
+Sponsor segment — the brand's must-says go here.
 
 CTA:
-- Comment mein batao tumhara summer routine kya hai
-- Channel subscribe karo, next week match day vlog aa raha hai
+- Comment la sollunga unga summer routine enna
+- Channel subscribe pannunga, next week match day vlog varudhu
 
 OUTRO:
-- Milte hain next video mein, tab tak hydrated raho`;
+- Next video la paakalam, adhu varaikkum hydrated ah irunga`;

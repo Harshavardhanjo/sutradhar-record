@@ -77,7 +77,7 @@ export default function ChecklistPage() {
 
       {project.questions && project.questions.length > 0 && (
         <Card className="space-y-1 border-amber-500/40 bg-amber-500/10">
-          <p className="text-sm font-semibold text-amber-200">Brief mein clear nahi hai:</p>
+          <p className="text-sm font-semibold text-amber-200">Not clear in the brief:</p>
           {project.questions.map((q, i) => (
             <p key={i} className="text-sm text-amber-100">
               • {q}

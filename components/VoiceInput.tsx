@@ -48,7 +48,7 @@ export function VoiceInput({
     }
     stream.current = m.stream;
     try {
-      const s = await createSttSession({ keyterms, languageHint: "hi-en" });
+      const s = await createSttSession({ keyterms, languageHint: "ta-en" });
       s.onPartial((seg) => setPartial(seg.text));
       s.onFinal((seg) => {
         setFinals((f) => [...f, seg]);
@@ -56,7 +56,7 @@ export function VoiceInput({
       });
       s.onLevel((l) => setLevel(l));
       s.onError((msg) => setError(msg));
-      await s.start(m.stream, { languageHint: "hi-en" });
+      await s.start(m.stream, { languageHint: "ta-en" });
       sess.current = s;
       setState("listening");
     } catch (e) {
@@ -75,7 +75,7 @@ export function VoiceInput({
     setState("idle");
     setPartial("");
     if (text) onText(text);
-    else setError("Kuch suna nahi — didn't catch anything. Try again, a little closer to the mic.");
+    else setError("Didn't catch anything. Try again, a little closer to the mic.");
   };
 
   const live = [...finals.map((f) => f.text), partial].join(" ").trim();
@@ -101,7 +101,7 @@ export function VoiceInput({
       </button>
       {hint && state === "idle" && !error && <p className="text-xs text-zinc-500">{hint}</p>}
       {(state === "listening" || state === "stopping") && (
-        <p className="min-h-6 rounded-lg bg-zinc-900 p-2 text-sm text-zinc-200">{live || <span className="text-zinc-500">Bolna shuru karo…</span>}</p>
+        <p className="min-h-6 rounded-lg bg-zinc-900 p-2 text-sm text-zinc-200">{live || <span className="text-zinc-500">Start speaking…</span>}</p>
       )}
       {error && <p className="text-sm text-red-300">{error}</p>}
     </div>

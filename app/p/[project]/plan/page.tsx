@@ -7,7 +7,7 @@ import { useProject } from "@/lib/store/local";
 import type { Beat } from "@/lib/types";
 
 const DEFAULT_BEATS: Beat[] = [
-  { id: "b1", title: "Hook", cue: "Pehle 10 second — why watch" },
+  { id: "b1", title: "Hook", cue: "First 10 seconds — why watch" },
   { id: "b2", title: "Story", cue: "Main story / first point" },
   { id: "b3", title: "Integration", cue: "Sponsor line → key claims → code → link", isIntegration: true },
   { id: "b4", title: "CTA", cue: "Like, subscribe, link in description" },
@@ -27,7 +27,7 @@ export default function PlanPage() {
   const run = async (instruction?: string) => {
     const theIdea = idea || project.idea || "";
     if (!theIdea.trim()) {
-      setError("Pehle video idea batao — type or speak it.");
+      setError("Tell us your video idea first — type or speak it.");
       return;
     }
     setBusy(true);
@@ -66,7 +66,7 @@ export default function PlanPage() {
         <textarea
           value={idea || project.idea || ""}
           onChange={(e) => setIdea(e.target.value)}
-          placeholder="e.g. Delhi ki garmi mein cricket practice vlog, 8 minute…"
+          placeholder="e.g. Chennai heat la cricket practice vlog, 8 minutes…"
           className="min-h-24 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-[15px] outline-none focus:border-amber-400"
         />
         <VoiceInput compact label="Speak your idea" onText={(t) => setIdea((x) => (x ? `${x} ${t}` : t))} />
@@ -97,7 +97,7 @@ export default function PlanPage() {
               <p className="whitespace-pre-wrap text-sm text-zinc-200">{project.integrationDraft}</p>
             </div>
           )}
-          <VoiceInput compact label="Edit by voice (e.g. “integration thoda chhota karo”)" onText={(t) => run(t)} />
+          <VoiceInput compact label="Edit by voice (e.g. “make the integration shorter”)" onText={(t) => run(t)} />
         </Card>
       )}
 
