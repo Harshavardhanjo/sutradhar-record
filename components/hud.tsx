@@ -31,6 +31,14 @@ export const pointerText = (i: MustSayItem) => (i.matchMode === "exact" ? i.text
 /** What the prompter shows for a point: a glanceable 2–4 word cue (codes, links and names exactly as written). */
 export const cueOf = (i: MustSayItem) => (i.matchMode === "exact" ? i.textRequired : i.short?.trim() || i.textRequired.split(/\s+/).slice(0, 4).join(" "));
 
+/** Brand lines in the order they're usually said (disclosure first); own points keep their script order. */
+const SAY_ORDER: Record<string, number> = { disclosure: 0, brand_name: 1, talking_point: 2, claim: 2, product_fact: 2, promo_code: 3, price: 3, cta: 4, url: 5, handle: 5, hashtag: 6 };
+export const inSayOrder = <T extends MustSayItem>(items: T[]) =>
+  items
+    .map((i, k) => ({ i, k }))
+    .sort((a, b) => (SAY_ORDER[a.i.kind] ?? 2) - (SAY_ORDER[b.i.kind] ?? 2) || a.k - b.k)
+    .map(({ i }) => i);
+
 type Tone = "say" | "brand" | "back" | "warn" | "done";
 const KICKER: Record<Tone, string> = {
   say: "bg-white/12 text-zinc-100",
@@ -197,7 +205,7 @@ function partInfo({ beats, items, coverage, partId }: Pick<PartHudProps, "beats"
   const idx = Math.max(0, beats.findIndex((b) => b.id === partId));
   const part = beats[idx];
   const next = beats[idx + 1];
-  const own = items.filter((i) => i.segmentId === partId);
+  const own = inSayOrder(items.filter((i) => i.segmentId === partId));
   const left = own.filter((i) => i.required && coverage[i.id]?.status !== "said");
   const done = own.filter((i) => coverage[i.id]?.status === "said").length;
   return { idx, part, next, own, left, done };

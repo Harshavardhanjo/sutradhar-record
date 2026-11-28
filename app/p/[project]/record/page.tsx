@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
-import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, partStatus, pointerText } from "@/components/hud";
+import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
@@ -392,6 +392,8 @@ function Recorder() {
     setLastFinal("");
     takeId.current = uuid();
     recStart.current = performance.now(); // provisional; reset when the recorder starts
+    tickDelays.current = []; // per take (was carrying ticks over from earlier takes)
+    setLastTick(null);
     const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
     tracker.current = scriptMode && !partMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
@@ -696,7 +698,7 @@ function Recorder() {
             className="h-28 w-28 rounded-full border-2 border-zinc-600 transition-transform"
             style={{ transform: `scale(${1 + Math.min(level * 3, 1.2)})` }}
           />
-          <p className="absolute bottom-1/3 text-sm text-zinc-500">Recording sound only</p>
+          {phase !== "setup" && <p className="absolute bottom-1/3 text-sm text-zinc-500">Recording sound only</p>}
         </div>
       )}
 
@@ -727,7 +729,7 @@ function Recorder() {
           </span>
         </div>
         {partMode && partId ? (
-          <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} partId={partId} live={isLive} elapsedMs={elapsed} />
+          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} partId={partId} live={isLive} elapsedMs={elapsed} />
         ) : scriptMode && (!canShootParts || oneTake) ? (
           <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
@@ -764,7 +766,7 @@ function Recorder() {
       <div className="flex-1" />
 
       {/* bottom: beat cue + transcript + controls */}
-      <div className="relative z-10 space-y-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-8 safe-bottom">
+      <div className="relative z-10 max-h-[78dvh] space-y-2 overflow-y-auto bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-8 safe-bottom">
         {isLive && !parentTake && !scriptMode && project.beats.length > 0 && (
           <div className="flex items-center gap-2 text-sm">
             {drifting && <span className="rounded-full bg-amber-500/30 px-2 py-0.5 text-xs text-amber-100">drifting</span>}
@@ -782,8 +784,60 @@ function Recorder() {
           </p>
         )}
 
+        {isLive && (
+          <div className="flex justify-end">
+            <button className="text-xs text-zinc-400" onClick={() => setShowWords((s) => !s)}>
+              {showWords ? "Hide what it hears" : "Show what it hears"}
+            </button>
+          </div>
+        )}
+
+        {phase === "setup" && permReady !== false && !(canShootParts && !partId && !oneTake) && !mediaError && (
+          <PreShootCheck
+            project={project}
+            partId={partMode ? partId : null}
+            framing={
+              audioOnly
+                ? { status: "ok", text: "Sound only" }
+                : sim && !framingTest
+                  ? { status: "ok", text: "Simulated camera" }
+                  : !framingOn
+                    ? { status: "ok", text: "Framing tips are off" }
+                    : framingCue
+                      ? { status: "warn", text: framingCue.text }
+                      : faceSeen
+                        ? { status: "ok", text: "You're well framed" }
+                        : { status: "wait", text: "Looking for your face…" }
+            }
+            light={audioOnly ? { status: "ok", text: "Sound only" } : sim && !framingTest ? { status: "ok", text: "Simulated camera" } : light}
+            sound={sound}
+            micAsleep={micAsleep}
+            onWakeMic={() => meterRef.current?.resume()?.then(() => setMicAsleep(false))}
+          />
+        )}
+        <div className="flex items-center justify-center pb-2">
+          {phase === "setup" && (
+            <button
+              onClick={start}
+              disabled={!!mediaError && !stream.current}
+              aria-label="Start recording"
+              className="h-20 w-20 rounded-full border-4 border-white bg-red-600 shadow-lg active:scale-95 disabled:opacity-40"
+            />
+          )}
+          {isLive && (
+            <button onClick={stop} aria-label="Stop recording" className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-white bg-transparent active:scale-95">
+              <span className="h-8 w-8 rounded-md bg-red-600" />
+            </button>
+          )}
+          {phase === "stopping" && <Spinner label="Saving…" />}
+        </div>
         {phase === "setup" && (
-          <div className="flex items-center justify-between gap-2 text-xs">
+          <p className="pb-1 text-center text-xs text-zinc-400">
+            Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
+          </p>
+        )}
+        {phase === "setup" && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pb-1 text-xs">
             <button className="min-h-11 rounded-full bg-zinc-800/80 px-4 py-2 hover:bg-zinc-700/80" onClick={() => setAudioOnly((a) => !a)}>
               {audioOnly ? "Use the camera" : "Sound only"}
             </button>
@@ -860,35 +914,6 @@ function Recorder() {
             <p className="hidden text-xs text-zinc-500 lg:block">Keys: Space = start/stop · → / PageDown = next segment · ← / PageUp = previous (works with presentation clickers).</p>
           </div>
         )}
-        {isLive && (
-          <div className="flex justify-end">
-            <button className="text-xs text-zinc-400" onClick={() => setShowWords((s) => !s)}>
-              {showWords ? "Hide what it hears" : "Show what it hears"}
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-center justify-center pb-2">
-          {phase === "setup" && (
-            <button
-              onClick={start}
-              disabled={!!mediaError && !stream.current}
-              aria-label="Start recording"
-              className="h-20 w-20 rounded-full border-4 border-white bg-red-600 shadow-lg active:scale-95 disabled:opacity-40"
-            />
-          )}
-          {isLive && (
-            <button onClick={stop} aria-label="Stop recording" className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-white bg-transparent active:scale-95">
-              <span className="h-8 w-8 rounded-md bg-red-600" />
-            </button>
-          )}
-          {phase === "stopping" && <Spinner label="Saving…" />}
-        </div>
-        {phase === "setup" && (
-          <p className="pb-1 text-center text-xs text-zinc-400">
-            Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
-          </p>
-        )}
       </div>
 
 
@@ -920,37 +945,6 @@ function Recorder() {
         />
       ) : (
         scriptMode && (!canShootParts || oneTake) && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
-      )}
-
-      {phase === "setup" && permReady !== false && !(canShootParts && !partId && !oneTake) && !mediaError && (
-        <>
-          {!audioOnly && framingOn && (
-            <div className="pointer-events-none absolute inset-x-[8%] top-[34%] z-[6] border-t border-dashed border-white/30" aria-hidden>
-              <span className="absolute -top-5 left-0 text-xs uppercase tracking-widest text-white/50">eyes about here</span>
-            </div>
-          )}
-          <PreShootCheck
-            project={project}
-            partId={partMode ? partId : null}
-            framing={
-              audioOnly
-                ? { status: "ok", text: "Sound only" }
-                : sim && !framingTest
-                  ? { status: "ok", text: "Simulated camera" }
-                  : !framingOn
-                    ? { status: "ok", text: "Framing tips are off" }
-                    : framingCue
-                      ? { status: "warn", text: framingCue.text }
-                      : faceSeen
-                        ? { status: "ok", text: "You're well framed" }
-                        : { status: "wait", text: "Looking for your face…" }
-            }
-            light={audioOnly ? { status: "ok", text: "Sound only" } : sim && !framingTest ? { status: "ok", text: "Simulated camera" } : light}
-            sound={sound}
-            micAsleep={micAsleep}
-            onWakeMic={() => meterRef.current?.resume()?.then(() => setMicAsleep(false))}
-          />
-        </>
       )}
 
       {canShootParts && !partId && !oneTake && phase === "setup" && permReady !== false && (
@@ -1368,7 +1362,11 @@ function PartVerdict({
   );
 }
 
-/** Before the take: framing, light and sound (checked on the device), and a short brief of what to say. */
+/**
+ * Before the take: what to say in THIS take (opening line, every point in order, brand lines that must be
+ * exact, lines to avoid), and the framing / light / sound checks as a slim row. Sits in the page flow above
+ * the record button, so nothing hides behind it.
+ */
 function PreShootCheck({
   project,
   partId,
@@ -1391,60 +1389,101 @@ function PreShootCheck({
     ["Light", light],
     ["Sound", micAsleep ? { status: "wait", text: "Tap to test the mic" } : sound],
   ];
-  const toFix = rows.filter(([, r]) => r.status === "warn").length;
-  const part = partId ? project.beats.find((b) => b.id === partId) : null;
-  const pts = part ? project.items.filter((i) => i.segmentId === part.id && !i.nonSpoken && i.matchMode !== "forbidden") : [];
+  const warns = rows.filter(([, r]) => r.status === "warn");
+  const idx = partId ? project.beats.findIndex((b) => b.id === partId) : -1;
+  const part = idx >= 0 ? project.beats[idx] : null;
+  const pts = part
+    ? inSayOrder(project.items.filter((i) => i.segmentId === part.id && !i.nonSpoken && i.matchMode !== "forbidden"))
+    : [];
+  const avoid = part?.isIntegration ? project.items.filter((i) => i.matchMode === "forbidden") : [];
   const total = project.beats.reduce((n, b) => n + (b.targetSec ?? 0), 0);
   return (
-    <div className="absolute inset-x-3 bottom-32 z-10 mx-auto max-w-3xl lg:bottom-36">
-      <div className="glass rounded-2xl p-4">
-        <div className="flex items-baseline justify-between">
-          <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">Before you start</p>
-          <p className={`text-sm font-semibold ${toFix ? "text-amber-300" : "text-emerald-300"}`}>{toFix ? `${toFix} to fix` : rows.some(([, r]) => r.status === "wait") ? "Checking…" : "All set ✓"}</p>
-        </div>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          {rows.map(([k, r]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={k === "Sound" && micAsleep ? onWakeMic : undefined}
-              className={`flex items-start gap-2 rounded-xl px-3 py-2 text-left text-sm ${r.status === "warn" ? "bg-amber-400/10" : "bg-white/[.04]"}`}
-            >
-              <span className={`mt-0.5 shrink-0 font-bold ${r.status === "ok" ? "text-emerald-400" : r.status === "warn" ? "text-amber-300" : "animate-pulse text-zinc-500"}`}>
-                {r.status === "ok" ? "✓" : r.status === "warn" ? "!" : "•"}
-              </span>
-              <span>
-                <span className="block font-semibold text-zinc-100">{k}</span>
-                <span className={r.status === "warn" ? "text-amber-100" : "text-zinc-400"}>{r.text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 border-t border-white/10 pt-3 text-sm">
-          {part ? (
-            <p className="text-zinc-300">
-              <span className="font-semibold text-white">{part.title}</span>
-              {part.targetSec ? <span className="text-zinc-400"> · about {part.targetSec}s</span> : null}
-              {part.opener ? <span className="text-zinc-400"> · open with </span> : null}
-              {part.opener ? <span className="italic text-zinc-200">{`\u201c${part.opener}\u201d`}</span> : null}
-              {pts.length > 0 && (
-                <>
-                  <span className="text-zinc-400"> · then </span>
-                  <span className="text-emerald-300">{pts.map((i) => cueOf(i)).join(" → ")}</span>
-                </>
-              )}
-            </p>
-          ) : (
-            <p className="text-zinc-300">
-              <span className="font-semibold text-white">The whole video</span>
-              {total ? <span className="text-zinc-400"> · about {Math.round(total / 6) / 10} min</span> : null}
-              <span className="text-zinc-400"> · </span>
-              {project.beats.map((b) => b.title).join(" → ")}
-            </p>
-          )}
-          <p className="mt-1 text-xs text-zinc-500">Press Space or the red button when you&apos;re ready. Checked on this device; nothing is sent.</p>
-        </div>
+    <section aria-label="This take" className="nb-card mx-auto max-h-[52dvh] w-full max-w-2xl overflow-y-auto bg-zinc-950 p-0 text-left lg:max-h-none lg:overflow-visible">
+      <header className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b-[3px] border-zinc-100 px-4 py-2.5 ${part?.isIntegration ? "bg-amber-400 text-zinc-950" : "bg-zinc-900"}`}>
+        <span className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${part?.isIntegration ? "bg-zinc-950 text-amber-400" : "bg-zinc-100 text-zinc-950"}`}>
+          {part ? `PART ${idx + 1} OF ${project.beats.length}` : "ONE TAKE"}
+        </span>
+        <h2 className="font-display text-lg font-black lg:text-xl">{part ? part.title : "The whole video"}</h2>
+        {part?.isIntegration && <span className="text-xs font-bold uppercase">Brand paid for this</span>}
+        <span className="ml-auto font-mono text-sm font-semibold opacity-80">
+          {part?.targetSec ? `~${part.targetSec}s` : total ? `~${Math.round(total / 6) / 10} min` : ""}
+        </span>
+      </header>
+
+      <div className="space-y-3 px-4 py-3 lg:px-5">
+        {part ? (
+          <>
+            {part.opener && (
+              <p className="text-lg leading-snug text-zinc-100 lg:text-xl">
+                <span className="mr-2 text-xs font-bold uppercase tracking-wider text-zinc-400">Open with</span>
+                <span className="font-semibold">{`“${part.opener}”`}</span>
+              </p>
+            )}
+            {pts.length > 0 && (
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                  Then say {pts.length === 1 ? "this" : `these ${pts.length}`}, in your own words
+                </p>
+                <ol className="mt-1.5 space-y-1.5">
+                  {pts.map((it, k) => (
+                    <li key={it.id} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-zinc-100 font-mono text-xs font-bold">{k + 1}</span>
+                      {it.matchMode === "exact" ? (
+                        <span className="text-base text-zinc-300 lg:text-lg">
+                          <span className="mr-1.5 rounded-md border-2 border-zinc-950 bg-amber-400 px-1.5 font-bold text-zinc-950">{it.textRequired}</span>
+                          <span className="text-xs font-bold uppercase tracking-wide text-amber-300">say it exactly</span>
+                        </span>
+                      ) : (
+                        <span className="text-base leading-snug text-zinc-300 lg:text-lg">
+                          <b className="text-zinc-100">{cueOf(it)}</b>
+                          {pointerText(it) !== cueOf(it) && <span className="hidden text-zinc-400 sm:inline"> · {pointerText(it)}</span>}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {avoid.length > 0 && (
+              <p className="flex flex-wrap items-center gap-1.5 text-sm">
+                <span className="mr-1 text-xs font-bold uppercase tracking-wider text-red-300">Never say</span>
+                {avoid.map((f) => (
+                  <span key={f.id} className="rounded-full border border-red-400/60 px-2 py-0.5 text-red-200 line-through decoration-red-400">
+                    {(f.short ?? f.textRequired).replace(/[“”"]/g, "")}
+                  </span>
+                ))}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="text-base text-zinc-300">{project.beats.map((b) => b.title).join(" → ")}</p>
+        )}
       </div>
-    </div>
+
+      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t-2 border-zinc-800 bg-zinc-900/70 px-4 py-2 text-sm">
+        {rows.map(([k, r]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={k === "Sound" && micAsleep ? onWakeMic : undefined}
+            title={r.text}
+            className={`flex items-center gap-1.5 ${k === "Sound" && micAsleep ? "underline underline-offset-4" : "cursor-default"}`}
+          >
+            <span className={`font-bold ${r.status === "ok" ? "text-emerald-400" : r.status === "warn" ? "text-amber-300" : "animate-pulse text-zinc-500"}`} aria-hidden>
+              {r.status === "ok" ? "✓" : r.status === "warn" ? "!" : "•"}
+            </span>
+            <span className={r.status === "warn" ? "font-semibold text-amber-200" : "text-zinc-300"}>{k}</span>
+          </button>
+        ))}
+        <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">
+          Ready? Press <kbd className="rounded border border-zinc-600 px-1 font-mono">Space</kbd> or the red button
+        </span>
+        {warns.length > 0 && (
+          <p className="basis-full text-sm text-amber-200">
+            {warns.map(([k, r]) => `${k}: ${r.text}`).join(" · ")}
+          </p>
+        )}
+      </footer>
+    </section>
   );
 }

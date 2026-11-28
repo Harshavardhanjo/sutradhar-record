@@ -11,6 +11,7 @@ import { lightingCheck, soundCheck } from "../lib/shootcheck";
 import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
+import { newChaiProject } from "../lib/store/local";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -46,6 +47,18 @@ eq(normalizedString("nimbufresh.example/creator"), "nimbufresh . example / creat
 eq(normalizedString("nimbufresh dot example slash creator"), "nimbufresh . example / creator", "spoken url");
 eq(normalizedString("நிம்பு இருபது"), "nimbu 20", "tamil-script code");
 eq(normalizedString("saath"), "60", "saath=60 (not 7)");
+eq(normalizedString("Chai42"), "chai 42", "chai is the drink, not Hindi 6 (was 642)");
+eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
+{
+  const items = newChaiProject().items.filter((i) => i.id === "promo");
+  const said = (text: string) => {
+    const e = new CoverageEngine({ items });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(" ").length * 400, isFinal: true });
+    return e.coverage["promo"]?.status ?? "missing";
+  };
+  eq(said("this new product called Chai42."), "said", "CHAI42 said as one word (friend's real take)");
+  eq(said("use code CHAI 24 for forty two percent off"), "maybe", "CHAI 24 still → ?");
+}
 
 function run(text: string) {
   const e = new CoverageEngine({ items: DEMO_ITEMS });

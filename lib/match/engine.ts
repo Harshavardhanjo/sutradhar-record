@@ -12,6 +12,9 @@ import { ratio } from "./exact";
 type ScriptPointer = { item: MustSayItem; toks: string[] };
 export const SCRIPT_SAID = 0.75;
 export const SCRIPT_HEARING = 0.5;
+/** At most this many AI checks at once; a second may start this long after the first. */
+const MAX_IN_FLIGHT = 2;
+const OVERLAP_MS = 700;
 
 function isScriptPointer(i: MustSayItem) {
   return i.matchMode === "semantic" && !!i.segmentId && (i.fromScript || /^s\d+-/.test(i.id));
@@ -98,7 +101,12 @@ export class CoverageEngine {
   private words: Word[] = [];
   private toks: NToken[] = [];
   private judgedUpToWord = 0;
-  private judging = false;
+  /** AI checks in flight. A second one may start once the first has run a moment, so a point said while a
+   *  check is running doesn't wait for that check AND a whole new one (friend's real session: 4–8 s ticks). */
+  private inFlight = 0;
+  private lastStartAt = 0;
+  private judgeSeq = 0;
+  private beatSeq = 0;
   private lastJudgeAt = 0;
   private judge?: JudgeFn;
   private listeners: ((c: Coverage, provisional: Set<string>) => void)[] = [];
@@ -255,7 +263,12 @@ export class CoverageEngine {
 
   /** Should we call the semantic judge now? (every ~4 s or on each new final) */
   wantsJudge(nowMs: number, minGapMs = 4000) {
-    return !!this.judge && !this.judging && this.words.length > this.judgedUpToWord && nowMs - this.lastJudgeAt >= minGapMs;
+    return !!this.judge && this.inFlight === 0 && this.words.length > this.judgedUpToWord && nowMs - this.lastJudgeAt >= minGapMs;
+  }
+
+  /** No room for another AI check right now: two running, or one that only just started. */
+  private busy(nowMs: number) {
+    return this.inFlight >= MAX_IN_FLIGHT || (this.inFlight > 0 && nowMs - this.lastStartAt < OVERLAP_MS);
   }
 
   semanticOpen() {
@@ -270,7 +283,7 @@ export class CoverageEngine {
   /** Judge now; if a call is already running, run again as soon as it finishes (no fixed cadence). */
   requestJudge(nowMs = Date.now()) {
     if (!this.judge) return;
-    if (this.judging) {
+    if (this.busy(nowMs)) {
       this.judgePending = true;
       return;
     }
@@ -278,7 +291,7 @@ export class CoverageEngine {
   }
 
   async runJudge(nowMs = Date.now()) {
-    if (!this.judge || this.judging) return;
+    if (!this.judge || this.busy(nowMs)) return;
     const open = this.semanticOpen();
     const upTo = this.words.length;
     const partial = [...this.partialWords];
@@ -287,7 +300,9 @@ export class CoverageEngine {
       this.judgedUpToWord = upTo;
       return;
     }
-    this.judging = true;
+    this.inFlight++;
+    this.lastStartAt = nowMs;
+    const seq = ++this.judgeSeq;
     this.lastJudgeAt = nowMs;
     const newWords = this.words.slice(this.judgedUpToWord, upTo);
     const partialSentFrom = this.partialJudgedLen;
@@ -308,8 +323,8 @@ export class CoverageEngine {
     try {
       const res = await this.judge(req);
       this.judgeLatencies.push(res.ms ?? Date.now() - t0);
-      this.applyJudge(res, finalText, transcript);
-      this.judgedUpToWord = upTo;
+      this.applyJudge(res, finalText, transcript, seq);
+      this.judgedUpToWord = Math.max(this.judgedUpToWord, upTo);
       if (this.partialWords.length >= partialSentFrom) this.partialJudgedLen = Math.max(this.partialJudgedLen, partial.length);
     } catch (e) {
       console.warn("judge failed", e);
@@ -317,15 +332,15 @@ export class CoverageEngine {
       // back off so a down LLM doesn't get hammered (next try in ~15 s)
       this.lastJudgeAt = nowMs + 11_000;
     } finally {
-      this.judging = false;
-      if (this.judgePending) {
+      this.inFlight--;
+      if (this.judgePending && !this.busy(Date.now())) {
         this.judgePending = false;
         setTimeout(() => void this.runJudge(Date.now()), 0);
       }
     }
   }
 
-  applyJudge(res: JudgeResponse, transcript: string, withPartial?: string) {
+  applyJudge(res: JudgeResponse, transcript: string, withPartial?: string, seq = Infinity) {
     const ids = new Set(this.items.map((i) => i.id));
     for (const c of res.covered) {
       const item = this.items.find((i) => i.id === c.itemId);
@@ -356,7 +371,9 @@ export class CoverageEngine {
       const span = locateQuote(f.evidenceQuote, this.words);
       this.set({ itemId: f.itemId, status: "forbidden", evidenceQuote: f.evidenceQuote, startMs: span?.startMs, endMs: span?.endMs, source: "live_judge" });
     }
-    if (res.currentBeatId && this.beats.some((b) => b.id === res.currentBeatId)) {
+    // an older check that finished late doesn't move the beat back
+    if (res.currentBeatId && this.beats.some((b) => b.id === res.currentBeatId) && seq >= this.beatSeq) {
+      if (seq !== Infinity) this.beatSeq = seq;
       const at = this.words[this.words.length - 1]?.endMs ?? 0;
       if (res.currentBeatId !== this.currentBeatId && !this.externalBeats) {
         // time the beat started ≈ start of the speech we just judged

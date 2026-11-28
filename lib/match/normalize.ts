@@ -46,7 +46,7 @@ const EN_MULT: Record<string, number> = { hundred: 100, thousand: 1000, lakh: 10
 const HI_LIST: [number, string[]][] = [
   [0, ["shunya", "shoonya", "sunya"]],
   [1, ["ek"]], [2, ["do"]], [3, ["teen", "tin"]], [4, ["chaar", "char", "chār"]],
-  [5, ["paanch", "panch", "paach"]], [6, ["chhah", "chhe", "che", "chheh", "chah", "chhai", "chha"]],
+  [5, ["paanch", "panch", "paach"]], [6, ["chhah", "chhe", "che", "chheh", "chah", "chha"]],
   [7, ["saat", "sat"]], [8, ["aath", "ath", "aat"]], [9, ["nau"]], [10, ["das", "dus"]],
   [11, ["gyarah", "gyaarah", "gyara"]], [12, ["barah", "baarah", "bara"]], [13, ["terah", "tera"]],
   [14, ["chaudah", "chauda", "chodah"]], [15, ["pandrah", "pandra", "pundrah"]], [16, ["solah", "sola"]],
