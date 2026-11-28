@@ -4,7 +4,7 @@ import type { Report } from "@/lib/report";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Proof of delivery — Sutradhar Record", robots: { index: false } };
+export const metadata: Metadata = { title: "Proof of delivery — OnCue", robots: { index: false } };
 
 const KIND: Record<string, string> = {
   promo_code: "Promo code",
@@ -22,7 +22,7 @@ const ICON: Record<string, { i: string; cls: string; label: string }> = {
   said: { i: "✓", cls: "bg-emerald-500/15 border-emerald-500/50 text-emerald-300", label: "Said" },
   maybe: { i: "?", cls: "bg-amber-500/15 border-amber-400/60 text-amber-200", label: "Unclear" },
   missing: { i: "✗", cls: "bg-zinc-800 border-zinc-700 text-zinc-400", label: "Not said" },
-  forbidden: { i: "⚠", cls: "bg-red-500/20 border-red-500/70 text-red-200", label: "Forbidden line said" },
+  forbidden: { i: "!", cls: "bg-red-500/20 border-red-500/70 text-red-200", label: "Forbidden line said" },
 };
 
 function fmt(ms?: number) {
@@ -54,13 +54,13 @@ export default async function SharePage(props: PageProps<"/share/[slug]">) {
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-6">
       <header className="space-y-1">
-        <p className="text-xs font-semibold tracking-wider text-amber-300">PROOF OF DELIVERY · SUTRADHAR RECORD</p>
+        <p className="text-sm text-zinc-500">Proof of delivery, made with OnCue</p>
         <h1 className="text-2xl font-bold">{r.title}</h1>
         <p className="text-sm text-zinc-400">
-          Take {r.takeIdx} · {fmt(r.durationMs)} · created {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+          Take {r.takeIdx}, {fmt(r.durationMs)} long, shared {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
         </p>
         <p className={`text-lg font-semibold ${saidCount === req.length ? "text-emerald-400" : "text-amber-300"}`}>
-          {saidCount} of {req.length} required lines said{forbidden.length ? ` · ${forbidden.length} never-say line(s) spoken` : ""}
+          {saidCount} of {req.length} required lines said{forbidden.length ? `. ${forbidden.length} ruled-out line(s) spoken` : ""}
         </p>
         {r.brandSpan && (
           <p className="text-sm text-zinc-300">
@@ -79,8 +79,8 @@ export default async function SharePage(props: PageProps<"/share/[slug]">) {
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-semibold">{i.textRequired}</p>
                   <p className="text-xs text-zinc-500">
-                    {KIND[i.kind] ?? i.kind} · {i.nonSpoken ? "on-screen item, check the edit" : m.label}
-                    {i.startMs !== undefined ? ` · at ${fmt(i.startMs)}` : i.fromPickup ? " · in pickup clip" : ""}
+                    {KIND[i.kind] ?? i.kind}: {i.nonSpoken ? "on-screen item, check the edit" : m.label}
+                    {i.startMs !== undefined ? `, at ${fmt(i.startMs)}` : i.fromPickup ? ", in a pickup clip" : ""}
                   </p>
                   {i.evidenceQuote && <p className="text-sm text-zinc-200">&ldquo;{i.evidenceQuote}&rdquo;</p>}
                   {i.reason && i.status !== "said" && <p className="text-xs text-amber-200">{i.reason}</p>}

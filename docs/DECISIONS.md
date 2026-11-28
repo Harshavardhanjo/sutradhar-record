@@ -203,3 +203,8 @@ The user: creators record with a camera, and the live feed is pulled into a lapt
 - **Layout ≥1024 px:** camera on the left, uncropped (`object-contain`); a 42vw / max 560 px script panel on the right. The panel shows a 4xl segment title, 2xl pointers and xl cues, readable from a couple of metres. Stop card and permission sheet are centred modals. Phones keep the overlay HUD.
 - **Keys:** Space/Enter = start/stop. →/↓/PageDown = next segment, ←/↑/PageUp = previous; presentation clickers send PageUp/PageDown. A manual jump holds for about 12 spoken words before auto-tracking may move back.
 - **Other pages** widen on laptops (project pages max-w-3xl, home max-w-2xl). Copy says "this device", not "this phone".
+
+## 2026-11-29: Redesign and rename (user request)
+- **User:** "the UI looks like it was developed by Claude… use some skill from the internet" and "the name is very Hindi oriented, rename it".
+- **Redesign** following Anthropic's public `frontend-design` skill: paper and index cards for planning, a viewfinder plus cue card for recording, pen-mark status. Details in `docs/DESIGN.md`.
+- **Renamed to OnCue** (cue cards; "on cue"). Repo, Vercel project and URL unchanged, so the live link keeps working.

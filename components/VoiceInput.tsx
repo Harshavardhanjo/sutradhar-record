@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createSttSession, type SttSession } from "@/lib/stt/client";
 import { getMedia, stopStream } from "@/lib/media";
 import { segmentText } from "@/lib/match/transcript";
+import { MicIcon } from "@/components/ui";
 import type { TranscriptSegment } from "@/lib/types";
 
 export function VoiceInput({
@@ -86,22 +87,23 @@ export function VoiceInput({
         type="button"
         onClick={state === "listening" ? stop : start}
         disabled={state === "starting" || state === "stopping"}
-        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 ${compact ? "min-h-11 py-2" : "min-h-14 py-3"} text-[15px] font-semibold transition ${
-          state === "listening" ? "border-red-500 bg-red-500/20 text-red-100" : "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+        className={`flex w-full items-center justify-center gap-2 rounded-md border px-4 ${compact ? "min-h-10 py-2" : "min-h-12 py-3"} text-[15px] font-medium transition-colors ${
+          state === "listening" ? "border-red-500 bg-red-500/10 text-red-200" : "border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500"
         }`}
       >
-        <span
-          className={`h-3 w-3 rounded-full ${state === "listening" ? "bg-red-500" : "bg-zinc-400"}`}
-          style={state === "listening" ? { boxShadow: `0 0 0 ${Math.round(level * 18)}px rgba(239,68,68,0.35)` } : undefined}
-        />
-        {state === "idle" && `🎙 ${label}`}
+        {state === "listening" ? (
+          <span className="h-2.5 w-2.5 rounded-full bg-red-500" style={{ boxShadow: `0 0 0 ${Math.round(level * 14)}px rgba(216,58,44,0.25)` }} />
+        ) : (
+          <MicIcon />
+        )}
+        {state === "idle" && label}
         {state === "starting" && "Starting mic…"}
-        {state === "listening" && "Listening — tap to finish"}
+        {state === "listening" && "Listening. Tap when you're done"}
         {state === "stopping" && "Finishing…"}
       </button>
       {hint && state === "idle" && !error && <p className="text-xs text-zinc-500">{hint}</p>}
       {(state === "listening" || state === "stopping") && (
-        <p className="min-h-6 rounded-lg bg-zinc-900 p-2 text-sm text-zinc-200">{live || <span className="text-zinc-500">Start speaking…</span>}</p>
+        <p className="min-h-6 border-l-2 border-red-500 pl-3 font-script text-sm text-zinc-200">{live || <span className="text-zinc-500">Start speaking…</span>}</p>
       )}
       {error && <p className="text-sm text-red-300">{error}</p>}
     </div>

@@ -1,4 +1,4 @@
-# Sutradhar Record: demo script (about 2½ minutes)
+# OnCue: demo script (about 2½ minutes)
 
 **Live link:** https://sutradhar-record.vercel.app. No login needed.
 
@@ -26,14 +26,14 @@
 **Say:**
 > "When I shoot a YouTube video, I have a script in my head: hook, story, the sponsor bit, call to action. Halfway through I go off on a tangent, and I forget a point, or worse, a line the brand paid me to say. Then I find out in the edit and have to reshoot."
 >
-> "Sutradhar is an AI that follows my script **while I'm shooting**."
+> "OnCue is an AI that follows my script **while I'm shooting**."
 
 **Do:** click **Try the demo**.
 
 ### 2. My script (20 s): script page
 
 **Say:**
-> "This is my script for today's video. Sutradhar split it into segments (Hook, Story, Brand, CTA, Outro) with the points I want to hit in each one."
+> "This is my script for today's video. OnCue split it into segments (Hook, Story, Brand, CTA, Outro) with the points I want to hit in each one."
 >
 > "I decide where the brand goes. This segment is starred. The brand's brief adds its must-says here: the product name, sugar-free, the promo code, the link, the sponsor disclosure."
 
@@ -42,7 +42,7 @@
 ### 3. Recording (60 s): record screen
 
 **Say:**
-> "On the left is my camera. On the right, Sutradhar shows the segment I'm in and the points I still have to make. Watch it follow me."
+> "On the left is my camera. On the right, OnCue shows the segment I'm in and the points I still have to make. Watch it follow me."
 
 **Do:** press **Space** and read these lines to the camera, naturally:
 
@@ -85,7 +85,7 @@ Press **Space** again. It turns ✓.
 ### 6. Close (10 s)
 
 **Say:**
-> "A teleprompter makes you read. Sutradhar lets you talk naturally, knows where you are in your script, and makes sure you never miss a line you were paid to say."
+> "A teleprompter makes you read. OnCue lets you talk naturally, knows where you are in your script, and makes sure you never miss a line you were paid to say."
 
 ---
 

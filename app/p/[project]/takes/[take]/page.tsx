@@ -130,14 +130,14 @@ export default function TakePage() {
         <div>
           <h1 className="text-xl font-bold">Take {main.idx}</h1>
           <p className="text-xs text-zinc-500">
-            {fmtMs(main.durationMs)} · {new Date(main.startedAt).toLocaleString()} · {main.sttProvider ?? "stt"}
-            {pickups.length ? ` · ${pickups.length} pickup${pickups.length > 1 ? "s" : ""}` : ""}
+            {fmtMs(main.durationMs)} long, recorded {new Date(main.startedAt).toLocaleString()}.
+            {pickups.length ? ` ${pickups.length} pickup${pickups.length > 1 ? "s" : ""}.` : ""}
           </p>
         </div>
         {missing.length === 0 ? (
-          <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-sm text-emerald-300">✓ all covered</span>
+          <span className="text-sm font-semibold text-emerald-400">✓ Every line covered</span>
         ) : (
-          <span className="rounded-full bg-amber-500/20 px-3 py-1 text-sm text-amber-200">{missing.length} missing</span>
+          <span className="text-sm font-semibold text-red-400">{missing.length} not said</span>
         )}
       </div>
       {main.markedDoneAnyway && missing.length > 0 && <p className="text-xs text-amber-300">Marked done anyway by you.</p>}
@@ -165,13 +165,13 @@ export default function TakePage() {
         <p className="text-xs text-amber-200/80">If the final video is 2 minutes or longer, the disclosure label must stay on screen for the whole brand section.</p>
       )}
 
-      <section className="space-y-2">
+      <ul className="divide-y divide-zinc-800 border-y border-zinc-800 bg-zinc-900">
         {project.items
           .filter((i) => !(i.matchMode === "forbidden" && comb[i.id]?.status !== "forbidden"))
           .map((i) => {
             const c = comb[i.id];
             return (
-              <Card key={i.id} className="space-y-1 p-3">
+              <li key={i.id} className="space-y-1 px-4 py-3">
                 <div className="flex items-start gap-2">
                   {i.nonSpoken ? (
                     <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-600 text-xs text-zinc-400">▢</span>
@@ -181,16 +181,14 @@ export default function TakePage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{i.textRequired}</p>
                     <p className="text-[11px] text-zinc-500">
-                      {i.segmentId && project.beats.find((b) => b.id === i.segmentId) ? `${project.beats.find((b) => b.id === i.segmentId)!.title} · ` : ""}
+                      {i.segmentId && project.beats.find((b) => b.id === i.segmentId) ? `${project.beats.find((b) => b.id === i.segmentId)!.title}: ` : ""}
                       {i.segmentId && i.kind === "talking_point" ? "Pointer" : KIND_LABEL[i.kind]}
-                      {!i.required && i.matchMode !== "forbidden" ? " · optional" : ""}
-                      {c?.source ? ` · ${c.source.replace("_", " ")}` : ""}
-                      {typeof c?.confidence === "number" ? ` · ${Math.round(c.confidence * 100)}%` : c?.confidence ? ` · ${c.confidence}` : ""}
+                      {!i.required && i.matchMode !== "forbidden" ? ", optional" : ""}
                     </p>
                     {i.nonSpoken ? (
                       <p className="text-sm text-zinc-400">On-screen — check in the edit (brand section above).</p>
                     ) : c?.evidenceQuote ? (
-                      <button className="mt-1 text-left text-sm text-zinc-200" onClick={() => !c.fromPickup && c.startMs !== undefined && seek(c.startMs)}>
+                      <button className="mt-1 text-left font-script text-[15px] text-zinc-200" onClick={() => !c.fromPickup && c.startMs !== undefined && seek(c.startMs)}>
                         &ldquo;{c.evidenceQuote}&rdquo;{" "}
                         <span className="text-xs text-sky-300">{c.fromPickup ? "in pickup" : `@ ${fmtMs(c.startMs)}`}</span>
                       </button>
@@ -200,27 +198,27 @@ export default function TakePage() {
                     {c?.reason && <p className="text-xs text-amber-200">{c.reason}</p>}
                   </div>
                 </div>
-              </Card>
+              </li>
             );
           })}
-      </section>
+      </ul>
 
-      {forbidden.length > 0 && <ErrorBox>⚠ {forbidden.length} never-say line(s) spoken — cut them in the edit (see markers).</ErrorBox>}
+      {forbidden.length > 0 && <ErrorBox>{forbidden.length === 1 ? "One line the brand ruled out was" : `${forbidden.length} lines the brand ruled out were`} spoken. Cut them in the edit (see markers).</ErrorBox>}
 
       <div className="grid grid-cols-2 gap-2">
         {missing.length > 0 && (
           <Button className="col-span-2" onClick={() => router.push(`/p/${id}/record?pickup=${main.id}`)}>
-            🎙 Record a pickup for {missing.length} line{missing.length > 1 ? "s" : ""}
+            Record a pickup for {missing.length === 1 ? "the missing line" : `${missing.length} missing lines`}
           </Button>
         )}
         <Button variant="secondary" onClick={() => download(`take${main.idx}-markers.csv`, markersCsv(project, main), "text/csv;charset=utf-8")}>
-          ⬇ Markers CSV
+          Download markers (CSV)
         </Button>
         <Button variant="secondary" onClick={() => download(`take${main.idx}-cutlist.txt`, cutList(project, main))}>
-          ⬇ Cut list
+          Download cut list
         </Button>
         <Button className="col-span-2" variant="secondary" onClick={() => setAskShare(true)} disabled={sharing}>
-          🔗 Share proof with brand
+          Share proof with the brand
         </Button>
       </div>
 
@@ -247,7 +245,7 @@ export default function TakePage() {
       )}
       {project.shareSlug && (
         <Link href={`/share/${project.shareSlug}`} className="text-sm text-sky-300 underline">
-          Last shared proof page →
+          Open the last proof page you shared
         </Link>
       )}
 
@@ -283,7 +281,7 @@ export default function TakePage() {
           </div>
         ) : (
           <button className="text-sm text-red-300" onClick={() => setConfirmDelete(true)}>
-            🗑 Delete take
+            Delete this take
           </button>
         )}
         <Link href={`/p/${id}/record`} className="text-sm text-zinc-300 underline">

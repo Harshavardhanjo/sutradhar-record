@@ -258,7 +258,7 @@ function Recorder() {
       const missed = items.filter((i) => i.segmentId === prev && i.required && i.matchMode !== "forbidden" && e.coverage[i.id]?.status !== "said");
       if (missed.length) {
         const title = project.beats.find((b) => b.id === prev)?.title ?? "Last segment";
-        setToast(`${title}: ${missed.length} pointer${missed.length > 1 ? "s" : ""} not said — ${missed.map((m) => shortLabel(m)).join(", ")}`);
+        setToast(`You skipped ${missed.length === 1 ? "a point" : `${missed.length} points`} in ${title}: ${missed.map((m) => shortLabel(m)).join(", ")}`);
         setTimeout(() => setToast(null), 4000);
       }
     }
@@ -505,7 +505,7 @@ function Recorder() {
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {hitForbidden.map((i) => (
             <span key={i.id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${size === "panel" ? "text-lg" : "text-[12px]"} ${STATUS_META.forbidden.chip}`}>
-              <b>⚠</b> {shortLabel(i)}
+              <b>!</b> {shortLabel(i)}
             </span>
           ))}
         </div>
@@ -516,36 +516,41 @@ function Recorder() {
           {(([...tickDelays.current].sort((a, b) => a - b)[Math.floor(tickDelays.current.length / 2)] ?? 0) / 1000).toFixed(1)}s
         </p>
       )}
-      {toast && <p className={`mt-2 rounded-lg bg-amber-500/25 px-2 py-1 text-amber-100 ${size === "panel" ? "text-base" : "text-xs"}`}>{toast}</p>}
+      {toast && <p className={`mt-3 border-l-2 border-red-500 bg-black/60 py-1 pl-3 pr-2 text-zinc-200 ${size === "panel" ? "text-base" : "text-xs"}`}>{toast}</p>}
     </>
   );
 
   return (
-    <div className="fixed inset-0 flex bg-black text-white">
+    <div className="stage fixed inset-0 flex bg-black text-zinc-100">
       <div className="relative flex min-w-0 flex-1 flex-col">
+      {/* viewfinder frame marks */}
+      <div className="vf-corners pointer-events-none absolute inset-4 z-[5] lg:inset-8" aria-hidden />
       {/* preview */}
       {!audioOnly ? (
         <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover lg:object-contain ${mirror ? "-scale-x-100" : ""}`} />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
           <div
-            className="h-32 w-32 rounded-full bg-amber-400/20 transition-all"
+            className="h-28 w-28 rounded-full border-2 border-zinc-600 transition-transform"
             style={{ transform: `scale(${1 + Math.min(level * 3, 1.2)})` }}
           />
-          <p className="absolute bottom-1/3 text-sm text-zinc-500">Audio-only mode</p>
+          <p className="absolute bottom-1/3 text-sm text-zinc-500">Recording sound only</p>
         </div>
       )}
 
       {/* top HUD */}
-      <div className="relative z-10 bg-gradient-to-b from-black/80 to-transparent px-2 pb-6 pt-2 safe-top">
-        <div className="flex items-center justify-between px-1 pb-1.5 text-xs">
-          <Link href={`/p/${id}/${project.mode === "script" ? "script" : "checklist"}`} className="text-zinc-300" onClick={() => stopStream(stream.current)}>
-            ← {parentTake ? `Pickup for take ${parentTake.idx}` : project.mode === "script" ? "Script" : "Checklist"}
+      <div className="relative z-10 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 safe-top lg:px-10 lg:pt-6">
+        <div className="flex items-center justify-between pb-2 text-sm">
+          <Link href={`/p/${id}/${project.mode === "script" ? "script" : "checklist"}`} className="text-zinc-300 underline-offset-4 hover:underline" onClick={() => stopStream(stream.current)}>
+            {parentTake ? `Pickup for take ${parentTake.idx}` : project.mode === "script" ? "Back to script" : "Back to checklist"}
           </Link>
-          <span className={`font-mono ${isLive ? "text-red-400" : "text-zinc-400"}`}>
-            {isLive && "● "}
-            {fmtMs(elapsed)}
-            {isLive && elapsed > MAX_MS - 30_000 && <span className="ml-1 text-amber-300">· auto-stop {fmtMs(MAX_MS - elapsed)}</span>}
+          {/* tally light + timecode */}
+          <span className="flex items-center gap-2 font-semibold tabular" style={{ fontStretch: "85%" }}>
+            <span className={`rounded-sm px-1.5 py-0.5 text-xs ${isLive ? "bg-red-500 text-white" : "border border-zinc-600 text-zinc-400"}`}>
+              {isLive ? "REC" : "STBY"}
+            </span>
+            <span className={isLive ? "text-zinc-100" : "text-zinc-400"}>{fmtMs(elapsed)}</span>
+            {isLive && elapsed > MAX_MS - 30_000 && <span className="text-amber-300">stops at 5:00</span>}
           </span>
         </div>
         <div className="lg:hidden">{hudBody("compact")}</div>
@@ -590,16 +595,16 @@ function Recorder() {
         {phase === "setup" && (
           <div className="flex items-center justify-between gap-2 text-xs">
             <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setAudioOnly((a) => !a)}>
-              {audioOnly ? "🎥 Use camera" : "🎙 Audio only"}
+              {audioOnly ? "Use the camera" : "Sound only"}
             </button>
             {!audioOnly && (
               <button className="rounded-full bg-zinc-800/80 px-3 py-2 lg:hidden" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
-                ⟲ Flip
+                Switch camera
               </button>
             )}
             {!sim && (
               <button className="rounded-full bg-zinc-800/80 px-3 py-2" onClick={() => setShowDevices((x) => !x)}>
-                ⚙ Camera &amp; mic
+                Camera and mic
               </button>
             )}
             <label className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-3 py-2">
@@ -688,7 +693,7 @@ function Recorder() {
       </div>
 
       {/* wide screens: big script panel beside the camera */}
-      <aside className="hidden w-[min(42vw,560px)] shrink-0 flex-col overflow-y-auto border-l border-zinc-800 bg-zinc-950 p-5 lg:flex">
+      <aside className="hidden w-[min(42vw,600px)] shrink-0 flex-col overflow-y-auto bg-[#141414] p-6 lg:flex">
         {hudBody("panel")}
         {isLive && (lastFinal || partial) && (
           <p className="mt-auto pt-4 text-base text-zinc-400">
@@ -700,11 +705,11 @@ function Recorder() {
 
       {phase === "setup" && permReady === false && (
         <div className="absolute inset-0 z-20 flex items-end bg-black/80 lg:items-center lg:justify-center">
-          <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom lg:max-w-lg lg:rounded-3xl lg:border">
+          <div className="paper w-full space-y-4 rounded-t-lg bg-zinc-900 p-6 text-zinc-100 safe-bottom lg:max-w-lg lg:rounded-sm" style={{ borderTop: "3px solid var(--color-rule)" }}>
             <p className="text-xl font-bold">Mic &amp; camera needed</p>
             <ul className="space-y-2 text-sm text-zinc-300">
-              <li>🎙 <b>Mic</b> — so Sutradhar can hear you and tick off each paid line live. Audio is sent for transcription only.</li>
-              <li>🎥 <b>Camera</b> — your webcam, capture card or phone camera. The video stays on this device; it is never uploaded.</li>
+              <li><b>Microphone</b>, so OnCue can hear you and tick off each point as you say it. Only audio is sent, for transcription.</li>
+              <li><b>Camera</b>: your webcam, capture card or phone camera. The video stays on this device and is never uploaded.</li>
               <li>No camera? Use audio-only mode — ticking works the same.</li>
             </ul>
             <p className="text-xs text-zinc-500">Next, your browser will ask for permission. Tap <b>Allow</b>.</p>
@@ -789,11 +794,13 @@ function StopCard({
   const segTitle = (i: MustSayItem) => (i.segmentId ? project.beats.find((b) => b.id === i.segmentId)?.title : undefined);
   const all = missing.length === 0;
   return (
-    <div className="absolute inset-0 z-20 flex items-end bg-black/70 backdrop-blur-sm lg:items-center lg:justify-center">
-      <div className="w-full space-y-4 rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 safe-bottom lg:max-w-xl lg:rounded-3xl lg:border">
+    <div className="absolute inset-0 z-20 flex items-end bg-black/75 lg:items-center lg:justify-center">
+      <div className="paper w-full space-y-4 rounded-t-lg bg-zinc-900 p-6 text-zinc-100 safe-bottom lg:max-w-xl lg:rounded-sm" style={{ borderTop: "3px solid var(--color-rule)" }}>
         {all ? (
           <div className="space-y-1">
-            <p className="text-2xl font-bold text-emerald-400">✓ All paid lines covered</p>
+            <p className="text-3xl font-bold tracking-tight" style={{ fontStretch: "85%" }}>
+              <span className="text-emerald-400">✓</span> Every line covered
+            </p>
             <p className="text-sm text-zinc-400">Everything said. {checking ? "Double-checking the full take…" : ""}</p>
           </div>
         ) : (
@@ -823,7 +830,7 @@ function StopCard({
         )}
         {forbidden.length > 0 && (
           <div className="rounded-xl border border-red-500/60 bg-red-500/10 p-3 text-sm">
-            <p className="font-semibold text-red-200">⚠ Never-say line spoken</p>
+            <p className="font-semibold text-red-300">You said a line the brand ruled out</p>
             {forbidden.map((i) => (
               <p key={i.id} className="text-red-100">
                 {i.textRequired}: &ldquo;{cov[i.id]?.evidenceQuote}&rdquo;
@@ -835,12 +842,12 @@ function StopCard({
         <div className="flex flex-col gap-2">
           {!all && (
             <Button onClick={onPickup} className="min-h-14 text-lg">
-              🎙 Record a pickup
+              <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> Record a pickup
             </Button>
           )}
           {all ? (
             <Button onClick={onOpenLog} className="min-h-14 text-lg">
-              Open take log →
+              Open the take log
             </Button>
           ) : confirm ? (
             <div className="space-y-2 rounded-xl border border-zinc-700 p-3">
@@ -861,11 +868,11 @@ function StopCard({
           )}
           <div className="flex justify-between text-sm">
             <button className="px-2 py-2 text-zinc-400" onClick={onRetake}>
-              ↺ New take
+              Start a new take
             </button>
             {!all && (
               <button className="px-2 py-2 text-zinc-400" onClick={onOpenLog}>
-                Take log →
+                Open the take log
               </button>
             )}
           </div>
@@ -916,96 +923,111 @@ function ScriptHud({
   const brandIdx = beats.findIndex((b) => b.isIntegration);
   const brand = brandIdx >= 0 ? beats[brandIdx] : undefined;
   const brandLeft = brand ? unsaid(brand.id) : [];
-  const list = (xs: MustSayItem[]) => xs.map((i) => shortLabel(i)).join(" · ");
+  const list = (xs: MustSayItem[]) => xs.map((i) => shortLabel(i)).join(", ");
   let cue: { tone: "brand" | "warn" | "info"; text: string } | null = null;
   if (live && segId) {
     if (offScript && cur) {
-      const back = nextPointer ? `: "${shortLabel(nextPointer)}"` : next ? ` -> ${next.title}` : "";
-      cue = { tone: "info", text: `Off script for a bit — back to ${cur.title}${back}` };
+      const back = nextPointer ? `: ${shortLabel(nextPointer)}` : next ? `, then ${next.title}` : "";
+      cue = { tone: "info", text: `You're off script. Pick up with ${cur.title}${back}` };
     } else if (brand && cur?.id === brand.id && brandLeft.length) {
-      cue = { tone: "brand", text: `★ Brand time — say: ${list(brandLeft)}` };
+      cue = { tone: "brand", text: `Brand time. Still to say: ${list(brandLeft)}` };
     } else if (brand && curIdx === brandIdx - 1 && cur && !unsaid(cur.id).length) {
-      cue = { tone: "brand", text: `Up next: ★ ${brand.title} — ${list(brandLeft)}` };
+      cue = { tone: "brand", text: `Brand comes next: ${list(brandLeft)}` };
     } else if (brand && curIdx > brandIdx && brandLeft.length) {
-      cue = { tone: "warn", text: `Brand segment not finished — still say: ${list(brandLeft)}` };
+      cue = { tone: "warn", text: `The brand part isn't finished. Still to say: ${list(brandLeft)}` };
     }
   }
+  const pointerText = (i: MustSayItem) => (i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired);
+
   return (
-    <div className="space-y-2">
-      <div className={`flex gap-1 ${P ? "flex-wrap" : "overflow-x-auto"}`}>
+    <div className={`paper overflow-hidden rounded-sm bg-zinc-900 text-zinc-100 ${P ? "" : "shadow-lg"}`} style={{ borderTop: "3px solid var(--color-rule)" }}>
+      {/* the order of the video: one tab per card */}
+      <nav className={`flex gap-4 overflow-x-auto border-b border-zinc-800 ${P ? "px-6 pt-3" : "px-3 pt-2"}`} aria-label="Parts of your script">
         {beats.map((b, i) => {
           const st = segState(b.id, i);
-          const active = b.id === cur?.id && (live || segId);
+          const active = b.id === cur?.id && !!(live || segId);
           return (
             <button
               key={b.id}
               onClick={() => onJump(b.id)}
-              className={`shrink-0 rounded-full border px-2.5 py-1 backdrop-blur ${P ? "text-sm" : "text-[11px]"} ${
-                active
-                  ? "border-white bg-white text-zinc-950 font-semibold"
-                  : st === "done"
-                    ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-100"
-                    : st === "missed"
-                      ? "border-amber-400/70 bg-amber-500/25 text-amber-100"
-                      : "border-zinc-600 bg-black/40 text-zinc-300"
+              aria-current={active ? "step" : undefined}
+              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2 ${P ? "text-[15px]" : "text-xs"} ${
+                active ? "border-red-500 font-semibold text-zinc-100" : "border-transparent text-zinc-500 hover:text-zinc-300"
               }`}
             >
-              {st === "done" ? "✓ " : st === "missed" ? "! " : `${i + 1} `}
+              {st === "done" ? (
+                <span className="font-bold text-emerald-400">✓</span>
+              ) : st === "missed" ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-label="points missed" />
+              ) : (
+                <span className="tabular text-zinc-500">{i + 1}</span>
+              )}
               {b.title}
-              {b.isIntegration ? " ★" : ""}
             </button>
           );
         })}
-      </div>
+      </nav>
+
       {cur && (
-        <div className={`rounded-2xl p-3 backdrop-blur ${P ? "bg-zinc-900 p-5" : "bg-black/55"}`}>
-          <p className={`uppercase tracking-wider text-zinc-400 ${P ? "text-sm" : "text-[11px]"}`}>
-            {segId ? "Now" : "Starts with"} · {curIdx + 1}/{beats.length}
-          </p>
-          <p className={`font-bold leading-tight ${P ? "text-4xl" : "text-xl"}`}>
-            {cur.title}
-            {cur.isIntegration && <span className="ml-2 text-sm text-amber-300">★ brand</span>}
-          </p>
-          <ul className="mt-2 space-y-1.5">
+        <div className={P ? "px-6 pb-6 pt-5" : "px-3 pb-3 pt-2"}>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className={`font-bold leading-none tracking-tight ${P ? "text-5xl" : "text-2xl"}`} style={{ fontStretch: "82%" }}>
+              {cur.title}
+            </p>
+            <p className={`shrink-0 text-zinc-500 tabular ${P ? "text-base" : "text-xs"}`}>
+              {segId ? `${curIdx + 1} of ${beats.length}` : "Up first"}
+            </p>
+          </div>
+
+          <ul className={`font-script ${P ? "mt-5 space-y-1 text-[1.7rem] leading-snug" : "mt-2 space-y-0.5 text-[15px] leading-snug"}`}>
             {segItems(cur.id).map((i) => {
               const st = coverage[i.id]?.status ?? "missing";
               const h = hearing.has(i.id) && st !== "said";
               const isNext = live && !!segId && nextPointer?.id === i.id && !h;
               return (
-                <li
-                  key={`${i.id}-${st}`}
-                  className={`flex items-start gap-2 rounded-xl border leading-snug ${P ? "px-4 py-3 text-2xl" : "px-2.5 py-1.5 text-[15px]"} ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${isNext ? "border-white/80 ring-1 ring-white/60" : ""} ${!i.required ? "opacity-70" : ""}`}
-                >
-                  <b className="w-4 shrink-0 text-center">{h ? "…" : STATUS_META[st].icon}</b>
-                  <span className={i.matchMode === "exact" ? "font-mono" : ""}>{i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired}</span>
+                <li key={`${i.id}-${st}`} className={`flex items-start border-l-[3px] ${P ? "gap-4 py-2 pl-3" : "gap-2 py-1 pl-2"} ${isNext ? "border-red-500" : "border-transparent"}`}>
+                  <span className={P ? "pt-1.5" : "pt-0.5"}>
+                    <StatusIcon status={st} className={`${st === "said" ? "pop" : ""} ${P ? "h-8 w-8 text-lg" : ""}`} />
+                  </span>
+                  <span
+                    className={`${st === "said" ? "text-zinc-500" : h ? "highlight" : isNext ? "font-bold" : ""} ${i.matchMode === "exact" ? "font-bold" : ""} ${!i.required ? "text-zinc-500" : ""}`}
+                  >
+                    {pointerText(i)}
+                  </span>
                 </li>
               );
             })}
-            {!segItems(cur.id).length && <li className="text-sm text-zinc-400">{cur.cue}</li>}
+            {!segItems(cur.id).length && <li className="font-sans text-zinc-500">{cur.cue}</li>}
           </ul>
+
           {cue && (
             <p
-              className={`mt-2 rounded-lg font-medium ${P ? "px-4 py-3 text-xl" : "px-2 py-1.5 text-sm"} ${
-                cue.tone === "brand" ? "bg-amber-400 text-zinc-950" : cue.tone === "warn" ? "bg-red-500/30 text-red-100" : "bg-sky-500/25 text-sky-100"
+              className={`${P ? "mt-5 text-xl" : "mt-2 text-sm"} font-medium ${
+                cue.tone === "brand"
+                  ? "bg-amber-400 px-3 py-2 text-zinc-100"
+                  : cue.tone === "warn"
+                    ? "border-l-[3px] border-red-500 py-1 pl-3 text-red-300"
+                    : "border-l-[3px] border-emerald-400 py-1 pl-3 text-emerald-300"
               }`}
+              role="status"
             >
               {cue.text}
             </p>
           )}
           {next && (
-            <p className={`mt-2 text-zinc-400 ${P ? "text-lg" : "truncate text-xs"}`}>
-              Next: <b className="text-zinc-200">{next.title}</b> — {next.cue}
+            <p className={`text-zinc-500 ${P ? "mt-5 text-lg" : "mt-2 truncate text-xs"}`}>
+              Then {next.title}: {next.cue}
             </p>
           )}
         </div>
       )}
       {loose.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 ${P ? "px-6 py-3 text-base" : "px-3 py-2 text-xs"}`}>
           {loose.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
             return (
-              <span key={`${i.id}-${st}`} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${STATUS_META[st].chip}`}>
-                <b>{STATUS_META[st].icon}</b> {shortLabel(i)}
+              <span key={`${i.id}-${st}`} className="inline-flex items-center gap-1.5">
+                <StatusIcon status={st} className="h-4 w-4 border text-[9px]" /> {shortLabel(i)}
               </span>
             );
           })}

@@ -111,7 +111,7 @@ export default function BriefPage() {
             onClick={() => setTab(t)}
             className={`min-h-10 rounded-lg ${tab === t ? "bg-zinc-700 font-semibold text-white" : "text-zinc-400"}`}
           >
-            {t === "paste" ? "Paste" : t === "upload" ? "Upload" : "🎙 Speak"}
+            {t === "paste" ? "Paste" : t === "upload" ? "Upload a file" : "Speak it"}
           </button>
         ))}
       </div>
@@ -170,7 +170,7 @@ export default function BriefPage() {
       ) : (
         <div className="flex flex-col gap-2">
           <Button onClick={extract} disabled={!text.trim()} className="min-h-12">
-            Extract checklist →
+            Pull out the must-say lines
           </Button>
           <Button
             variant="ghost"

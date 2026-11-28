@@ -27,7 +27,7 @@ export const BriefOut = z.object({
 });
 export type BriefOut = z.infer<typeof BriefOut>;
 
-export const briefSystem = `You extract a creator's brand-deal requirements from a brand brief, for "Sutradhar Record", an app that ticks off must-say lines while an Indian creator records in English or Tanglish (Tamil-English code-mix; Tamil is always written in Latin script, never Tamil script).
+export const briefSystem = `You extract a creator's brand-deal requirements from a brand brief, for "OnCue", an app that ticks off must-say lines while an Indian creator records in English or Tanglish (Tamil-English code-mix; Tamil is always written in Latin script, never Tamil script).
 
 Rules:
 - Extract EVERY mandatory item, every optional item, and every forbidden claim ("do not say"). Never invent requirements that are not in the brief.

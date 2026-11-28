@@ -70,7 +70,7 @@ export default function ChecklistPage() {
       <div>
         <h1 className="text-xl font-bold">Checklist</h1>
         <p className="text-sm text-zinc-400">
-          {required} must-say lines · {forbidden} never-say claims. Every line is quoted from your brief — check it, fix it, then tap{" "}
+          {required} lines to say and {forbidden} the brand ruled out. Every line is quoted from your brief — check it, fix it, then tap{" "}
           <b>Looks right</b>.
         </p>
       </div>
@@ -289,7 +289,7 @@ function ConfusionEditor({ confusions, onChange }: { confusions: { heard: string
           {confusions.map((c, idx) => (
             <div key={idx} className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1">
               <span>
-                &ldquo;{c.heard}&rdquo; → &ldquo;{c.canonical}&rdquo;
+                &ldquo;{c.heard}&rdquo; means &ldquo;{c.canonical}&rdquo;
               </span>
               <button className="text-red-300" onClick={() => onChange(confusions.filter((_, i) => i !== idx))}>
                 ×

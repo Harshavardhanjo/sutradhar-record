@@ -9,7 +9,7 @@ import type { Beat } from "@/lib/types";
 const DEFAULT_BEATS: Beat[] = [
   { id: "b1", title: "Hook", cue: "First 10 seconds — why watch" },
   { id: "b2", title: "Story", cue: "Main story / first point" },
-  { id: "b3", title: "Integration", cue: "Sponsor line → key claims → code → link", isIntegration: true },
+  { id: "b3", title: "Integration", cue: "Sponsor line, key claims, code, link", isIntegration: true },
   { id: "b4", title: "CTA", cue: "Like, subscribe, link in description" },
   { id: "b5", title: "Outro", cue: "Sign off" },
 ];
@@ -109,7 +109,7 @@ export default function PlanPage() {
             router.push(`/p/${id}/record`);
           }}
         >
-          {project.beats.length ? "Record →" : "Skip, record →"}
+          {project.beats.length ? "Go to recording" : "Skip and record"}
         </Button>
       </div>
     </div>

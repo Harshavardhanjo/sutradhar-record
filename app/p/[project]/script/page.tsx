@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, ErrorBox, KIND_LABEL, Spinner } from "@/components/ui";
+import { Button, ErrorBox, KIND_LABEL, MicIcon, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
 import { useProject } from "@/lib/store/local";
 import { exactItemsIn, parseScript } from "@/lib/script/parse";
@@ -106,11 +106,14 @@ export default function ScriptPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-bold">Your script</h1>
-        <p className="text-sm text-zinc-400">
-          Paste or speak your script. Use headings like <b>HOOK:</b> <b>STORY:</b> <b>BRAND:</b> and <b>- bullets</b> for the points you must make. While you record,
-          Sutradhar follows which segment you&apos;re in and ticks each pointer as you say it.
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight" style={{ fontStretch: "85%" }}>
+          Your script
+        </h1>
+        <p className="max-w-prose text-zinc-400">
+          {editing
+            ? "Paste or speak it. Start each part with a heading like Hook:, Story: or Brand:, and put each point you want to make on its own line starting with a dash."
+            : "Each card is one part of your video. While you record, OnCue follows which card you're on and ticks each point as you make it."}
         </p>
       </div>
 
@@ -120,12 +123,12 @@ export default function ScriptPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={"HOOK:\n- …\n\nSTORY:\n- …\n\nBRAND:\n…\n\nCTA:\n- …"}
-            className="min-h-64 w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 font-mono text-[14px] leading-relaxed text-zinc-100 outline-none focus:border-amber-400"
+            className="index-card ruled min-h-72 w-full rounded-sm px-5 pb-4 pt-[7px] font-script text-[15px] leading-8 text-zinc-100 outline-none"
           />
           <VoiceInput
             compact
             label="Speak your script"
-            hint="Say “Hook”, “Story”, “Brand” between parts — you can fix the text after."
+            hint="Say the part names (hook, story, brand) as you go. You can fix the text afterwards."
             onText={(t) => {
               setText((x) => (x ? `${x}\n${t}` : t));
               update((p) => ({ ...p, script: { rawText: p.script?.rawText ?? "", source: "voice" } }));
@@ -133,7 +136,7 @@ export default function ScriptPage() {
           />
           {error && <ErrorBox>{error}</ErrorBox>}
           <Button onClick={split} disabled={!text.trim()} className="min-h-12">
-            Split into segments →
+            Make the cards
           </Button>
           {!text && (
             <Button variant="ghost" onClick={() => setText(DEMO_SCRIPT)}>
@@ -145,7 +148,7 @@ export default function ScriptPage() {
         <>
           {error && <ErrorBox>{error}</ErrorBox>}
           {busy && <Spinner label="Finding the pointers in your script…" />}
-          <ol className="space-y-3">
+          <ol className="space-y-5">
             {segments.map((s, i) => (
               <SegmentCard
                 key={s.id}
@@ -163,8 +166,8 @@ export default function ScriptPage() {
               />
             ))}
           </ol>
-          <button className="text-sm text-zinc-400 underline" onClick={() => setEditing(true)}>
-            Edit script text
+          <button className="self-start text-sm text-zinc-400 underline underline-offset-4" onClick={() => setEditing(true)}>
+            Edit the script text
           </button>
         </>
       )}
@@ -172,13 +175,14 @@ export default function ScriptPage() {
       {!editing && segments.length > 0 && (
         <div className="sticky bottom-0 -mx-4 mt-2 flex gap-2 border-t border-zinc-800 bg-zinc-950/95 px-4 pt-3 safe-bottom">
           <Button
+            variant="record"
             className="min-h-12 flex-1"
             onClick={() => {
               update((p) => ({ ...p, confirmed: true }));
               router.push(`/p/${id}/record`);
             }}
           >
-            Record →
+            <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> Go to recording
           </Button>
         </div>
       )}
@@ -222,64 +226,69 @@ function SegmentCard({
     .replace(/\s+/g, " ")
     .trim();
   return (
-    <li className={`rounded-2xl border p-3 ${isBrand ? "border-amber-500/60 bg-amber-500/5" : "border-zinc-800 bg-zinc-900/70"}`}>
-      <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-sm font-bold">{index + 1}</span>
+    <li className="index-card rounded-sm">
+      <div className="flex items-baseline gap-3 px-5 pt-3">
+        <span className="text-lg font-bold text-zinc-500 tabular" style={{ fontStretch: "85%" }}>
+          {index + 1}
+        </span>
         <input
           value={seg.title}
           onChange={(e) => onTitle(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
-          aria-label="Segment title"
+          className="min-w-0 flex-1 bg-transparent text-xl font-bold outline-none"
+          style={{ fontStretch: "85%" }}
+          aria-label="Card title"
         />
-        <button
-          onClick={onBrand}
-          className={`rounded-full px-2.5 py-1 text-xs ${isBrand ? "bg-amber-400 font-semibold text-zinc-950" : "bg-zinc-800 text-zinc-400"}`}
-        >
-          {isBrand ? "★ Brand segment" : "☆ Brand here"}
-        </button>
+        {isBrand ? (
+          <span className="highlight px-1 text-sm font-semibold text-zinc-100">Brand goes here</span>
+        ) : (
+          <button onClick={onBrand} className="text-sm text-zinc-500 underline-offset-4 hover:text-zinc-300 hover:underline">
+            Put the brand here
+          </button>
+        )}
       </div>
       {prose && (
-        <button className="mt-1 text-left text-xs text-zinc-500" onClick={() => setShowText(!showText)}>
-          {showText || prose.length <= 90 ? prose : `${prose.slice(0, 90)}… (show)`}
+        <button className="px-5 pt-1 text-left text-sm text-zinc-500" onClick={() => setShowText(!showText)}>
+          {showText || prose.length <= 110 ? prose : `${prose.slice(0, 110)}… show all`}
         </button>
       )}
-      <ul className="mt-2 space-y-1.5">
+      <ul className="ruled mt-2 px-5 font-script text-[15px] leading-8">
         {pointers.map((p) => (
-          <li key={p.id} className={`flex items-start gap-2 rounded-lg bg-zinc-950/60 px-2 py-1.5 text-sm ${p.required ? "" : "opacity-60"}`}>
-            <span className={`mt-0.5 rounded px-1.5 text-[10px] ${p.matchMode === "exact" ? "bg-sky-500/20 text-sky-200" : "bg-violet-500/20 text-violet-200"}`}>
-              {p.matchMode === "exact" ? KIND_LABEL[p.kind] : "point"}
+          <li key={p.id} className={`group flex items-start gap-3 ${p.required ? "" : "text-zinc-500"}`}>
+            <span className={`min-w-0 flex-1 ${p.matchMode === "exact" ? "font-bold" : ""}`}>
+              {p.textRequired}
+              {p.matchMode === "exact" && <span className="ml-2 font-sans text-xs font-normal text-zinc-500">{KIND_LABEL[p.kind]}, said exactly</span>}
             </span>
-            <span className={`min-w-0 flex-1 ${p.matchMode === "exact" ? "font-mono" : ""}`}>{p.textRequired}</span>
-            <button className="text-xs text-zinc-500" onClick={() => onToggleRequired(p.id)}>
-              {p.required ? "must" : "optional"}
+            <button className="shrink-0 font-sans text-xs text-zinc-500 hover:text-zinc-300" onClick={() => onToggleRequired(p.id)} title="Must say or optional">
+              {p.required ? "Must" : "Optional"}
             </button>
-            <button className="text-zinc-500" aria-label="remove" onClick={() => onRemove(p.id)}>
+            <button className="shrink-0 font-sans text-zinc-500 hover:text-red-400" aria-label={`Remove "${p.textRequired}"`} onClick={() => onRemove(p.id)}>
               ×
             </button>
           </li>
         ))}
-        {!pointers.length && <li className="text-xs text-zinc-500">No pointers yet — add the points you must make here.</li>}
+        {!pointers.length && <li className="font-sans text-sm text-zinc-500">No points yet. Add what you want to say in this part.</li>}
+        <li className="flex items-center gap-2">
+          <input
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onAdd(adding);
+                setAdding("");
+              }
+            }}
+            placeholder="Add a point and press Enter"
+            className="min-h-8 min-w-0 flex-1 bg-transparent font-script text-[15px] outline-none placeholder:text-zinc-600"
+          />
+          <VoiceAdd onText={(t) => onAdd(t)} />
+        </li>
       </ul>
-      <div className="mt-2 flex gap-2">
-        <input
-          value={adding}
-          onChange={(e) => setAdding(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              onAdd(adding);
-              setAdding("");
-            }
-          }}
-          placeholder="+ add a pointer"
-          className="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-sm"
-        />
-        <VoiceAdd onText={(t) => onAdd(t)} />
-      </div>
       {isBrand && (
-        <Link href={`/p/${projectId}/brief`} className="mt-2 block rounded-lg border border-amber-500/40 px-3 py-2 text-sm text-amber-200">
-          {brandCount ? `✓ ${brandCount} brand must-says attached — edit brief →` : "+ Add the brand's brief (must-says & never-says) →"}
+        <Link href={`/p/${projectId}/brief`} className="block border-t border-zinc-800 px-5 py-3 text-sm text-zinc-300 hover:text-zinc-100">
+          {brandCount ? `${brandCount} lines from the brand's brief are on this card. Edit the brief` : "Add the brand's brief: what they need you to say, and what you must never say"}
         </Link>
       )}
+      <div className="h-3" />
     </li>
   );
 }
@@ -288,8 +297,8 @@ function VoiceAdd({ onText }: { onText: (t: string) => void }) {
   const [open, setOpen] = useState(false);
   if (!open)
     return (
-      <button className="min-h-10 rounded-lg bg-zinc-800 px-3 text-sm" onClick={() => setOpen(true)} aria-label="Add pointer by voice">
-        🎙
+      <button className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => setOpen(true)} aria-label="Add a point by voice">
+        <MicIcon />
       </button>
     );
   return (

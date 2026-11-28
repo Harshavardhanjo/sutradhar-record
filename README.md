@@ -1,7 +1,7 @@
-# Sutradhar Record
+# OnCue (repo: sutradhar-record)
 
 **Your script, live while you shoot. Never miss a paid line.** A voice-first record mode for creators:
-- Paste or speak your own script. Sutradhar splits it into segments (Hook, Story, Brand ★, CTA…) with the pointers you must hit. You decide where the brand segment goes.
+- Paste or speak your own script. OnCue splits it into segments (Hook, Story, Brand ★, CTA…) with the pointers you must hit. You decide where the brand segment goes.
 - While you record in English or Tanglish (Tamil-English, always shown in Latin script), it follows **which segment you're in** and ticks each pointer as you say it, in your own words.
 - Before you stop, it warns you: *"you haven't said the promo code yet."*
 
@@ -22,7 +22,7 @@ The creator. Estimated price to test: **₹299–499 a month**, against a deal f
 
 ## Why voice is essential
 
-The creator is already talking to the camera. Typing a checklist mid-shoot is impossible, so the only workable interface is listening. Sutradhar matches **meaning in Tanglish** ("konjam kooda sakkarai illa" = sugar-free) and **exact codes in any form** ("nimbu irupathu" = NIMBU20). A wrong code ("nimbu thirty") is never ticked.
+The creator is already talking to the camera. Typing a checklist mid-shoot is impossible, so the only workable interface is listening. OnCue matches **meaning in Tanglish** ("konjam kooda sakkarai illa" = sugar-free) and **exact codes in any form** ("nimbu irupathu" = NIMBU20). A wrong code ("nimbu thirty") is never ticked.
 
 ## Try it in 60 seconds
 

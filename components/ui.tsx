@@ -3,20 +3,21 @@ import type { ItemStatus, MustSayItem } from "@/lib/types";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+// Pen marks: ballpoint tick = said, pencil ? = unclear, empty ring = not yet, red = forbidden.
 export const STATUS_META: Record<ItemStatus, { icon: string; label: string; cls: string; chip: string }> = {
-  said: { icon: "✓", label: "said", cls: "text-emerald-400", chip: "bg-emerald-500/15 border-emerald-500/50 text-emerald-200" },
-  maybe: { icon: "?", label: "maybe", cls: "text-amber-300", chip: "bg-amber-500/15 border-amber-400/60 text-amber-100" },
-  missing: { icon: "✗", label: "not said", cls: "text-zinc-400", chip: "bg-zinc-800/80 border-zinc-700 text-zinc-300" },
-  forbidden: { icon: "⚠", label: "forbidden said", cls: "text-red-400", chip: "bg-red-500/20 border-red-500/70 text-red-100" },
+  said: { icon: "✓", label: "said", cls: "text-emerald-400", chip: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" },
+  maybe: { icon: "?", label: "unclear", cls: "text-amber-300", chip: "border-amber-500/70 bg-amber-400/40 text-amber-100" },
+  missing: { icon: "", label: "not said yet", cls: "text-zinc-500", chip: "border-zinc-700 bg-zinc-900 text-zinc-300" },
+  forbidden: { icon: "!", label: "forbidden line said", cls: "text-red-400", chip: "border-red-500/60 bg-red-500/10 text-red-300" },
 };
 
 export const KIND_LABEL: Record<string, string> = {
   promo_code: "Promo code",
-  url: "URL",
+  url: "Link",
   brand_name: "Brand name",
   product_name: "Product",
-  price_offer: "Price / offer",
-  talking_point: "Talking point",
+  price_offer: "Price or offer",
+  talking_point: "Point",
   cta: "Call to action",
   disclosure: "Disclosure",
   qualification: "Qualification",
@@ -30,14 +31,36 @@ export function shortLabel(i: MustSayItem) {
   return t.length > 34 ? `${t.slice(0, 32)}…` : t;
 }
 
+/** A pen mark in a ring. "missing" is an empty ring: not said yet, not an error. */
 export function StatusIcon({ status, className = "" }: { status: ItemStatus; className?: string }) {
   const m = STATUS_META[status];
+  const ring =
+    status === "said"
+      ? "border-emerald-400 text-emerald-400"
+      : status === "maybe"
+        ? "border-amber-500 bg-amber-400 text-amber-100"
+        : status === "forbidden"
+          ? "border-red-500 bg-red-500 text-white"
+          : "border-zinc-600 text-transparent";
   return (
-    <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${m.chip} ${className}`} aria-label={m.label}>
+    <span
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-[13px] font-bold leading-none ${ring} ${className}`}
+      aria-label={m.label}
+      title={m.label}
+    >
       {m.icon}
     </span>
   );
 }
+
+const BTN = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-[15px] font-medium transition-colors disabled:opacity-40";
+const VARIANTS = {
+  primary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-300",
+  record: "bg-red-500 text-white hover:bg-red-600",
+  secondary: "border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500",
+  ghost: "text-zinc-300 underline-offset-4 hover:underline",
+  danger: "bg-red-600 text-white hover:bg-red-500",
+} as const;
 
 export function Button({
   children,
@@ -49,63 +72,66 @@ export function Button({
 }: {
   children: ReactNode;
   onClick?: () => void;
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: keyof typeof VARIANTS;
   disabled?: boolean;
   className?: string;
   type?: "button" | "submit";
 }) {
-  const v = {
-    primary: "bg-amber-400 text-zinc-950 hover:bg-amber-300 font-semibold",
-    secondary: "bg-zinc-800 text-zinc-100 hover:bg-zinc-700 border border-zinc-700",
-    ghost: "text-zinc-300 hover:bg-zinc-800",
-    danger: "bg-red-600 text-white hover:bg-red-500 font-semibold",
-  }[variant];
   return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] transition active:scale-[0.98] disabled:opacity-50 ${v} ${className}`}
-    >
+    <button type={type} onClick={onClick} disabled={disabled} className={`${BTN} ${VARIANTS[variant]} ${className}`}>
       {children}
     </button>
   );
 }
 
-export function LinkButton({ href, children, variant = "primary", className = "" }: { href: string; children: ReactNode; variant?: "primary" | "secondary"; className?: string }) {
-  const v = variant === "primary" ? "bg-amber-400 text-zinc-950 hover:bg-amber-300 font-semibold" : "bg-zinc-800 text-zinc-100 hover:bg-zinc-700 border border-zinc-700";
+export function LinkButton({ href, children, variant = "primary", className = "" }: { href: string; children: ReactNode; variant?: keyof typeof VARIANTS; className?: string }) {
   return (
-    <Link href={href} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] transition active:scale-[0.98] ${v} ${className}`}>
+    <Link href={href} className={`${BTN} ${VARIANTS[variant]} ${className}`}>
       {children}
     </Link>
   );
 }
 
+/** A plain sheet: white, hairline edge. Index cards (script segments) use .index-card instead. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 ${className}`}>{children}</div>;
+  return <div className={`rounded-md border border-zinc-800 bg-zinc-900 p-4 ${className}`}>{children}</div>;
 }
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex items-center gap-3 text-zinc-300">
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-600 border-t-amber-400" />
+    <div className="flex items-center gap-3 text-zinc-400" role="status">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-700 border-t-red-500" />
       {label && <span>{label}</span>}
     </div>
   );
 }
 
 export function ErrorBox({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">{children}</div>;
+  return <div className="border-l-2 border-red-500 bg-red-500/10 px-3 py-2 text-sm text-red-200">{children}</div>;
+}
+
+/** Small record icon (a tally dot), used instead of emoji. */
+export function RecDot({ className = "" }: { className?: string }) {
+  return <span className={`inline-block h-2.5 w-2.5 rounded-full bg-red-500 ${className}`} aria-hidden />;
+}
+
+export function MicIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
 }
 
 export function Disclaimer() {
   return (
     <p className="text-xs text-zinc-500">
-      Compliance helpers are a helper, not legal advice.{" "}
+      The compliance helpers are a guide, not legal advice. Check the latest{" "}
       <a className="underline" href="https://www.ascionline.in/the-asci-code/guidelines/" target="_blank" rel="noreferrer">
         ASCI influencer guidelines
-      </a>{" "}
-      — check the latest rules.
+      </a>
+      .
     </p>
   );
 }

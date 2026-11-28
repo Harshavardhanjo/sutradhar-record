@@ -1,12 +1,168 @@
 @import "tailwindcss";
 
-:root {
+/*
+  Sutradhar Record: "cue card beside the viewfinder" (see docs/DESIGN.md).
+  Planning pages are paper (index cards, typewriter script lines). The record screen is
+  a viewfinder (true black, tally red), with a white cue card next to it.
+  Pen marks carry status: ballpoint blue = said, highlighter = being heard / brand time,
+  red pen = missed or forbidden.
+
+  Implementation: the zinc / emerald / amber / red / sky / violet scales are remapped per scope
+  so existing utility classes follow the theme. :root and .paper = paper; .stage = viewfinder.
+*/
+
+@theme {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-script: var(--font-courier), "Courier New", ui-monospace, monospace;
+
+  --color-paper: #f5f6f2;
+  --color-card: #ffffff;
+  --color-ink: #17181a;
+  --color-rule: #d83a2c; /* index-card red top rule / tally */
+  --color-ruled: #cfdcef; /* faint blue index-card lines */
+  --color-ballpoint: #2147c0;
+  --color-highlighter: #ffe34d;
+  --color-pencil: #8b8e87;
+}
+
+:root,
+.paper {
+  color-scheme: light;
+  /* neutrals: 950 = page, 900 = card, 100 = ink */
+  --color-zinc-50: #0e0f10;
+  --color-zinc-100: #17181a;
+  --color-zinc-200: #26282b;
+  --color-zinc-300: #3a3d41;
+  --color-zinc-400: #55595e;
+  --color-zinc-500: #767a7f;
+  --color-zinc-600: #a3a6a2;
+  --color-zinc-700: #cdd0ca;
+  --color-zinc-800: #e4e6e0;
+  --color-zinc-900: #ffffff;
+  --color-zinc-950: #f5f6f2;
+
+  /* said → ballpoint blue */
+  --color-emerald-100: #1a3a9e;
+  --color-emerald-200: #1c3fae;
+  --color-emerald-300: #1f43b8;
+  --color-emerald-400: #2147c0;
+  --color-emerald-500: #2a53d4;
+
+  /* maybe / brand → highlighter (bg) with dark ochre text */
+  --color-amber-100: #5c4300;
+  --color-amber-200: #634900;
+  --color-amber-300: #6e5100;
+  --color-amber-400: #ffe34d;
+  --color-amber-500: #f2c500;
+
+  /* missed / forbidden → red pen */
+  --color-red-100: #8c1d14;
+  --color-red-200: #9a2116;
+  --color-red-300: #ab2618;
+  --color-red-400: #c22d1d;
+  --color-red-500: #d83a2c;
+  --color-red-600: #c42e20;
+  --color-red-900: #fde7e3;
+
+  /* links / info → ink blue */
+  --color-sky-100: #163a8a;
+  --color-sky-200: #183f96;
+  --color-sky-300: #1b45a3;
+  --color-sky-400: #2147c0;
+  --color-sky-500: #2a53d4;
+
+  --color-violet-200: #4b2a7a;
+  --color-violet-500: #7c55c4;
+
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+}
+
+/* The viewfinder: dark, so overlays read on top of video. */
+.stage {
   color-scheme: dark;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f2f2f2;
+  --color-zinc-200: #e1e1e1;
+  --color-zinc-300: #cfcfcf;
+  --color-zinc-400: #a5a5a5;
+  --color-zinc-500: #7d7d7d;
+  --color-zinc-600: #5b5b5b;
+  --color-zinc-700: #3f3f3f;
+  --color-zinc-800: #2a2a2a;
+  --color-zinc-900: #1b1b1b;
+  --color-zinc-950: #0a0a0a;
+
+  --color-emerald-100: #dbe4ff;
+  --color-emerald-200: #c3d2ff;
+  --color-emerald-300: #9fb6ff;
+  --color-emerald-400: #8aa6ff;
+  --color-emerald-500: #5b7fff;
+
+  --color-amber-100: #fff6c2;
+  --color-amber-200: #fff0a0;
+  --color-amber-300: #ffe873;
+  --color-amber-400: #ffe34d;
+  --color-amber-500: #f2c500;
+
+  --color-red-100: #ffe1dd;
+  --color-red-200: #ffc6bf;
+  --color-red-300: #ff9e93;
+  --color-red-400: #ff6f61;
+  --color-red-500: #e5372a;
+  --color-red-600: #d72c1f;
+  --color-red-900: #4a0f0a;
+
+  --color-sky-100: #dce9ff;
+  --color-sky-200: #c2d8ff;
+  --color-sky-300: #9cc0ff;
+  --color-sky-400: #6fa2ff;
+  --color-sky-500: #3d7dff;
+  background: #000;
+  color: var(--color-zinc-100);
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
   -webkit-tap-highlight-color: transparent;
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Index card: white, red top rule, faint blue ruled lines behind the lines of text. */
+.index-card {
+  background-color: #fff;
+  border-top: 3px solid var(--color-rule);
+  box-shadow: 0 1px 0 rgba(23, 24, 26, 0.06), 0 0 0 1px rgba(23, 24, 26, 0.08);
+}
+.ruled {
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--color-ruled) 31px, var(--color-ruled) 32px);
+}
+
+/* Highlighter swipe behind text (being heard / brand time). */
+.highlight {
+  background: linear-gradient(transparent 12%, var(--color-highlighter) 12%, var(--color-highlighter) 88%, transparent 88%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Viewfinder corner marks. */
+.vf-corners {
+  background:
+    linear-gradient(#fff, #fff) top left / 28px 2px no-repeat,
+    linear-gradient(#fff, #fff) top left / 2px 28px no-repeat,
+    linear-gradient(#fff, #fff) top right / 28px 2px no-repeat,
+    linear-gradient(#fff, #fff) top right / 2px 28px no-repeat,
+    linear-gradient(#fff, #fff) bottom left / 28px 2px no-repeat,
+    linear-gradient(#fff, #fff) bottom left / 2px 28px no-repeat,
+    linear-gradient(#fff, #fff) bottom right / 28px 2px no-repeat,
+    linear-gradient(#fff, #fff) bottom right / 2px 28px no-repeat;
+  opacity: 0.55;
 }
 
 .safe-top {
@@ -16,11 +172,28 @@ body {
   padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
 }
 
-@keyframes pop {
-  0% { transform: scale(0.8); }
-  60% { transform: scale(1.15); }
-  100% { transform: scale(1); }
+:focus-visible {
+  outline: 2px solid var(--color-ballpoint);
+  outline-offset: 2px;
+}
+
+/* A tick being written: the one deliberate motion. */
+@keyframes ink {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 .pop {
-  animation: pop 0.35s ease-out;
+  animation: ink 0.28s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .animate-pulse {
+    animation: none !important;
+  }
 }

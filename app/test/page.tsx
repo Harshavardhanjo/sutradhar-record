@@ -95,7 +95,7 @@ export default function TestPage() {
       </p>
       {health && (
         <p className="text-xs text-zinc-500">
-          STT: {health.sttProviders.join(", ")} · LLM: {health.llm ? "on" : "off"} · DB: {health.db ? "on" : "off"}
+          Speech recognition: {health.sttProviders.join(", ")}. AI checks: {health.llm ? "on" : "off"}. Sharing: {health.db ? "on" : "off"}.
         </p>
       )}
       <div className="flex gap-2 text-sm">
@@ -113,7 +113,7 @@ export default function TestPage() {
         </select>
       </div>
       <Button onClick={running ? stop : start} variant={running ? "danger" : "primary"} className="min-h-14">
-        {running ? "■ Stop" : "🎙 Start"}
+        {running ? "Stop" : "Start listening"}
       </Button>
       {err && <p className="text-sm text-red-300">{err}</p>}
       <Card className="space-y-1 text-xs text-zinc-400">

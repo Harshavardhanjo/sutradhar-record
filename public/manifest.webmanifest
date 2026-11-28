@@ -1,10 +1,10 @@
 {
-  "name": "Sutradhar Record",
-  "short_name": "Sutradhar",
-  "description": "Never miss a paid line. Live must-say checklist for creators.",
+  "name": "OnCue",
+  "short_name": "OnCue",
+  "description": "Stay on script while you shoot. OnCue follows your script live and tells you what you missed.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#f5f6f2",
+  "theme_color": "#f5f6f2",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
