@@ -38,4 +38,4 @@ Evidence of building by voice (HACKATHON §4). Each entry records:
   - Mic/camera explainer shown before the browser prompt.
   - Sample take that opens with no API calls.
   - README submission sections.
-- **Commits:** _(see next commit; this line is updated with the hash)_
+- **Commits:** `daed1be`
