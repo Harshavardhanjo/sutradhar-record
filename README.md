@@ -5,6 +5,7 @@
 - While you record in English or Tanglish (Tamil-English, always shown in Latin script), it follows **which segment you're in** and ticks each pointer as you say it, in your own words.
 - Before you stop, it warns you: *"you haven't said the promo code yet."*
 
+- **Status:** second product in the Sutradhar family. Sutradhar Director is the Round 2 hackathon submission; Record is kept live for the finale and the roadmap.
 - **Track:** Small business. Creators doing brand deals are micro-businesses.
 - **Live link:** https://sutradhar-record.vercel.app
 - **Demo video:** _TBD_

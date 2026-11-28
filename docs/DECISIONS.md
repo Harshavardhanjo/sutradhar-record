@@ -191,3 +191,6 @@ The user: helping the creator **during** the shoot comes first. That means knowi
 - **Guidance cues:** off-script after 20 s ("back to <segment>: <next pointer>"), brand-time cues (up next / now / unfinished), "say next" outline, optional vibration.
 - **Brand proof page:** kept as built. It works, and it's a payer and defensibility story for the pitch. No further work on it now; effort goes to live guidance.
 - **Rejected for now:** Deepgram Flux (no Tamil), judging interim text with Claude (would break verbatim evidence), an in-browser embedding model (too heavy for cheap phones).
+
+## 2026-11-29: Submission choice
+The human chose **Sutradhar Director** as the Round 2 submission. Record is the second product: kept live and stable for the finale and the roadmap. No `submitted-r2` tag in this repo. HACKATHON.md §3, README and SUBMISSION_TEXT are updated to match.

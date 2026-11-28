@@ -61,10 +61,10 @@ Live link must stay public until:
 
 ## 3. Only one submission per team
 
-The rules allow one Round 2 submission. These two repos are separate products, but only one can be submitted. The human decides which one **[CONFIRM]**.
+The rules allow one Round 2 submission. These two repos are separate products, but only one can be submitted.
 
-- **Default: submit Sutradhar Record.** Judges can test it themselves on the live link, and the money at stake is clear.
-- Keep the other one working. It can be shown at the finale as the roadmap, or as the second product.
+- **Decided (29 Nov, by the human in the Director session): Sutradhar Director is the Round 2 submission.**
+- **Sutradhar Record is the second product.** Keep it working and stable (preview-first changes, no risky production pushes) so it can be shown at the finale or as the roadmap. Don't tag `submitted-r2` in this repo.
 
 ## 4. Building by voice (how Claude Code should behave)
 

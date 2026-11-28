@@ -1,3 +1,7 @@
+# Submission text: NOT USED for Round 2
+
+> Sutradhar Director is the Round 2 submission (decided 29 Nov). This draft is kept only in case Record is shown at the finale or submitted later.
+
 # Submission text (draft: the human dictates the final version with Wispr Flow)
 
 Word limit: **[CONFIRM from the dashboard]**. This draft is about 150 words.
