@@ -68,15 +68,23 @@ export default function BriefPage() {
       const res = await fetch("/api/brief", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief: text }) });
       const j = (await res.json()) as { title?: string; items?: MustSayItem[]; questions?: string[]; error?: string };
       if (!res.ok || !j.items) throw new Error(j.error ?? "Extraction failed");
-      update((p) => ({
-        ...p,
-        title: j.title || p.title,
-        brief: { rawText: text, source: source === "voice" ? "voice" : source === "upload" ? "upload" : "paste" },
-        items: j.items!,
-        questions: j.questions ?? [],
-        confirmed: false,
-      }));
-      router.push(`/p/${id}/checklist`);
+      const scriptMode = project?.mode === "script";
+      update((p) => {
+        const brandSeg = p.beats.find((b) => b.isIntegration)?.id ?? p.beats[0]?.id;
+        const briefItems = j.items!.map((i) =>
+          scriptMode && !i.nonSpoken && i.matchMode !== "forbidden" ? { ...i, segmentId: brandSeg } : i,
+        );
+        return {
+          ...p,
+          title: scriptMode ? p.title : j.title || p.title,
+          brief: { rawText: text, source: source === "voice" ? "voice" : source === "upload" ? "upload" : "paste" },
+          // script mode: keep the creator's own pointers, replace only the brand's items
+          items: scriptMode ? [...p.items.filter((i) => /^s\d+-/.test(i.id)), ...briefItems] : briefItems,
+          questions: j.questions ?? [],
+          confirmed: false,
+        };
+      });
+      router.push(scriptMode ? `/p/${id}/script` : `/p/${id}/checklist`);
     } catch (e) {
       setError(`${(e as Error).message}. You can retry, or tap “Use sample brief” to see how it works.`);
     } finally {
@@ -90,7 +98,10 @@ export default function BriefPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-xl font-bold">Brand brief</h1>
-        <p className="text-sm text-zinc-400">Paste it, upload the PDF/DOCX, or just speak it. We&apos;ll pull out every line you must say.</p>
+        <p className="text-sm text-zinc-400">
+          Paste it, upload the PDF/DOCX, or just speak it. We&apos;ll pull out every line you must say
+          {project?.mode === "script" ? " and put them in your brand segment." : "."}
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1 text-sm">

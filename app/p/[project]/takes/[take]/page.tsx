@@ -181,7 +181,8 @@ export default function TakePage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{i.textRequired}</p>
                     <p className="text-[11px] text-zinc-500">
-                      {KIND_LABEL[i.kind]}
+                      {i.segmentId && project.beats.find((b) => b.id === i.segmentId) ? `${project.beats.find((b) => b.id === i.segmentId)!.title} · ` : ""}
+                      {i.segmentId && i.kind === "talking_point" ? "Pointer" : KIND_LABEL[i.kind]}
                       {!i.required && i.matchMode !== "forbidden" ? " · optional" : ""}
                       {c?.source ? ` · ${c.source.replace("_", " ")}` : ""}
                       {typeof c?.confidence === "number" ? ` · ${Math.round(c.confidence * 100)}%` : c?.confidence ? ` · ${c.confidence}` : ""}

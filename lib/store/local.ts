@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
-import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS } from "../demo";
+import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_SCRIPT } from "../demo";
+import { parseScript } from "../script/parse";
 
 const INDEX = "sr:projects";
 const key = (id: string) => `sr:project:${id}`;
@@ -76,6 +77,22 @@ export function newDemoProject(): Project {
     items: DEMO_ITEMS.map((i) => ({ ...i })),
     beats: DEMO_BEATS.map((b) => ({ ...b })),
     isDemo: true,
+  });
+}
+
+/** Demo in script mode: the creator's own script + the brand's must-says in the brand segment. */
+export function newDemoScriptProject(): Project {
+  const parsed = parseScript(DEMO_SCRIPT);
+  const brandSeg = parsed.segments.find((s) => s.isIntegration) ?? parsed.segments[0];
+  return newProject({
+    title: "Garmi vlog × NimbuFresh (demo)",
+    mode: "script",
+    script: { rawText: DEMO_SCRIPT, source: "paste" },
+    brief: { rawText: DEMO_BRIEF, source: "paste" },
+    beats: parsed.segments,
+    items: [...parsed.pointers, ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id }))],
+    isDemo: true,
+    confirmed: true,
   });
 }
 

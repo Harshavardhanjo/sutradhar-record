@@ -8,7 +8,7 @@ import { finalWords, isVerbatim, locateQuote, transcriptText } from "./transcrip
 
 export type JudgeRequest = {
   items: { id: string; kind: string; textRequired: string; matchMode: string }[];
-  beats: { id: string; title: string; cue: string }[];
+  beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
   transcript: string;
@@ -45,7 +45,11 @@ export class CoverageEngine {
   private judge?: JudgeFn;
   private listeners: ((c: Coverage) => void)[] = [];
 
-  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn }) {
+  /** Script mode: segment changes come from the local SegmentTracker, not the judge. */
+  externalBeats = false;
+
+  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn; externalBeats?: boolean }) {
+    this.externalBeats = !!opts.externalBeats;
     this.items = opts.items.filter((i) => !i.nonSpoken);
     this.beats = opts.beats ?? [];
     this.confusions = [...DEFAULT_CONFUSIONS, ...(opts.confusions ?? [])];
@@ -130,7 +134,7 @@ export class CoverageEngine {
     const transcript = this.text;
     const req: JudgeRequest = {
       items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode })),
-      beats: this.beats.map((b) => ({ id: b.id, title: b.title, cue: b.cue })),
+      beats: this.beats.map((b) => ({ id: b.id, title: b.title, cue: b.cue, text: b.text?.slice(0, 300) })),
       newText: newWords.map((w) => w.w).join(" "),
       context: ctxWords.map((w) => w.w).join(" "),
       transcript,
@@ -178,7 +182,7 @@ export class CoverageEngine {
     }
     if (res.currentBeatId && this.beats.some((b) => b.id === res.currentBeatId)) {
       const at = this.words[this.words.length - 1]?.endMs ?? 0;
-      if (res.currentBeatId !== this.currentBeatId) {
+      if (res.currentBeatId !== this.currentBeatId && !this.externalBeats) {
         // time the beat started ≈ start of the speech we just judged
         this.beatEvents.push({ beatId: res.currentBeatId, atMs: this.lastJudgedStartMs ?? at });
       }
@@ -203,6 +207,22 @@ export class CoverageEngine {
       this.coverage[r.itemId] = { ...r, source: "final_pass" };
     }
     this.emit();
+  }
+
+  /**
+   * Preview on interim text: exact items that WOULD tick if this partial becomes final.
+   * Never sets coverage (✓ only on finals) — the UI shows a "hearing it" state.
+   */
+  peekPartial(partial: string): Set<string> {
+    const out = new Set<string>();
+    if (!partial.trim()) return out;
+    const extra = normalizeWords(partial.split(/\s+/).filter(Boolean), this.confusions);
+    const toks = [...this.toks.slice(-8), ...extra];
+    for (const p of this.prepared) {
+      if (this.coverage[p.item.id]?.status === "said") continue;
+      if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") out.add(p.item.id);
+    }
+    return out;
   }
 
   get wordList() {

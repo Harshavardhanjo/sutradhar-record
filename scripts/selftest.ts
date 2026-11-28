@@ -2,8 +2,10 @@
 import { normalizedString } from "../lib/match/normalize";
 import { transliterate } from "../lib/match/translit";
 import { CoverageEngine } from "../lib/match/engine";
-import { DEMO_ITEMS, DEMO_BRIEF } from "../lib/demo";
+import { DEMO_ITEMS, DEMO_BRIEF, DEMO_SCRIPT } from "../lib/demo";
 import { isVerbatim } from "../lib/match/transcript";
+import { parseScript } from "../lib/script/parse";
+import { SegmentTracker } from "../lib/match/segments";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -57,6 +59,37 @@ eq(isVerbatim(c.evidenceQuote, "code hai nimbu thirty use karo"), true, "evidenc
 eq(c.reason, 'Heard "nimbu thirty", expected NIMBU20', "heard message");
 
 for (const it of DEMO_ITEMS) eq(isVerbatim(it.sourceQuote, DEMO_BRIEF), true, `sourceQuote verbatim: ${it.id}`);
+
+// ---- script mode ----
+const ps = parseScript(DEMO_SCRIPT);
+eq(ps.segments.map((s) => s.title), ["Hook", "Story", "Brand (NimbuFresh)", "CTA", "Outro"], "script headings → segments");
+eq(ps.segments.find((s) => s.isIntegration)?.title, "Brand (NimbuFresh)", "brand segment detected");
+eq(ps.pointers.filter((p) => p.segmentId === "s2").length, 3, "story bullets → 3 pointers");
+eq(parseScript(["Para one about garmi.", "", "Para two about cricket.", "", "Para three sponsor."].join(String.fromCharCode(10))).segments.length, 3, "paragraphs → segments");
+eq(
+  parseScript(["HOOK:", "- use code FRESH10 at fresh.example/x"].join(String.fromCharCode(10))).pointers.map((p) => p.kind).sort(),
+  ["promo_code", "talking_point", "url"].sort(),
+  "codes/urls inside pointers",
+);
+const tr = new SegmentTracker(ps.segments, ps.pointers);
+let said = "";
+const step = (t: string) => {
+  // the app calls update() on every partial; simulate a few partials per phrase
+  const words = t.split(" ");
+  let id: string | null = null;
+  for (let k = 1; k <= 3; k++) {
+    const part = words.slice(0, Math.ceil((words.length * k) / 3)).join(" ");
+    const txt = `${said} ${part}`;
+    id = tr.update(txt, txt.split(/\s+/).length).currentId;
+  }
+  said += " " + t;
+  return id;
+};
+eq(step("aaj Delhi mein 44 degree hai aur main cricket practice ke liye nikal raha hoon"), "s1", "tracker: hook");
+step("subah 6 baje net practice hoti hai do ghante batting");
+eq(step("pichle hafte chakkar aa gaya tha dehydration se, coach ne bola salts zaroori hain"), "s2", "tracker: story");
+step("comment mein batao tumhara summer routine");
+eq(step("aur channel subscribe karo next week match day vlog aa raha hai"), "s4", "tracker: cta");
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

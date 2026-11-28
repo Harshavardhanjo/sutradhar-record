@@ -67,13 +67,13 @@ Rules:
 
 export const judgeUser = (r: {
   items: { id: string; kind: string; textRequired: string; matchMode: string }[];
-  beats: { id: string; title: string; cue: string }[];
+  beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
 }) =>
   `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.kind}] ${i.textRequired}`).join("\n")}
 
-Planned beats:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${b.title}: ${b.cue}`).join("\n") : "(none)"}
+Planned beats / script segments:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${b.title}: ${b.cue}${b.text ? ` — script: "${b.text.replace(/\s+/g, " ").slice(0, 240)}"` : ""}`).join("\n") : "(none)"}
 
 Earlier context (last ~20 s):\n<context>${r.context || "(none)"}</context>
 
@@ -127,3 +127,26 @@ export const planUser = (r: { idea: string; items: { kind: string; textRequired:
 Must-say lines:\n${r.items.filter((i) => i.matchMode !== "forbidden").map((i) => `- [${i.kind}] ${i.textRequired}`).join("\n")}
 Never say:\n${r.items.filter((i) => i.matchMode === "forbidden").map((i) => `- ${i.textRequired}`).join("\n") || "(none)"}
 ${r.placement ? `Integration placement from brief: ${r.placement}\n` : ""}${r.previous ? `\nCurrent plan:\n${r.previous}\n` : ""}${r.instruction ? `\nEdit instruction: ${r.instruction}\n` : ""}`;
+
+// ---------- Script pointers (script mode) ----------
+
+export const ScriptOut = z.object({
+  segments: z.array(
+    z.object({
+      segmentId: z.string(),
+      pointers: z.array(z.object({ text: z.string(), shortLabel: z.string(), sourceQuote: z.string() })),
+    }),
+  ),
+});
+
+export const scriptSystem = `You help an Indian creator turn their OWN video script into a live checklist. For each segment, list the 1–4 key pointers (points they must make) in that segment, in the creator's own language (Hinglish is fine).
+
+Rules:
+- Only use what is in the script. Never invent points.
+- text: the point, short and clear (≤ 15 words), close to the creator's own words.
+- shortLabel: 1–4 words for a tiny on-screen chip.
+- sourceQuote: copied character-for-character from that segment's text (an exact substring) — the phrase the pointer comes from.
+- Skip filler (greetings, "chalo shuru karte hain") unless it is the whole segment.`;
+
+export const scriptUser = (segs: { id: string; title: string; text: string }[]) =>
+  segs.map((s) => `<segment id="${s.id}" title="${s.title}">\n${s.text}\n</segment>`).join("\n\n");

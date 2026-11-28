@@ -118,3 +118,32 @@ Pages read: https://api-docs.wisprflow.ai (quickstart, usage_billing, client_sid
 - Migration was run locally over the direct DB host (IPv6 only). `SUPABASE_DB_URL` is **not** set on Vercel.
 - **Brief extraction prompt:** "Promo code X for 20% off" no longer yields a separate required `price_offer` item ("20% off"). That item made the brief check fail and would force creators to say the discount. A price item is created only when the brief explicitly asks for it.
 - **Share-proof speed:** each recording is now decoded once, not once per clip. Before the fix, creating a link with 6 clips took about 15 s.
+
+## 2026-11-28 (evening): Script mode rework (user request)
+**User request:** "while the video is going on … it should know which part of the segment of the script I'm in" and "proactively see if I'm talking about those pointers". The script is the creator's **own**; they decide where the brand segment goes. A script-writing journey comes later (roadmap).
+
+**What changed:**
+- **New default flow:** Home → **Record with my script** → `/p/[id]/script`, then Record. The brand brief is optional and attaches to the segment marked ★ Brand. The old brief-only flow still works for older projects.
+- **Parser** (`lib/script/parse.ts`, deterministic, no LLM):
+  - headings (`HOOK:`, `## Story`, `[Brand]`, ALL CAPS, `Segment 2`) become segments;
+  - `- bullets` become pointers;
+  - codes and URLs inside pointers become exact items;
+  - with no headings, paragraphs become segments.
+  - Segments without bullets get pointers from Claude (`/api/script`); each pointer's `sourceQuote` must be verbatim in that segment's text.
+- **Live segment tracker** (`lib/match/segments.ts`):
+  - Local, no LLM, runs on every partial and final.
+  - Matching: IDF-weighted word overlap between the last 16 spoken words (recent words weighted higher) and each segment's script text and pointers.
+  - Anti-flicker: forward bias, two consecutive wins plus 4 new words before switching.
+  - Extra signals: a meaning-based pointer ticking in a later segment, and tapping a segment chip.
+  - The judge's `currentBeatId` is ignored in script mode (`externalBeats`).
+- **HUD:**
+  - segment strip (✓ done / ! passed with misses / current);
+  - big "Now · 2/5 Story" card with that segment's pointers;
+  - a "Next:" line;
+  - a silent amber toast when you move past a segment with unsaid pointers.
+- **Faster feedback:**
+  - Exact items show a pulsing **"…" hearing it** state from interim text (`CoverageEngine.peekPartial`). They still ✓ only on finals; never a ✓ from interim.
+  - Judge cadence drops from 4 s to 2.5 s (2 s on finals). The judge now sees each segment's script text.
+- **Stop card and take log** show which segment each missed or covered pointer belongs to.
+- **Demo** is now a Hinglish vlog script (Hook, Story, Brand ★ NimbuFresh, CTA, Outro) with the NimbuFresh must-says in the brand segment.
+- **Verified in sim mode, locally:** the tracker followed all 5 segments in order. The skipped story pointer and NIMBU20 were flagged when leaving those segments and on the stop card.

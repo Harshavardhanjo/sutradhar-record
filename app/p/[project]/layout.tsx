@@ -9,6 +9,12 @@ const STEPS = [
   { seg: "plan", label: "Plan" },
   { seg: "record", label: "Record" },
 ];
+const SCRIPT_STEPS = [
+  { seg: "script", label: "Script" },
+  { seg: "brief", label: "Brand brief" },
+  { seg: "checklist", label: "Must-says" },
+  { seg: "record", label: "Record" },
+];
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
   const { project: id } = useParams<{ project: string }>();
@@ -26,7 +32,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
           <p className="truncate font-semibold">{project?.title ?? "…"}</p>
         </div>
         <nav className="mt-2 flex gap-1 text-xs">
-          {STEPS.map((s) => {
+          {(project?.mode === "script" ? SCRIPT_STEPS : STEPS).map((s) => {
             const active = path.includes(`/${s.seg}`);
             return (
               <Link

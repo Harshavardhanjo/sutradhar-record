@@ -4,13 +4,14 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
-import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_TAKE, type SttSession } from "@/lib/stt/client";
+import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, pickMime, stopStream, vibrate } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
 import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
-import type { Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
+import { SegmentTracker } from "@/lib/match/segments";
+import type { Beat, Coverage, MustSayItem, Project, Take, TranscriptSegment } from "@/lib/types";
 
 type Phase = "setup" | "live" | "stopping" | "done";
 
@@ -67,6 +68,12 @@ function Recorder() {
   // Explain mic/camera before the browser prompt (first visit only).
   const [permReady, setPermReady] = useState<boolean | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
+  // script mode: live segment + "hearing it" preview on interim text
+  const [segId, setSegId] = useState<string | null>(null);
+  const [hearing, setHearing] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<string | null>(null);
+  const tracker = useRef<SegmentTracker | null>(null);
+  const segRef = useRef<string | null>(null);
 
   const videoEl = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -90,6 +97,7 @@ function Recorder() {
   }, [project, parentTake]);
 
   const hudItems = items.filter((i) => i.matchMode !== "forbidden");
+  const scriptMode = !!project && project.mode === "script" && project.beats.length > 0 && !parentTake;
   const forbiddenItems = items.filter((i) => i.matchMode === "forbidden");
 
   // ---- camera preview ----
@@ -152,7 +160,7 @@ function Recorder() {
       }
       const e = engine.current;
       if (!e) return;
-      if (e.wantsJudge(Date.now())) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
+      if (e.wantsJudge(Date.now(), 2500)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
       if (project?.beats.length) setDrifting(now - (e.lastBeatMatchMs || 0) > DRIFT_MS && now > DRIFT_MS);
     }, 500);
     return () => clearInterval(t);
@@ -175,6 +183,44 @@ function Recorder() {
       </div>
     );
 
+  /** Feed recent speech (finals + partial) to the segment tracker. */
+  const track = (e: CoverageEngine, partialText: string) => {
+    const t = tracker.current;
+    if (!t) return;
+    const words = e.wordList.slice(-30).map((w) => w.w);
+    const pw = partialText.split(/\s+/).filter(Boolean);
+    const st = t.update([...words, ...pw].join(" "), e.wordList.length + pw.length);
+    if (st.currentId !== segRef.current) changeSeg(e, st.currentId);
+  };
+
+  const changeSeg = (e: CoverageEngine, next: string | null) => {
+    const prev = segRef.current;
+    if (!next || next === prev || !project) return;
+    segRef.current = next;
+    setSegId(next);
+    const at = Math.round(performance.now() - recStart.current);
+    e.beatEvents.push({ beatId: next, atMs: at });
+    e.currentBeatId = next;
+    e.lastBeatMatchMs = at;
+    // moved forward past a segment with unsaid pointers → silent amber nudge
+    const order = project.beats.map((b) => b.id);
+    if (prev && order.indexOf(next) > order.indexOf(prev)) {
+      const missed = items.filter((i) => i.segmentId === prev && i.required && i.matchMode !== "forbidden" && e.coverage[i.id]?.status !== "said");
+      if (missed.length) {
+        const title = project.beats.find((b) => b.id === prev)?.title ?? "Last segment";
+        setToast(`${title}: ${missed.length} pointer${missed.length > 1 ? "s" : ""} not said — ${missed.map((m) => shortLabel(m)).join(", ")}`);
+        setTimeout(() => setToast(null), 4000);
+      }
+    }
+  };
+
+  const jumpTo = (sid: string) => {
+    const e = engine.current;
+    if (!e || !tracker.current) return;
+    tracker.current.hint(sid, e.wordList.length, true);
+    changeSeg(e, sid);
+  };
+
   const start = async () => {
     if (!stream.current) await openMedia();
     const s = stream.current;
@@ -184,8 +230,25 @@ function Recorder() {
     setPartial("");
     setLastFinal("");
     takeId.current = uuid();
-    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch });
-    e.onChange((c) => setCoverage(c));
+    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
+    tracker.current = scriptMode ? new SegmentTracker(project.beats, items) : null;
+    segRef.current = null;
+    setSegId(null);
+    setHearing(new Set());
+    let prevSaid = new Set<string>();
+    e.onChange((c) => {
+      setCoverage(c);
+      // a meaning-based pointer of a later segment was just covered → we're in that segment
+      if (tracker.current) {
+        for (const it of items) {
+          if (c[it.id]?.status === "said" && !prevSaid.has(it.id) && it.segmentId && it.matchMode === "semantic") {
+            tracker.current.hint(it.segmentId, e.wordList.length);
+            if (tracker.current.currentId !== segRef.current) changeSeg(e, tracker.current.currentId);
+          }
+        }
+        prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
+      }
+    });
     engine.current = e;
     setCoverage({ ...e.coverage });
 
@@ -219,10 +282,14 @@ function Recorder() {
     // STT
     try {
       const sess = sim
-        ? new SimSession(parentTake ? SIM_PICKUP : SIM_TAKE)
+        ? new SimSession(parentTake ? SIM_PICKUP : scriptMode ? SIM_SCRIPT_TAKE : SIM_TAKE)
         : await createSttSession({ keyterms: keytermsFor(items), languageHint: "hi-en" });
       setProvider(sess.provider);
-      sess.onPartial((seg) => setPartial(seg.text));
+      sess.onPartial((seg) => {
+        setPartial(seg.text);
+        setHearing(e.peekPartial(seg.text));
+        track(e, seg.text);
+      });
       sess.onFinal((seg) => {
         const off = sess.startedAt - recStart.current;
         const shifted: TranscriptSegment = {
@@ -233,8 +300,10 @@ function Recorder() {
         };
         e.addFinal(shifted);
         setPartial("");
+        setHearing(new Set());
         setLastFinal(seg.text);
-        if (e.wantsJudge(Date.now(), 2500)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
+        track(e, "");
+        if (e.wantsJudge(Date.now(), 2000)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
       });
       sess.onLevel((l) => setLevel(l));
       sess.onError((m) => setSttError(m));
@@ -347,8 +416,8 @@ function Recorder() {
       {/* top HUD */}
       <div className="relative z-10 bg-gradient-to-b from-black/80 to-transparent px-2 pb-6 pt-2 safe-top">
         <div className="flex items-center justify-between px-1 pb-1.5 text-xs">
-          <Link href={`/p/${id}/checklist`} className="text-zinc-300" onClick={() => stopStream(stream.current)}>
-            ← {parentTake ? `Pickup for take ${parentTake.idx}` : "Checklist"}
+          <Link href={`/p/${id}/${project.mode === "script" ? "script" : "checklist"}`} className="text-zinc-300" onClick={() => stopStream(stream.current)}>
+            ← {parentTake ? `Pickup for take ${parentTake.idx}` : project.mode === "script" ? "Script" : "Checklist"}
           </Link>
           <span className={`font-mono ${isLive ? "text-red-400" : "text-zinc-400"}`}>
             {isLive && "● "}
@@ -356,6 +425,17 @@ function Recorder() {
             {isLive && elapsed > MAX_MS - 30_000 && <span className="ml-1 text-amber-300">· auto-stop {fmtMs(MAX_MS - elapsed)}</span>}
           </span>
         </div>
+        {scriptMode ? (
+          <ScriptHud
+            beats={project.beats}
+            items={hudItems}
+            coverage={coverage}
+            hearing={hearing}
+            segId={segId}
+            live={isLive}
+            onJump={jumpTo}
+          />
+        ) : (
         <div className="flex flex-wrap gap-1.5">
           {hudItems.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
@@ -375,6 +455,17 @@ function Recorder() {
             </span>
           ))}
         </div>
+        )}
+        {scriptMode && hitForbidden.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {hitForbidden.map((i) => (
+              <span key={i.id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] ${STATUS_META.forbidden.chip}`}>
+                <b>⚠</b> {shortLabel(i)}
+              </span>
+            ))}
+          </div>
+        )}
+        {toast && <p className="mt-2 rounded-lg bg-amber-500/25 px-2 py-1 text-xs text-amber-100">{toast}</p>}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
         {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
           <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
@@ -396,7 +487,7 @@ function Recorder() {
 
       {/* bottom: beat cue + transcript + controls */}
       <div className="relative z-10 space-y-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-8 safe-bottom">
-        {isLive && !parentTake && project.beats.length > 0 && (
+        {isLive && !parentTake && !scriptMode && project.beats.length > 0 && (
           <div className="flex items-center gap-2 text-sm">
             {drifting && <span className="rounded-full bg-amber-500/30 px-2 py-0.5 text-xs text-amber-100">drifting</span>}
             {curBeat && !drifting && <span className="text-zinc-400">{curBeat.title} →</span>}
@@ -544,7 +635,10 @@ function StopCard({
   const proj = project.takes.some((t) => t.id === take.id) ? project : { ...project, takes: [...project.takes, take] };
   const comb = combinedCoverage(proj, parent ?? take);
   const cov: Coverage = Object.fromEntries(Object.entries(comb));
-  const { missing, forbidden } = missingAtStop(project.items, cov);
+  const { missing: unsorted, forbidden } = missingAtStop(project.items, cov);
+  const order = project.beats.map((b) => b.id);
+  const missing = [...unsorted].sort((a, b) => order.indexOf(a.segmentId ?? "") - order.indexOf(b.segmentId ?? ""));
+  const segTitle = (i: MustSayItem) => (i.segmentId ? project.beats.find((b) => b.id === i.segmentId)?.title : undefined);
   const all = missing.length === 0;
   return (
     <div className="absolute inset-0 z-20 flex items-end bg-black/70 backdrop-blur-sm">
@@ -567,6 +661,7 @@ function StopCard({
                     <StatusIcon status={c?.status ?? "missing"} />
                     <div>
                       <p className="font-semibold">
+                        {segTitle(i) && <span className="mr-1 text-xs font-normal text-zinc-400">{segTitle(i)} ·</span>}
                         {shortLabel(i)} <span className="text-sm font-normal text-zinc-400">{c?.status === "maybe" ? "— unclear" : "nahi bola"}</span>
                       </p>
                       {c?.reason && <p className="text-xs text-zinc-400">{c.reason}</p>}
@@ -628,6 +723,111 @@ function StopCard({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Script mode HUD: segment strip + the current segment's pointers, big and glanceable. */
+function ScriptHud({
+  beats,
+  items,
+  coverage,
+  hearing,
+  segId,
+  live,
+  onJump,
+}: {
+  beats: Beat[];
+  items: MustSayItem[];
+  coverage: Coverage;
+  hearing: Set<string>;
+  segId: string | null;
+  live: boolean;
+  onJump: (id: string) => void;
+}) {
+  const curIdx = Math.max(0, beats.findIndex((b) => b.id === segId));
+  const cur = beats[curIdx];
+  const next = beats[curIdx + 1];
+  const segItems = (sid: string) => items.filter((i) => i.segmentId === sid);
+  const loose = items.filter((i) => !i.segmentId || !beats.some((b) => b.id === i.segmentId));
+  const segState = (sid: string, i: number) => {
+    const req = segItems(sid).filter((x) => x.required);
+    const done = req.filter((x) => coverage[x.id]?.status === "said").length;
+    if (req.length && done === req.length) return "done";
+    if (segId && i < curIdx && done < req.length) return "missed";
+    return "open";
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1 overflow-x-auto">
+        {beats.map((b, i) => {
+          const st = segState(b.id, i);
+          const active = b.id === cur?.id && (live || segId);
+          return (
+            <button
+              key={b.id}
+              onClick={() => onJump(b.id)}
+              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur ${
+                active
+                  ? "border-white bg-white text-zinc-950 font-semibold"
+                  : st === "done"
+                    ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-100"
+                    : st === "missed"
+                      ? "border-amber-400/70 bg-amber-500/25 text-amber-100"
+                      : "border-zinc-600 bg-black/40 text-zinc-300"
+              }`}
+            >
+              {st === "done" ? "✓ " : st === "missed" ? "! " : `${i + 1} `}
+              {b.title}
+              {b.isIntegration ? " ★" : ""}
+            </button>
+          );
+        })}
+      </div>
+      {cur && (
+        <div className="rounded-2xl bg-black/55 p-3 backdrop-blur">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+            {segId ? "Now" : "Starts with"} · {curIdx + 1}/{beats.length}
+          </p>
+          <p className="text-xl font-bold leading-tight">
+            {cur.title}
+            {cur.isIntegration && <span className="ml-2 text-sm text-amber-300">★ brand</span>}
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {segItems(cur.id).map((i) => {
+              const st = coverage[i.id]?.status ?? "missing";
+              const h = hearing.has(i.id) && st !== "said";
+              return (
+                <li
+                  key={`${i.id}-${st}`}
+                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[15px] leading-snug ${STATUS_META[st].chip} ${st === "said" ? "pop" : ""} ${h ? "animate-pulse border-sky-400 text-sky-100" : ""} ${!i.required ? "opacity-70" : ""}`}
+                >
+                  <b className="w-4 shrink-0 text-center">{h ? "…" : STATUS_META[st].icon}</b>
+                  <span className={i.matchMode === "exact" ? "font-mono" : ""}>{i.matchMode === "exact" ? i.textRequired : i.short && i.textRequired.length > 60 ? i.short : i.textRequired}</span>
+                </li>
+              );
+            })}
+            {!segItems(cur.id).length && <li className="text-sm text-zinc-400">{cur.cue}</li>}
+          </ul>
+          {next && (
+            <p className="mt-2 truncate text-xs text-zinc-400">
+              Next: <b className="text-zinc-200">{next.title}</b> — {next.cue}
+            </p>
+          )}
+        </div>
+      )}
+      {loose.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {loose.map((i) => {
+            const st = coverage[i.id]?.status ?? "missing";
+            return (
+              <span key={`${i.id}-${st}`} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${STATUS_META[st].chip}`}>
+                <b>{STATUS_META[st].icon}</b> {shortLabel(i)}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,9 @@ import {
   PlanOut,
   planSystem,
   planUser,
+  ScriptOut,
+  scriptSystem,
+  scriptUser,
 } from "./prompts";
 
 const digits = (s: string) => normalizeText(s).map((t) => t.t).filter((t) => /^\d+$/.test(t)).join("");
@@ -219,4 +222,39 @@ export async function planBeats(opts: {
     beats: out.beats.map((b, i) => ({ id: `b${i + 1}`, title: b.title, cue: b.cue, isIntegration: b.isIntegration })),
     integrationDraft: out.integrationDraft,
   };
+}
+
+export async function scriptPointers(segs: { id: string; title: string; text: string }[]): Promise<MustSayItem[]> {
+  const out = await structured({
+    model: MODEL_SMART,
+    system: scriptSystem,
+    user: scriptUser(segs),
+    schema: ScriptOut,
+    maxTokens: 4000,
+    effort: "low",
+    label: "script",
+    timeoutMs: 40_000,
+  });
+  const items: MustSayItem[] = [];
+  for (const s of out.segments) {
+    const seg = segs.find((x) => x.id === s.segmentId);
+    if (!seg) continue;
+    s.pointers.forEach((p, k) => {
+      // verbatim rule: the pointer must come from this segment's own text
+      if (!isVerbatim(p.sourceQuote, seg.text)) return;
+      items.push({
+        id: `${seg.id}-a${k + 1}`,
+        kind: "talking_point",
+        textRequired: p.text.trim(),
+        matchMode: "semantic",
+        spokenForms: [],
+        aliases: [],
+        required: true,
+        sourceQuote: p.sourceQuote,
+        segmentId: seg.id,
+        short: p.shortLabel.trim().slice(0, 40) || undefined,
+      });
+    });
+  }
+  return items;
 }

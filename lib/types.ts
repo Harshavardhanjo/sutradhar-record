@@ -37,6 +37,8 @@ export const MustSayItem = z.object({
   nonSpoken: z.boolean().optional(),
   /** Auto-suggested helper (ASCI), not from the brief itself. */
   helper: z.boolean().optional(),
+  /** Script segment this pointer belongs to (script mode). */
+  segmentId: z.string().optional(),
   /** Short HUD label (≤ 4 words). */
   short: z.string().optional(),
   /** Clarifying question when the brief is vague. */
@@ -49,6 +51,8 @@ export const Beat = z.object({
   title: z.string(),
   cue: z.string(),
   isIntegration: z.boolean().optional(),
+  /** The creator's own script text for this segment (script mode). */
+  text: z.string().optional(),
 });
 export type Beat = z.infer<typeof Beat>;
 
@@ -110,6 +114,9 @@ export type Project = {
   title: string;
   createdAt: string;
   brief?: { rawText: string; source: "paste" | "upload" | "voice" };
+  /** "script": creator's own script split into segments with pointers. */
+  mode?: "script" | "brief";
+  script?: { rawText: string; source: "paste" | "voice" };
   items: MustSayItem[];
   confirmed?: boolean;
   questions?: string[];

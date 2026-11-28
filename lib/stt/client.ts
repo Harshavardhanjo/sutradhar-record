@@ -464,6 +464,19 @@ export const SIM_TAKE = [
   "Link description mein hai, nimbufresh dot example slash creator.",
   "Chalo ab story pe aate hain.",
 ];
+/** Follows the demo script (lib/demo.ts DEMO_SCRIPT), skipping one story pointer and the promo code. */
+export const SIM_SCRIPT_TAKE = [
+  "Doston Delhi mein aaj 44 degree hai, aur main cricket practice ke liye nikal raha hoon.",
+  "Aaj main dikhaunga ki is garmi mein main fit kaise rehta hoon.",
+  "Toh subah 6 baje net practice hoti hai, do ghante batting.",
+  "Pichle hafte practice mein mujhe chakkar aa gaya tha, dehydration ki wajah se.",
+  "Achha ek minute, this video is sponsored by NimbuFresh.",
+  "Practice ke baad main yeh peeta hoon, sugar-free hai aur electrolytes hain summer heat ke liye.",
+  "Link description mein hai, nimbufresh dot example slash creator.",
+  "Comment mein batao tumhara summer routine kya hai.",
+  "Aur channel subscribe karo, next week match day vlog aa raha hai.",
+  "Milte hain next video mein, tab tak hydrated raho.",
+];
 export const SIM_PICKUP = ["Aur haan, code NIMBU bees use karo, twenty percent off."];
 
 /** Create a session for the configured (or requested) provider. */

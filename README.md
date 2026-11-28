@@ -1,6 +1,9 @@
 # Sutradhar Record
 
-**Never miss a paid line.** A voice-first record mode for creators. Paste or speak a brand brief, then record naturally in Hinglish. Sutradhar ticks off every must-say line live, in your own words, and warns you before you stop: *"promo code abhi tak nahi bola."*
+**Your script, live while you shoot. Never miss a paid line.** A voice-first record mode for creators:
+- Paste or speak your own script. Sutradhar splits it into segments (Hook, Story, Brand ★, CTA…) with the pointers you must hit. You decide where the brand segment goes.
+- While you record in Hinglish, it follows **which segment you're in** and ticks each pointer as you say it, in your own words.
+- Before you stop, it warns you: *"promo code abhi tak nahi bola."*
 
 - **Track:** Small business. Creators doing brand deals are micro-businesses.
 - **Live link:** https://sutradhar-record.vercel.app
@@ -22,9 +25,9 @@ The creator is already talking to the camera. Typing a checklist mid-shoot is im
 
 ## Try it in 60 seconds
 
-1. Open the live link → **Try the demo**. The NimbuFresh checklist loads (fictional brand).
-2. **Looks right ✓ → Skip, record**, then allow the mic.
-3. Talk in Hinglish and skip the promo code. Hit stop: "NIMBU20 nahi bola".
+1. Open the live link → **Try the demo**. A sample vlog script loads with a NimbuFresh brand segment (fictional brand).
+2. **Record →**, then allow the mic. Talk through the script in Hinglish. The screen follows your segment and ticks pointers.
+3. Skip the promo code. Hit stop: "Brand · NIMBU20 nahi bola".
 4. **Record a pickup**, say "code nimbu bees" → ✓. Then open the take log and tap **Share proof**.
 
 No mic? On the home page, tap **See a finished sample take**. It needs no API calls.
@@ -53,6 +56,7 @@ The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 
 ## Roadmap
 
+- Script-writing journey: build the script from scratch by talking it through with the AI.
 - Agency and MCN dashboard across creators and campaigns.
 - Several brands in one video.
 - Checking that the on-screen label is actually present in the edited video.

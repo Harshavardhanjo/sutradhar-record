@@ -149,3 +149,23 @@ export const DEMO_BEATS: Beat[] = [
   { id: "cta", title: "CTA", cue: "Like, subscribe, link in description" },
   { id: "outro", title: "Outro", cue: "See you next week" },
 ];
+
+/** Demo creator script (script mode). The brand segment's must-says come from DEMO_ITEMS. */
+export const DEMO_SCRIPT = `HOOK:
+- Delhi mein 44 degree, aur main cricket practice ke liye nikal raha hoon
+- Aaj dikhaunga ki is garmi mein main fit kaise rehta hoon
+
+STORY:
+- Subah 6 baje net practice, 2 ghante batting
+- Pichle hafte practice mein chakkar aa gaya tha, dehydration ki wajah se
+- Coach ne bola paani ke saath salts bhi zaroori hain
+
+BRAND (NimbuFresh):
+Yahan sponsor segment — brand ke must-says.
+
+CTA:
+- Comment mein batao tumhara summer routine kya hai
+- Channel subscribe karo, next week match day vlog aa raha hai
+
+OUTRO:
+- Milte hain next video mein, tab tak hydrated raho`;
