@@ -56,6 +56,7 @@ export async function extractBrief(brief: string): Promise<ExtractResult> {
       id: nanoid(8),
       kind: it.kind,
       textRequired: it.textRequired.trim(),
+      short: it.shortLabel?.trim().slice(0, 40) || undefined,
       matchMode,
       spokenForms,
       aliases: it.aliases,

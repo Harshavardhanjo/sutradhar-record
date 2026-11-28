@@ -7,6 +7,7 @@ import { ITEM_KINDS } from "../../types";
 export const BriefItemOut = z.object({
   kind: z.enum(ITEM_KINDS),
   textRequired: z.string(),
+  shortLabel: z.string(),
   matchMode: z.enum(["exact", "semantic", "forbidden"]),
   spokenForms: z.array(z.string()),
   aliases: z.array(z.string()),
@@ -33,6 +34,7 @@ Rules:
 - One item per distinct requirement. A numbered line that asks for two different things of different kinds (e.g. a CTA phrase and a URL) may become two items; keep two descriptive claims of the same kind together as one talking_point.
 - sourceQuote MUST be copied character-for-character from the brief (an exact substring, same punctuation and quotes). Keep it short: the sentence or clause that states the requirement.
 - textRequired: the thing to say, verbatim from the brief where possible (e.g. "NIMBU20", "nimbufresh.example/creator", "Link in description").
+- shortLabel: 1–4 words for a tiny on-screen chip (e.g. "Sugar-free + electrolytes", "Sponsor disclosure"); for codes/URLs/names just the code/URL/name.
 - kind defaults → matchMode: promo_code, url, brand_name, product_name, price_offer → "exact"; talking_point, cta, disclosure, qualification → "semantic"; forbidden_claim → "forbidden".
 - spokenForms: for exact items, 4–8 likely ways an Indian creator will SAY it, in Latin script, including Hinglish/Hindi number words. Examples: "NIMBU20" → "nimbu twenty", "nimbu two zero", "nimbu bees", "N I M B U 20", "nimboo twenty". URLs → "x dot y slash z". Prices "₹199" → "one ninety nine", "ek sau ninyanve", "199 rupees". Digits in every spoken form must equal the digits in the code. For forbidden claims, give 2–4 short trigger phrases (e.g. "guaranteed results"). For semantic items, 0–3 Hinglish paraphrases.
 - aliases: alternative spellings of names only.

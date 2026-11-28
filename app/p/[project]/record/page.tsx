@@ -4,8 +4,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
-import { createSttSession, keytermsFor, type SttSession } from "@/lib/stt/client";
-import { getMedia, pickMime, stopStream, vibrate } from "@/lib/media";
+import { createSttSession, keytermsFor, SimSession, SIM_PICKUP, SIM_TAKE, type SttSession } from "@/lib/stt/client";
+import { fakeStream, getMedia, pickMime, stopStream, vibrate } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
 import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
@@ -40,6 +40,7 @@ function Recorder() {
   const { project: id } = useParams<{ project: string }>();
   const search = useSearchParams();
   const pickupOf = search.get("pickup");
+  const sim = search.get("sim") === "1";
   const router = useRouter();
   const { project, update } = useProject(id);
 
@@ -89,7 +90,7 @@ function Recorder() {
   const openMedia = useCallback(async () => {
     stopStream(stream.current);
     setMediaError(null);
-    const m = await getMedia({ video: !audioOnly, facing });
+    const m = sim ? { ok: true as const, stream: fakeStream(), video: !audioOnly } : await getMedia({ video: !audioOnly, facing });
     if (!m.ok) {
       setMediaError(m.message);
       return;
@@ -191,7 +192,9 @@ function Recorder() {
 
     // STT
     try {
-      const sess = await createSttSession({ keyterms: keytermsFor(items), languageHint: "hi-en" });
+      const sess = sim
+        ? new SimSession(parentTake ? SIM_PICKUP : SIM_TAKE)
+        : await createSttSession({ keyterms: keytermsFor(items), languageHint: "hi-en" });
       setProvider(sess.provider);
       sess.onPartial((seg) => setPartial(seg.text));
       sess.onFinal((seg) => {
@@ -356,7 +359,7 @@ function Recorder() {
 
       {/* bottom: beat cue + transcript + controls */}
       <div className="relative z-10 space-y-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-8 safe-bottom">
-        {isLive && project.beats.length > 0 && (
+        {isLive && !parentTake && project.beats.length > 0 && (
           <div className="flex items-center gap-2 text-sm">
             {drifting && <span className="rounded-full bg-amber-500/30 px-2 py-0.5 text-xs text-amber-100">drifting</span>}
             {curBeat && !drifting && <span className="text-zinc-400">{curBeat.title} →</span>}
@@ -429,7 +432,7 @@ function Recorder() {
             const parentId = parentTake?.id ?? savedTake.id;
             setPhase("setup");
             setSavedTake(null);
-            router.replace(`/p/${id}/record?pickup=${parentId}`);
+            router.replace(`/p/${id}/record?pickup=${parentId}${sim ? "&sim=1" : ""}`);
           }}
           onDoneAnyway={() => {
             const target = (main ?? savedTake).id;

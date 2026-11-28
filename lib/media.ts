@@ -77,3 +77,33 @@ export function vibrate(ms: number | number[]) {
     navigator.vibrate?.(ms);
   } catch {}
 }
+
+/** Fake camera + mic for ?sim=1 testing: animated canvas + near-silent tone. */
+export function fakeStream(): MediaStream {
+  const canvas = document.createElement("canvas");
+  canvas.width = 360;
+  canvas.height = 640;
+  const g = canvas.getContext("2d")!;
+  let f = 0;
+  const draw = () => {
+    f++;
+    g.fillStyle = `hsl(${(f * 2) % 360} 40% 18%)`;
+    g.fillRect(0, 0, 360, 640);
+    g.fillStyle = "#fbbf24";
+    g.font = "bold 28px sans-serif";
+    g.fillText("SIMULATED CAMERA", 40, 320);
+    g.fillText(new Date().toLocaleTimeString(), 90, 370);
+  };
+  draw();
+  setInterval(draw, 100);
+  const video = (canvas as HTMLCanvasElement & { captureStream: (fps: number) => MediaStream }).captureStream(15);
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  gain.gain.value = 0.02;
+  osc.connect(gain);
+  const dest = ctx.createMediaStreamDestination();
+  gain.connect(dest);
+  osc.start();
+  return new MediaStream([...video.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+}

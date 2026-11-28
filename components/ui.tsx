@@ -24,6 +24,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 export function shortLabel(i: MustSayItem) {
+  if (i.short) return i.short;
   if (i.kind === "promo_code" || i.kind === "url" || i.kind === "brand_name" || i.kind === "product_name") return i.textRequired;
   const t = i.textRequired.replace(/^["']|["']$/g, "");
   return t.length > 34 ? `${t.slice(0, 32)}…` : t;

@@ -4,7 +4,7 @@
 
 import type { TranscriptSegment, Word } from "../types";
 
-export type SttProvider = "deepgram" | "elevenlabs" | "webspeech";
+export type SttProvider = "deepgram" | "elevenlabs" | "webspeech" | "sim";
 
 export interface SttSession {
   readonly provider: SttProvider;
@@ -405,6 +405,55 @@ class WebSpeechSession extends Base implements SttSession {
     return this.finals;
   }
 }
+
+// ---------------- Simulated (dev/testing: ?sim=1) ----------------
+
+/** Replays scripted lines in real time as partials then finals. No audio is sent anywhere. */
+export class SimSession extends Base implements SttSession {
+  readonly provider = "sim" as const;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  constructor(private lines: string[], private wordMs = 330) {
+    super();
+  }
+  async start() {
+    this.startedAt = performance.now();
+    let t = 800;
+    this.lines.forEach((line, k) => {
+      const words = line.split(/\s+/);
+      const start = t;
+      words.forEach((_, j) => {
+        this.timers.push(
+          setTimeout(() => this.emitPartial({ id: `sim-p${k}`, text: words.slice(0, j + 1).join(" "), startMs: start, endMs: start + (j + 1) * this.wordMs, isFinal: false }), start + (j + 1) * this.wordMs),
+        );
+      });
+      const end = start + words.length * this.wordMs;
+      const seg: TranscriptSegment = {
+        id: `sim${k}`,
+        text: line,
+        startMs: start,
+        endMs: end,
+        words: words.map((w, j) => ({ w, startMs: start + j * this.wordMs, endMs: start + (j + 1) * this.wordMs })),
+        isFinal: true,
+      };
+      this.timers.push(setTimeout(() => this.emitFinal(seg), end + 300));
+      t = end + 900;
+    });
+    this.timers.push(setInterval(() => this.emitLevel(Math.random() * 0.3), 200) as unknown as ReturnType<typeof setTimeout>);
+  }
+  async stop() {
+    for (const t of this.timers) clearTimeout(t as unknown as number), clearInterval(t as unknown as number);
+    return this.finals;
+  }
+}
+
+export const SIM_TAKE = [
+  "Hey doston, welcome back.",
+  "This video is sponsored by NimbuFresh.",
+  "Garmi mein main yeh peeta hoon, sugar-free hai aur electrolytes bhi hain summer heat ke liye.",
+  "Link description mein hai, nimbufresh dot example slash creator.",
+  "Chalo ab story pe aate hain.",
+];
+export const SIM_PICKUP = ["Aur haan, code NIMBU bees use karo, twenty percent off."];
 
 /** Create a session for the configured (or requested) provider. */
 export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {

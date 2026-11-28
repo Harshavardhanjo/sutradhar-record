@@ -37,6 +37,8 @@ export const MustSayItem = z.object({
   nonSpoken: z.boolean().optional(),
   /** Auto-suggested helper (ASCI), not from the brief itself. */
   helper: z.boolean().optional(),
+  /** Short HUD label (≤ 4 words). */
+  short: z.string().optional(),
   /** Clarifying question when the brief is vague. */
   question: z.string().optional(),
 });

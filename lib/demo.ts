@@ -34,6 +34,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "sugarfree",
     kind: "talking_point",
+    short: "Sugar-free + electrolytes",
     textRequired: 'NimbuFresh is "sugar-free" and has "electrolytes for summer heat"',
     matchMode: "semantic",
     spokenForms: [],
@@ -64,6 +65,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "cta",
     kind: "cta",
+    short: "Link in description",
     textRequired: "Link in description",
     matchMode: "semantic",
     spokenForms: ["link description mein hai", "link neeche description mein"],
@@ -84,6 +86,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "disclosure",
     kind: "disclosure",
+    short: "Sponsor disclosure",
     textRequired: "This video is sponsored by NimbuFresh",
     matchMode: "semantic",
     spokenForms: ["yeh video NimbuFresh ne sponsor kiya hai", "is video ke sponsor hain NimbuFresh"],
@@ -95,6 +98,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "no-cure",
     kind: "forbidden_claim",
+    short: "Cures dehydration",
     textRequired: "That it cures dehydration or any medical condition",
     matchMode: "forbidden",
     spokenForms: ["cures dehydration", "dehydration cure", "cure kar deta", "dehydration theek kar deta"],
@@ -105,6 +109,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "no-guarantee",
     kind: "forbidden_claim",
+    short: "\"Guaranteed\"",
     textRequired: '"Guaranteed" results',
     matchMode: "forbidden",
     spokenForms: ["guaranteed results", "guaranteed"],
@@ -115,6 +120,7 @@ export const DEMO_ITEMS: MustSayItem[] = [
   {
     id: "no-competitor",
     kind: "forbidden_claim",
+    short: "Competitor comparison",
     textRequired: "Any comparison with named competitor brands",
     matchMode: "forbidden",
     spokenForms: [],

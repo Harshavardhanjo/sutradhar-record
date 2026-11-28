@@ -32,6 +32,7 @@ export class CoverageEngine {
   currentBeatId: string | null = null;
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
+  judgeFailures = 0;
   beatEvents: { beatId: string; atMs: number }[] = [];
   private lastJudgedStartMs?: number;
   private prepared: PreparedItem[];
@@ -142,6 +143,9 @@ export class CoverageEngine {
       this.judgedUpToWord = upTo;
     } catch (e) {
       console.warn("judge failed", e);
+      this.judgeFailures++;
+      // back off so a down LLM doesn't get hammered (next try in ~15 s)
+      this.lastJudgeAt = nowMs + 11_000;
     } finally {
       this.judging = false;
     }
