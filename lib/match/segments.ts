@@ -34,7 +34,8 @@ export class SegmentTracker {
   current = -1;
   private lastSwitchWords = 0;
   private hits = new Map<string, number>(); // consecutive wins per candidate
-  private holdUntilWords = 0; // after a manual jump, don't auto-switch back for a while
+  private holdUntilWords = 0; // after any forward move, don't auto-switch back for a while
+  private lastTotal = 0; // words spoken so far, including in-progress ones
 
   constructor(
     private segments: Beat[],
@@ -78,6 +79,7 @@ export class SegmentTracker {
    * been spoken so far (used for dwell time between switches).
    */
   update(recentText: string, totalWords: number): TrackerState {
+    this.lastTotal = Math.max(this.lastTotal, totalWords);
     const win = tokens(recentText).slice(-16);
     const scores = this.score(win);
     const top = Math.max(0, ...Object.values(scores));
@@ -116,10 +118,12 @@ export class SegmentTracker {
     const i = this.order.indexOf(segmentId);
     if (i < 0) return;
     if (force || i > this.current) {
+      const now = Math.max(totalWords, this.lastTotal);
       this.current = i;
-      this.lastSwitchWords = totalWords;
+      this.lastSwitchWords = now;
       this.hits.clear();
-      if (force) this.holdUntilWords = totalWords + 12;
+      // hold the new segment: no automatic move backwards for the next ~20 spoken words
+      this.holdUntilWords = now + 20;
     }
   }
 }

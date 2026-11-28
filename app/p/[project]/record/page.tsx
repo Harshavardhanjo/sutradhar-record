@@ -88,6 +88,8 @@ function Recorder() {
   // script mode: live segment + "hearing it" preview on interim text
   const [segId, setSegId] = useState<string | null>(null);
   const [hearing, setHearing] = useState<Set<string>>(new Set());
+  const [provisional, setProvisional] = useState<Set<string>>(new Set());
+  const lastPartialEnd = useRef<number | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
   const tracker = useRef<SegmentTracker | null>(null);
   const advancing = useRef(false);
@@ -342,14 +344,22 @@ function Recorder() {
     setOffScript(false);
     setHearing(new Set());
     let prevSaid = new Set<string>();
-    e.onChange((c) => {
-      setCoverage(c);
-      // latency: end of the spoken words → ✓ on screen (take time)
+    e.onChange((confirmed, prov) => {
+      setCoverage(confirmed);
+      setProvisional(prov);
+      // what the creator sees: confirmed ticks + provisional ticks from in-progress speech
+      const c: Coverage = { ...confirmed };
+      for (const id of prov) c[id] = { ...(c[id] ?? { itemId: id }), itemId: id, status: "said", source: c[id]?.source ?? "provisional" };
+      // latency: end of the spoken words → ✓ on screen (take time). Provisional ticks measured from the
+      // end of the in-progress words they came from.
       const nowTake = nowMs() - recStart.current;
       for (const x of Object.values(c)) {
-        if (x.status === "said" && !prevSaid.has(x.itemId) && x.endMs !== undefined && nowTake - x.endMs >= 0 && nowTake - x.endMs < 30_000) {
-          tickDelays.current.push({ itemId: x.itemId, ms: Math.round(nowTake - x.endMs), via: x.source ?? "" });
-          setLastTick({ ms: Math.round(nowTake - x.endMs), via: x.source ?? "" });
+        if (x.status !== "said" || prevSaid.has(x.itemId)) continue;
+        const end = prov.has(x.itemId) ? lastPartialEnd.current : x.endMs;
+        if (end !== undefined && nowTake - end >= 0 && nowTake - end < 30_000) {
+          const via = prov.has(x.itemId) ? "provisional" : (x.source ?? "");
+          tickDelays.current.push({ itemId: x.itemId, ms: Math.round(nowTake - end), via });
+          setLastTick({ ms: Math.round(nowTake - end), via });
         }
       }
       // a meaning-based pointer of a later segment was just covered → we're in that segment
@@ -420,8 +430,10 @@ function Recorder() {
       setProvider(sess.provider);
       sess.onPartial((seg) => {
         setPartial(seg.text);
-        setHearing(e.peekPartial(seg.text));
+        lastPartialEnd.current = seg.endMs + (sess.startedAt - recStart.current);
+        setHearing(e.updatePartial(seg.text)); // clear matches tick right away (provisional)
         track(e, seg.text);
+        if (e.partialWorthJudging()) e.requestJudge(Date.now()); // AI check on in-progress words too
       });
       sess.onFinal((seg) => {
         const off = sess.startedAt - recStart.current;
@@ -541,6 +553,9 @@ function Recorder() {
       : project.beats[0];
   const curBeat = curBeatIdx >= 0 ? project.beats[curBeatIdx] : null;
   const hitForbidden = forbiddenItems.filter((i) => coverage[i.id]?.status === "forbidden");
+  // on screen: confirmed + provisional (in-progress speech) ticks
+  const liveCoverage: Coverage = { ...coverage };
+  if (isLive) for (const pid of provisional) liveCoverage[pid] = { ...(coverage[pid] ?? { itemId: pid }), itemId: pid, status: "said" };
   const camLabel = deviceList.cameras.find((c) => c.deviceId === devices.videoId)?.label ?? "";
   // Mirror the preview for selfie cameras only; webcams/capture cards pointed at you from a tripod are not mirrored.
   const mirror = mirrorPref ?? (devices.videoId ? /integrated|facetime|built-in|front|user/i.test(camLabel) || !isExternalCamera(camLabel) : facing === "user");
@@ -616,7 +631,7 @@ function Recorder() {
           </span>
         </div>
         {scriptMode ? (
-          <PrompterLine beats={project.beats} items={hudItems} coverage={coverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
+          <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
           hudBody("compact")
         )}
@@ -789,7 +804,7 @@ function Recorder() {
 
       {/* wide screens: parts of the video on the left edge, this part's points on the right edge */}
       {scriptMode && (
-        <SideRails beats={project.beats} items={hudItems} coverage={coverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+        <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
       )}
       </div>
 

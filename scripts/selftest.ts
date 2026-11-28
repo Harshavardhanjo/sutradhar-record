@@ -148,5 +148,36 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
   eq(coach.update(ok, 1600), null, "framing: cue clears once fixed");
 }
 
+// ---- provisional ticks from in-progress speech ----
+{
+  const e = new CoverageEngine({ items: DEMO_ITEMS });
+  e.updatePartial("use code NIMBU20 for twenty percent");
+  eq(e.provisional.has("promo"), true, "provisional: code ticks from interim text");
+  eq(e.coverage["promo"].status, "missing", "provisional: not saved until the finished text");
+  e.addFinal({ id: "f1", text: "use code NIMBU20 for twenty percent off", startMs: 0, endMs: 3000, isFinal: true });
+  eq(e.coverage["promo"].status, "said", "provisional: confirmed by the finished text");
+  eq(e.provisional.has("promo"), false, "provisional: cleared once confirmed");
+  const e2 = new CoverageEngine({ items: DEMO_ITEMS });
+  e2.updatePartial("use code nimbu thirty");
+  eq(e2.provisional.has("promo"), false, "provisional: wrong digits never tick, even provisionally");
+  // AI tick on in-progress words: shown now, confirmed when the quote reaches the finished text
+  const e3 = new CoverageEngine({ items: DEMO_ITEMS });
+  e3.addFinal({ id: "a", text: "quick break", startMs: 0, endMs: 800, isFinal: true });
+  e3.applyJudge(
+    { covered: [{ itemId: "sugarfree", evidenceQuote: "it's sugar-free and it has electrolytes for summer heat", confidence: "high" }], forbiddenHits: [], currentBeatId: null },
+    e3.text,
+    `${e3.text} it's sugar-free and it has electrolytes for summer heat`,
+  );
+  eq(e3.provisional.has("sugarfree"), true, "provisional: AI tick from interim words shows right away");
+  eq(e3.coverage["sugarfree"].status, "missing", "provisional: AI tick not saved yet");
+  e3.addFinal({ id: "b", text: "it's sugar-free and it has electrolytes for summer heat", startMs: 900, endMs: 4000, isFinal: true });
+  eq(e3.coverage["sugarfree"].status, "said", "provisional: AI tick confirmed by finished text");
+  const e4 = new CoverageEngine({ items: DEMO_ITEMS });
+  e4.applyJudge({ covered: [{ itemId: "cta", evidenceQuote: "link in the description", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, "", "link in the description");
+  e4.addFinal({ id: "c", text: "something else entirely", startMs: 0, endMs: 1000, isFinal: true });
+  e4.addFinal({ id: "d", text: "and more words", startMs: 1000, endMs: 2000, isFinal: true });
+  eq(e4.provisional.has("cta") || e4.coverage["cta"].status === "said", false, "provisional: dropped if the words never reach the finished text");
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

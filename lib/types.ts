@@ -88,7 +88,7 @@ export type ItemCoverage = {
   startMs?: number;
   endMs?: number;
   confidence?: number | "high" | "medium";
-  source?: "exact" | "live_judge" | "final_pass" | "user" | "pickup" | "script_match";
+  source?: "exact" | "live_judge" | "final_pass" | "user" | "pickup" | "script_match" | "provisional";
 };
 
 export type Coverage = Record<string, ItemCoverage>;

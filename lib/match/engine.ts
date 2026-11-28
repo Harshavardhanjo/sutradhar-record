@@ -80,6 +80,16 @@ export class CoverageEngine {
   /** Script mode: only judge points of these segments (current, next, brand). null = all. */
   focusIds: string[] | null = null;
   private judgePending = false;
+  /**
+   * Live-only ticks from IN-PROGRESS speech (Deepgram interim text, ~1 s after the words). Shown as ✓ on
+   * screen right away, then confirmed when the finished text arrives (or quietly dropped). Never saved:
+   * the take log and proof page only ever use `coverage`, which is final-text-only.
+   */
+  provisional = new Set<string>();
+  private provLocal = new Set<string>(); // from exact / own-script matching on interim text
+  private pendingJudge: Record<string, { quote: string; confidence: "high" | "medium"; finalsSeen: number }> = {};
+  private partialWords: string[] = [];
+  private partialJudgedLen = 0;
   beatEvents: { beatId: string; atMs: number; via?: "auto" | "complete" | "manual" | "hint" }[] = [];
   private lastJudgedStartMs?: number;
   private prepared: PreparedItem[];
@@ -91,7 +101,7 @@ export class CoverageEngine {
   private judging = false;
   private lastJudgeAt = 0;
   private judge?: JudgeFn;
-  private listeners: ((c: Coverage) => void)[] = [];
+  private listeners: ((c: Coverage, provisional: Set<string>) => void)[] = [];
 
   /** Script mode: segment changes come from the local SegmentTracker, not the judge. */
   externalBeats = false;
@@ -114,12 +124,19 @@ export class CoverageEngine {
     for (const i of this.items) this.coverage[i.id] = { itemId: i.id, status: "missing" };
   }
 
-  onChange(cb: (c: Coverage) => void) {
+  onChange(cb: (c: Coverage, provisional: Set<string>) => void) {
     this.listeners.push(cb);
   }
   private emit() {
     const snap = { ...this.coverage };
-    for (const l of this.listeners) l(snap);
+    this.provisional = new Set([
+      ...[...this.provLocal].filter((id) => this.coverage[id]?.status !== "said"),
+      ...Object.entries(this.pendingJudge)
+        .filter(([id, p]) => p.confidence === "high" && this.coverage[id]?.status !== "said")
+        .map(([id]) => id),
+    ]);
+    const prov = new Set(this.provisional);
+    for (const l of this.listeners) l(snap, prov);
   }
 
   get text() {
@@ -175,7 +192,65 @@ export class CoverageEngine {
         this.set({ ...cov, status: "forbidden", reason: "Forbidden phrase said", source: "exact" });
       }
     }
+    // The finished text is authoritative: local provisional ticks are re-derived from the next interim.
+    this.provLocal.clear();
+    this.partialWords = [];
+    this.partialJudgedLen = 0;
+    // Confirm AI ticks made on in-progress speech once their quote appears in the finished text.
+    const finalText = this.text;
+    for (const [id, p] of Object.entries(this.pendingJudge)) {
+      if (isVerbatim(p.quote, finalText)) {
+        const span = locateQuote(p.quote, this.words);
+        this.set({
+          itemId: id,
+          status: p.confidence === "high" ? "said" : "maybe",
+          evidenceQuote: p.quote,
+          heard: p.confidence === "high" ? undefined : p.quote,
+          reason: p.confidence === "high" ? undefined : `Maybe: "${p.quote}"`,
+          startMs: span?.startMs,
+          endMs: span?.endMs,
+          confidence: p.confidence,
+          source: "live_judge",
+        });
+        delete this.pendingJudge[id];
+      } else if (++p.finalsSeen >= 2) delete this.pendingJudge[id]; // never made it into finished text: drop
+    }
     this.emit();
+  }
+
+  /**
+   * In-progress (interim) speech. Exact items and own-script points that clearly match become provisional
+   * ticks right away; weaker matches are "hearing". Returns the hearing set for the UI.
+   */
+  updatePartial(partialText: string): Set<string> {
+    const hearing = new Set<string>();
+    const words = partialText.split(/\s+/).filter(Boolean);
+    this.partialWords = words;
+    if (this.partialJudgedLen > words.length) this.partialJudgedLen = 0; // interim text was replaced
+    this.provLocal.clear();
+    if (words.length) {
+      const extra = normalizeWords(words, this.confusions);
+      const toks = [...this.toks.slice(-8), ...extra];
+      for (const p of this.prepared) {
+        if (this.coverage[p.item.id]?.status === "said") continue;
+        // same thresholds as on finished text (digits must match exactly)
+        if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") this.provLocal.add(p.item.id);
+      }
+      const T = [...this.toks.slice(-30), ...extra].map((t) => t.t);
+      for (const sp of this.scriptPointers) {
+        if (this.coverage[sp.item.id]?.status === "said") continue;
+        const cov = scriptCoverage(sp, T, Math.max(0, T.length - extra.length)).cov;
+        if (cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID)) this.provLocal.add(sp.item.id);
+        else if (cov >= SCRIPT_HEARING) hearing.add(sp.item.id);
+      }
+    }
+    this.emit();
+    return hearing;
+  }
+
+  /** Enough new in-progress words to be worth an AI check before the sentence is finished? */
+  partialWorthJudging() {
+    return this.partialWords.length - this.partialJudgedLen >= 4;
   }
 
   /** Should we call the semantic judge now? (every ~4 s or on each new final) */
@@ -206,21 +281,26 @@ export class CoverageEngine {
     if (!this.judge || this.judging) return;
     const open = this.semanticOpen();
     const upTo = this.words.length;
-    if ((!open.length && !this.beats.length) || upTo <= this.judgedUpToWord) {
+    const partial = [...this.partialWords];
+    const hasNewPartial = partial.length > this.partialJudgedLen;
+    if ((!open.length && !this.beats.length) || (upTo <= this.judgedUpToWord && !hasNewPartial)) {
       this.judgedUpToWord = upTo;
       return;
     }
     this.judging = true;
     this.lastJudgeAt = nowMs;
     const newWords = this.words.slice(this.judgedUpToWord, upTo);
+    const partialSentFrom = this.partialJudgedLen;
     const newStart = newWords[0]?.startMs ?? 0;
     this.lastJudgedStartMs = newStart;
     const ctxWords = this.words.slice(0, this.judgedUpToWord).filter((w) => w.startMs >= newStart - 20000);
-    const transcript = this.text;
+    const finalText = this.text;
+    // judge the finished words plus the in-progress words (quotes may come from either)
+    const transcript = partial.length ? `${finalText} ${partial.join(" ")}`.trim() : finalText;
     const req: JudgeRequest = {
       items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, own: isScriptPointer(i) })),
       beats: this.beats.map((b) => ({ id: b.id, title: b.title, cue: b.cue, text: b.text?.slice(0, 300) })),
-      newText: newWords.map((w) => w.w).join(" "),
+      newText: [...newWords.map((w) => w.w), ...partial].join(" "),
       context: ctxWords.map((w) => w.w).join(" "),
       transcript,
     };
@@ -228,8 +308,9 @@ export class CoverageEngine {
     try {
       const res = await this.judge(req);
       this.judgeLatencies.push(res.ms ?? Date.now() - t0);
-      this.applyJudge(res, transcript);
+      this.applyJudge(res, finalText, transcript);
       this.judgedUpToWord = upTo;
+      if (this.partialWords.length >= partialSentFrom) this.partialJudgedLen = Math.max(this.partialJudgedLen, partial.length);
     } catch (e) {
       console.warn("judge failed", e);
       this.judgeFailures++;
@@ -244,11 +325,17 @@ export class CoverageEngine {
     }
   }
 
-  applyJudge(res: JudgeResponse, transcript: string) {
+  applyJudge(res: JudgeResponse, transcript: string, withPartial?: string) {
     const ids = new Set(this.items.map((i) => i.id));
     for (const c of res.covered) {
       const item = this.items.find((i) => i.id === c.itemId);
-      if (!item || item.matchMode !== "semantic" || !isVerbatim(c.evidenceQuote, transcript)) continue;
+      if (!item || item.matchMode !== "semantic") continue;
+      if (!isVerbatim(c.evidenceQuote, transcript)) {
+        // quote is in the in-progress words only: show it now, confirm when the finished text arrives
+        if (withPartial && isVerbatim(c.evidenceQuote, withPartial) && this.coverage[c.itemId]?.status !== "said")
+          this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
+        continue;
+      }
       const span = locateQuote(c.evidenceQuote, this.words);
       this.set({
         itemId: c.itemId,

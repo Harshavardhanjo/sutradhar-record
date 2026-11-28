@@ -255,3 +255,17 @@ The user: creators record with a camera, and the live feed is pulled into a lapt
 - **No flicker:** a cue shows only after the issue lasts ~0.8 s and clears ~0.5 s after it's fixed. It sits just below the prompter line, away from the face area.
 - **Toggle:** "Framing tips" in the record screen settings, on by default and remembered. `?sim=1&framing=1` runs the detector on the fake camera for testing.
 - **Not yet tested with a real face.** The thresholds may need tuning after the first phone and laptop runs.
+
+## 2026-11-29: Ticks from in-progress speech (user: "felt slow, ≥ 2 s")
+**What the phone session showed.**
+- Median tick came 2.0 s after the words, with AI-judged lines up to 6.5 s. AI calls took a median of 1.2 s.
+- The main wait was Deepgram: while you talk continuously it sends **finished** text only every 3.7–5 s (interim text about every 1 s). Ticks waited for finished text.
+
+**Change (user approved trading strict finals-only ticking for speed on screen):**
+- **Provisional ticks.** Exact items (codes, names, links) and own-script points that clearly match the **interim** text tick on screen right away, using the same thresholds (digits must still match exactly).
+- **AI check on interim text.** It runs on finished plus in-progress words when ≥ 4 new interim words arrive. A covered item whose quote is only in the in-progress words is shown provisionally.
+- **Confirmation.** When the finished text arrives: local provisional ticks are re-derived; AI provisional ticks are confirmed if the quote is in the finished text, or dropped after two finished chunks without it.
+- **Saved data unchanged.** Nothing provisional is ever saved: take log, proof page and coverage are finished-text-only, as before. The on-screen view, the prompter and auto-advance use confirmed plus provisional ticks.
+- **Segment tracker fix.** After any forward move, the tracker holds that segment for ~20 spoken words, counting in-progress words. Before this, faster ticks made it briefly flap back (seen in the logs: s2 → s1 → s2).
+- **Rate limit.** Live-judge limit raised from 40 to 120 calls/min per IP, because calls now also run on interim text.
+- **Sim measurement:** 11 of 12 ticks appear as the words arrive (+0.0–0.7 s); AI-only lines about 2.5 s. Real phone timing will add Deepgram's ~1 s interim cadence.

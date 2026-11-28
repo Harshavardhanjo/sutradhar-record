@@ -6,7 +6,7 @@ const buckets = new Map<string, Bucket>();
 
 export const LIMITS = {
   llm: { max: 30, windowMs: 60_000 }, // brief, final, plan
-  judge: { max: 40, windowMs: 60_000 }, // live judge (~15/min per recording)
+  judge: { max: 120, windowMs: 60_000 }, // live judge: per sentence + on in-progress speech (~40–60/min per recording)
   stt: { max: 30, windowMs: 60 * 60_000 }, // recording / voice-input sessions per hour
   share: { max: 10, windowMs: 60 * 60_000 },
   sync: { max: 120, windowMs: 60 * 60_000 },
