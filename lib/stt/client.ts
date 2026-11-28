@@ -90,13 +90,13 @@ class PcmCapture {
   }
 }
 
-type TokenResp = { provider: SttProvider; token?: string; url?: string };
+type TokenResp = { provider: SttProvider; token?: string; url?: string; scheme?: "bearer" | "token" };
 
-async function getToken(provider: SttProvider | undefined, keyterms: string[], languageHint: string): Promise<TokenResp> {
+async function getToken(provider: SttProvider | undefined, keyterms: string[], languageHint: string, mode?: "grant" | "key"): Promise<TokenResp> {
   const res = await fetch("/api/stt-token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, keyterms, languageHint }),
+    body: JSON.stringify({ provider, keyterms, languageHint, mode }),
   });
   const j = await res.json();
   if (!res.ok) throw new Error(j.error ?? "Couldn't start transcription");
@@ -141,12 +141,23 @@ class DeepgramSession extends Base implements SttSession {
   private cap = new PcmCapture();
   private keepAlive?: ReturnType<typeof setInterval>;
   private closed?: Promise<void>;
-  constructor(private tok: { token: string; url: string }) {
+  constructor(
+    private tok: { token: string; url: string; scheme?: "bearer" | "token" },
+    private retry?: () => Promise<{ token: string; url: string; scheme?: "bearer" | "token" }>,
+  ) {
     super();
   }
 
   async start(stream: MediaStream) {
-    const ws = await openSocket(this.tok.url, ["bearer", this.tok.token]);
+    let ws: WebSocket;
+    try {
+      ws = await openSocket(this.tok.url, [this.tok.scheme ?? "bearer", this.tok.token]);
+    } catch (e) {
+      // Bearer JWT auth isn't in Deepgram's docs; fall back to a temporary key with ['token', key].
+      if (!this.retry) throw e;
+      const t = await this.retry();
+      ws = await openSocket(t.url, [t.scheme ?? "token", t.token]);
+    }
     this.ws = ws;
     this.closed = new Promise((res) => ws.addEventListener("close", () => res()));
     ws.onmessage = (e) => this.handle(e.data);
@@ -458,7 +469,12 @@ export const SIM_PICKUP = ["Aur haan, code NIMBU bees use karo, twenty percent o
 /** Create a session for the configured (or requested) provider. */
 export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {
   const tok = await getToken(opts.provider, opts.keyterms, opts.languageHint);
-  if (tok.provider === "deepgram" && tok.token && tok.url) return new DeepgramSession({ token: tok.token, url: tok.url });
+  if (tok.provider === "deepgram" && tok.token && tok.url)
+    return new DeepgramSession({ token: tok.token, url: tok.url, scheme: tok.scheme }, async () => {
+      const t = await getToken("deepgram", opts.keyterms, opts.languageHint, "key");
+      if (!t.token || !t.url) throw new Error("Couldn't start transcription");
+      return { token: t.token, url: t.url, scheme: t.scheme };
+    });
   if (tok.provider === "elevenlabs" && tok.url) return new ElevenLabsSession({ url: tok.url });
   return new WebSpeechSession();
 }

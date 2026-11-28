@@ -61,6 +61,7 @@ function Recorder() {
   const [finalChecking, setFinalChecking] = useState(false);
   const [provider, setProvider] = useState<string>("");
   const [vibeOn, setVibeOn] = useState(false);
+  const [health, setHealth] = useState<{ llm: boolean; stt: string } | null>(null);
 
   const videoEl = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -108,6 +109,13 @@ function Recorder() {
     openMedia();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioOnly, facing, !!project]);
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then(setHealth)
+      .catch(() => {});
+  }, []);
 
   useEffect(
     () => () => {
@@ -345,6 +353,12 @@ function Recorder() {
           ))}
         </div>
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
+        {phase === "setup" && !sim && health && (!health.llm || health.stt === "webspeech") && (
+          <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-[11px] text-zinc-300">
+            {health.stt === "webspeech" && "Using the browser's built-in speech recognition (less accurate for Hinglish). "}
+            {!health.llm && "Meaning-based lines can't be checked right now — only codes, links and names will tick."}
+          </p>
+        )}
         {mediaError && (
           <div className="mt-2 space-y-2 rounded-lg bg-red-900/80 p-2 text-sm text-red-100">
             <p>{mediaError}</p>

@@ -25,14 +25,38 @@ export function cleanKeyterms(terms: unknown): string[] {
   return out;
 }
 
-export async function mintDeepgram(keyterms: string[], languageHint: string) {
-  const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
-    method: "POST",
-    headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ttl_seconds: 60 }),
-  });
-  if (!res.ok) throw new Error(`deepgram grant ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const j = (await res.json()) as { access_token: string; expires_in: number };
+let dgProjectId: string | null = null;
+
+/**
+ * mode "grant" (default): short-lived JWT from /v1/auth/grant, browser uses subprotocol ['bearer', jwt].
+ * mode "key": fallback — a 60 s temporary project key (POST /v1/projects/{id}/keys with
+ * time_to_live_in_seconds), browser uses the documented subprotocol ['token', key].
+ */
+export async function mintDeepgram(keyterms: string[], languageHint: string, mode: "grant" | "key" = "grant") {
+  const auth = { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": "application/json" };
+  let token: string;
+  let scheme: "bearer" | "token";
+  if (mode === "key") {
+    if (!dgProjectId) {
+      const pr = await fetch("https://api.deepgram.com/v1/projects", { headers: auth });
+      if (!pr.ok) throw new Error(`deepgram projects ${pr.status}`);
+      dgProjectId = ((await pr.json()) as { projects: { project_id: string }[] }).projects[0]?.project_id ?? null;
+      if (!dgProjectId) throw new Error("no deepgram project");
+    }
+    const kr = await fetch(`https://api.deepgram.com/v1/projects/${dgProjectId}/keys`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ comment: "sutradhar-record temp", scopes: ["usage:write"], time_to_live_in_seconds: 60 }),
+    });
+    if (!kr.ok) throw new Error(`deepgram temp key ${kr.status}: ${(await kr.text()).slice(0, 200)}`);
+    token = ((await kr.json()) as { key: string }).key;
+    scheme = "token";
+  } else {
+    const res = await fetch("https://api.deepgram.com/v1/auth/grant", { method: "POST", headers: auth, body: JSON.stringify({ ttl_seconds: 60 }) });
+    if (!res.ok) throw new Error(`deepgram grant ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    token = ((await res.json()) as { access_token: string }).access_token;
+    scheme = "bearer";
+  }
   const p = new URLSearchParams({
     model: "nova-3",
     interim_results: "true",
@@ -52,7 +76,7 @@ export async function mintDeepgram(keyterms: string[], languageHint: string) {
     p.append("language_hint", "en");
   }
   for (const k of keyterms) p.append("keyterm", k);
-  return { provider: "deepgram" as const, token: j.access_token, url: `wss://api.deepgram.com/v1/listen?${p}` };
+  return { provider: "deepgram" as const, token, scheme, url: `wss://api.deepgram.com/v1/listen?${p}` };
 }
 
 export async function mintElevenLabs(keyterms: string[], languageHint: string) {
