@@ -1,0 +1,121 @@
+import { z } from "zod";
+
+export const ITEM_KINDS = [
+  "promo_code",
+  "url",
+  "brand_name",
+  "product_name",
+  "price_offer",
+  "talking_point",
+  "cta",
+  "disclosure",
+  "qualification",
+  "forbidden_claim",
+] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
+export const EXACT_KINDS: ItemKind[] = ["promo_code", "url", "brand_name", "product_name", "price_offer"];
+export const SEMANTIC_KINDS: ItemKind[] = ["talking_point", "cta", "disclosure", "qualification"];
+
+export const Placement = z.object({
+  rule: z.enum(["anywhere", "first_n_seconds", "before_item", "in_integration_beat"]),
+  value: z.union([z.number(), z.string()]).optional(),
+});
+
+// SPEC §5.1, plus optional UI-only fields.
+export const MustSayItem = z.object({
+  id: z.string(),
+  kind: z.enum(ITEM_KINDS),
+  textRequired: z.string(),
+  matchMode: z.enum(["exact", "semantic", "forbidden"]),
+  spokenForms: z.array(z.string()),
+  aliases: z.array(z.string()),
+  placement: Placement.optional(),
+  required: z.boolean(),
+  sourceQuote: z.string(),
+  /** Not spoken: tracked only in the export (e.g. ASCI on-screen label). */
+  nonSpoken: z.boolean().optional(),
+  /** Auto-suggested helper (ASCI), not from the brief itself. */
+  helper: z.boolean().optional(),
+  /** Clarifying question when the brief is vague. */
+  question: z.string().optional(),
+});
+export type MustSayItem = z.infer<typeof MustSayItem>;
+
+export const Beat = z.object({
+  id: z.string(),
+  title: z.string(),
+  cue: z.string(),
+  isIntegration: z.boolean().optional(),
+});
+export type Beat = z.infer<typeof Beat>;
+
+export type Word = { w: string; startMs: number; endMs: number; conf?: number };
+
+export type TranscriptSegment = {
+  id: string;
+  text: string;
+  startMs: number;
+  endMs: number;
+  words?: Word[];
+  confidence?: number;
+  lang?: string;
+  isFinal: boolean;
+};
+
+/** ✓ said · ? maybe · ✗ not said · ⚠ forbidden said */
+export type ItemStatus = "said" | "maybe" | "missing" | "forbidden";
+
+export type ItemCoverage = {
+  itemId: string;
+  status: ItemStatus;
+  /** Exact substring of the transcript (whitespace-normalised). */
+  evidenceQuote?: string;
+  /** What was heard, for ? states ("Heard 'nimbu thirty'"). */
+  heard?: string;
+  reason?: string;
+  startMs?: number;
+  endMs?: number;
+  confidence?: number | "high" | "medium";
+  source?: "exact" | "live_judge" | "final_pass" | "user" | "pickup";
+};
+
+export type Coverage = Record<string, ItemCoverage>;
+
+export type Take = {
+  id: string;
+  projectId: string;
+  idx: number;
+  parentTakeId?: string | null;
+  startedAt: string;
+  endedAt?: string;
+  durationMs?: number;
+  segments: TranscriptSegment[];
+  coverage: Coverage;
+  brandSpan?: { startMs: number; endMs: number } | null;
+  /** IndexedDB key for the local video/audio blob. */
+  hasVideo?: boolean;
+  hasAudio?: boolean;
+  markedDoneAnyway?: boolean;
+  sttProvider?: string;
+  offsetMs?: number;
+  beatEvents?: { beatId: string; atMs: number }[];
+  finalPassDone?: boolean;
+};
+
+export type Project = {
+  id: string;
+  title: string;
+  createdAt: string;
+  brief?: { rawText: string; source: "paste" | "upload" | "voice" };
+  items: MustSayItem[];
+  confirmed?: boolean;
+  questions?: string[];
+  beats: Beat[];
+  idea?: string;
+  integrationDraft?: string;
+  takes: Take[];
+  confusions: { heard: string; canonical: string }[];
+  shareSlug?: string;
+  isDemo?: boolean;
+};

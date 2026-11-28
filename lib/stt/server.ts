@@ -1,0 +1,78 @@
+// Server-side STT token minting (FOUNDATION §6.2 option 1: client connects directly
+// with a short-lived token). Endpoints verified 2026-11-28, see DECISIONS.md.
+
+export type SttProviderId = "deepgram" | "elevenlabs" | "webspeech";
+
+export function sttConfig(): { provider: SttProviderId; available: SttProviderId[] } {
+  const available: SttProviderId[] = [];
+  if (process.env.DEEPGRAM_API_KEY) available.push("deepgram");
+  if (process.env.ELEVENLABS_API_KEY) available.push("elevenlabs");
+  available.push("webspeech");
+  const wanted = (process.env.STT_PROVIDER ?? "").toLowerCase() as SttProviderId;
+  const provider = available.includes(wanted) ? wanted : available[0];
+  return { provider, available };
+}
+
+export function cleanKeyterms(terms: unknown): string[] {
+  if (!Array.isArray(terms)) return [];
+  const out: string[] = [];
+  for (const t of terms) {
+    if (typeof t !== "string") continue;
+    const s = t.replace(/[^\p{L}\p{N} .\/-]/gu, "").trim().slice(0, 40);
+    if (s && !out.includes(s)) out.push(s);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+export async function mintDeepgram(keyterms: string[], languageHint: string) {
+  const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
+    method: "POST",
+    headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ttl_seconds: 60 }),
+  });
+  if (!res.ok) throw new Error(`deepgram grant ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = (await res.json()) as { access_token: string; expires_in: number };
+  const p = new URLSearchParams({
+    model: "nova-3",
+    interim_results: "true",
+    endpointing: "300",
+    utterance_end_ms: "1000",
+    smart_format: "true",
+    punctuate: "true",
+    encoding: "linear16",
+    sample_rate: "16000",
+    channels: "1",
+  });
+  if (languageHint === "en") p.set("language", "en");
+  else if (languageHint === "hi") p.set("language", "hi");
+  else {
+    p.set("language", "multi");
+    p.append("language_hint", "hi");
+    p.append("language_hint", "en");
+  }
+  for (const k of keyterms) p.append("keyterm", k);
+  return { provider: "deepgram" as const, token: j.access_token, url: `wss://api.deepgram.com/v1/listen?${p}` };
+}
+
+export async function mintElevenLabs(keyterms: string[], languageHint: string) {
+  const res = await fetch(
+    "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=900",
+    { method: "POST", headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY ?? "" } },
+  );
+  if (!res.ok) throw new Error(`elevenlabs token ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = (await res.json()) as { token: string };
+  const p = new URLSearchParams({
+    token: j.token,
+    model_id: "scribe_v3_live",
+    audio_format: "pcm_16000",
+    commit_strategy: "vad",
+    include_timestamps: "true",
+  });
+  if (languageHint === "en") p.set("language_code", "en");
+  else {
+    p.set("multilang_mode", "true");
+  }
+  for (const k of keyterms.slice(0, 50)) p.append("keyterms", k);
+  return { provider: "elevenlabs" as const, token: j.token, url: `wss://api.elevenlabs.io/v1/speech-to-text/realtime?${p}` };
+}

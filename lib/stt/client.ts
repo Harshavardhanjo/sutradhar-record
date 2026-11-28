@@ -1,0 +1,425 @@
+"use client";
+// Streaming STT adapter (FOUNDATION §6.1). Providers: Deepgram (default), ElevenLabs
+// Scribe v3 Live, and the browser's Web Speech API as a no-key fallback.
+
+import type { TranscriptSegment, Word } from "../types";
+
+export type SttProvider = "deepgram" | "elevenlabs" | "webspeech";
+
+export interface SttSession {
+  readonly provider: SttProvider;
+  /** performance.now() when the first audio frame was sent (t=0 for segment times) */
+  readonly startedAt: number;
+  start(stream: MediaStream, opts: { languageHint: "hi-en" | "en" | "hi" | string }): Promise<void>;
+  onPartial(cb: (seg: TranscriptSegment) => void): void;
+  onFinal(cb: (seg: TranscriptSegment) => void): void;
+  onError(cb: (msg: string) => void): void;
+  onLevel(cb: (level: number) => void): void;
+  stop(): Promise<TranscriptSegment[]>;
+}
+
+abstract class Base {
+  protected partialCbs: ((s: TranscriptSegment) => void)[] = [];
+  protected finalCbs: ((s: TranscriptSegment) => void)[] = [];
+  protected errorCbs: ((m: string) => void)[] = [];
+  protected levelCbs: ((l: number) => void)[] = [];
+  protected finals: TranscriptSegment[] = [];
+  protected seq = 0;
+  startedAt = 0;
+  onPartial(cb: (s: TranscriptSegment) => void) {
+    this.partialCbs.push(cb);
+  }
+  onFinal(cb: (s: TranscriptSegment) => void) {
+    this.finalCbs.push(cb);
+  }
+  onError(cb: (m: string) => void) {
+    this.errorCbs.push(cb);
+  }
+  onLevel(cb: (l: number) => void) {
+    this.levelCbs.push(cb);
+  }
+  protected emitPartial(s: TranscriptSegment) {
+    for (const c of this.partialCbs) c(s);
+  }
+  protected emitFinal(s: TranscriptSegment) {
+    if (!s.text.trim()) return;
+    this.finals.push(s);
+    for (const c of this.finalCbs) c(s);
+  }
+  protected emitError(m: string) {
+    for (const c of this.errorCbs) c(m);
+  }
+  protected emitLevel(l: number) {
+    for (const c of this.levelCbs) c(l);
+  }
+}
+
+/** Mic → 16 kHz mono Int16 PCM chunks via AudioWorklet. */
+class PcmCapture {
+  ctx?: AudioContext;
+  node?: AudioWorkletNode;
+  src?: MediaStreamAudioSourceNode;
+  async start(stream: MediaStream, onChunk: (pcm: ArrayBuffer, level: number) => void) {
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioContext({ sampleRate: 16000 });
+    } catch {
+      ctx = new AudioContext();
+    }
+    this.ctx = ctx;
+    await ctx.audioWorklet.addModule("/pcm-worklet.js");
+    if (ctx.state === "suspended") await ctx.resume();
+    const audioOnly = new MediaStream(stream.getAudioTracks());
+    this.src = ctx.createMediaStreamSource(audioOnly);
+    this.node = new AudioWorkletNode(ctx, "pcm-worklet");
+    this.node.port.onmessage = (e) => onChunk(e.data.pcm, e.data.level);
+    this.src.connect(this.node);
+    // Some browsers only pull audio through nodes connected to the destination; keep it silent.
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    this.node.connect(mute).connect(ctx.destination);
+  }
+  async stop() {
+    try {
+      this.src?.disconnect();
+      this.node?.disconnect();
+    } catch {}
+    try {
+      await this.ctx?.close();
+    } catch {}
+  }
+}
+
+type TokenResp = { provider: SttProvider; token?: string; url?: string };
+
+async function getToken(provider: SttProvider | undefined, keyterms: string[], languageHint: string): Promise<TokenResp> {
+  const res = await fetch("/api/stt-token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider, keyterms, languageHint }),
+  });
+  const j = await res.json();
+  if (!res.ok) throw new Error(j.error ?? "Couldn't start transcription");
+  return j as TokenResp;
+}
+
+function openSocket(url: string, protocols?: string[]): Promise<WebSocket> {
+  return new Promise((resolve, reject) => {
+    const ws = protocols ? new WebSocket(url, protocols) : new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    const t = setTimeout(() => {
+      try {
+        ws.close();
+      } catch {}
+      reject(new Error("Transcription connection timed out"));
+    }, 8000);
+    ws.onopen = () => {
+      clearTimeout(t);
+      resolve(ws);
+    };
+    ws.onerror = () => {
+      clearTimeout(t);
+      reject(new Error("Couldn't connect to transcription"));
+    };
+  });
+}
+
+// ---------------- Deepgram ----------------
+
+type DgWord = { word: string; punctuated_word?: string; start: number; end: number; confidence: number };
+type DgResults = {
+  type: "Results";
+  is_final: boolean;
+  start: number;
+  duration: number;
+  channel: { alternatives: { transcript: string; confidence: number; words: DgWord[]; languages?: string[] }[] };
+};
+
+class DeepgramSession extends Base implements SttSession {
+  readonly provider = "deepgram" as const;
+  private ws?: WebSocket;
+  private cap = new PcmCapture();
+  private keepAlive?: ReturnType<typeof setInterval>;
+  private closed?: Promise<void>;
+  constructor(private tok: { token: string; url: string }) {
+    super();
+  }
+
+  async start(stream: MediaStream) {
+    const ws = await openSocket(this.tok.url, ["bearer", this.tok.token]);
+    this.ws = ws;
+    this.closed = new Promise((res) => ws.addEventListener("close", () => res()));
+    ws.onmessage = (e) => this.handle(e.data);
+    ws.onclose = (e) => {
+      if (e.code !== 1000 && e.code !== 1005) this.emitError(`Transcription closed (${e.code}${e.reason ? `: ${e.reason}` : ""})`);
+    };
+    ws.onerror = () => this.emitError("Transcription connection error");
+    let first = true;
+    await this.cap.start(stream, (pcm, level) => {
+      if (first) {
+        this.startedAt = performance.now();
+        first = false;
+      }
+      this.emitLevel(level);
+      if (ws.readyState === WebSocket.OPEN) ws.send(pcm);
+    });
+    this.keepAlive = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "KeepAlive" }));
+    }, 4000);
+  }
+
+  private handle(data: unknown) {
+    if (typeof data !== "string") return;
+    let m: { type: string; description?: string };
+    try {
+      m = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (m.type === "Error") {
+      this.emitError(m.description ?? "Transcription error");
+      return;
+    }
+    if (m.type !== "Results") return;
+    const r = m as unknown as DgResults;
+    const alt = r.channel?.alternatives?.[0];
+    if (!alt) return;
+    const words: Word[] = (alt.words ?? []).map((w) => ({
+      w: w.punctuated_word ?? w.word,
+      startMs: Math.round(w.start * 1000),
+      endMs: Math.round(w.end * 1000),
+      conf: w.confidence,
+    }));
+    const seg: TranscriptSegment = {
+      id: `dg${this.seq++}`,
+      text: words.length ? words.map((w) => w.w).join(" ") : alt.transcript,
+      startMs: Math.round(r.start * 1000),
+      endMs: Math.round((r.start + r.duration) * 1000),
+      words,
+      confidence: alt.confidence,
+      lang: alt.languages?.join(","),
+      isFinal: r.is_final,
+    };
+    if (r.is_final) this.emitFinal(seg);
+    else this.emitPartial(seg);
+  }
+
+  async stop() {
+    await this.cap.stop();
+    if (this.keepAlive) clearInterval(this.keepAlive);
+    const ws = this.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "Finalize" }));
+      ws.send(JSON.stringify({ type: "CloseStream" }));
+      await Promise.race([this.closed, new Promise((r) => setTimeout(r, 2500))]);
+      try {
+        ws.close(1000);
+      } catch {}
+    }
+    return this.finals;
+  }
+}
+
+// ---------------- ElevenLabs Scribe v3 Live ----------------
+
+function b64(buf: ArrayBuffer) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+type ElMsg = {
+  message_type: string;
+  text?: string;
+  error?: string;
+  language_code?: string;
+  words?: { text: string; start: number; end: number; type: string; logprob?: number }[];
+};
+
+class ElevenLabsSession extends Base implements SttSession {
+  readonly provider = "elevenlabs" as const;
+  private ws?: WebSocket;
+  private cap = new PcmCapture();
+  private sentMs = 0;
+  private lastCommitted?: () => void;
+  constructor(private tok: { url: string }) {
+    super();
+  }
+
+  async start(stream: MediaStream) {
+    const ws = await openSocket(this.tok.url);
+    this.ws = ws;
+    ws.onmessage = (e) => this.handle(e.data);
+    ws.onclose = (e) => {
+      if (e.code !== 1000 && e.code !== 1005) this.emitError(`Transcription closed (${e.code})`);
+    };
+    let first = true;
+    await this.cap.start(stream, (pcm, level) => {
+      if (first) {
+        this.startedAt = performance.now();
+        first = false;
+      }
+      this.emitLevel(level);
+      this.sentMs += 100;
+      if (ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: b64(pcm), commit: false, sample_rate: 16000 }));
+    });
+  }
+
+  private handle(data: unknown) {
+    if (typeof data !== "string") return;
+    let m: ElMsg;
+    try {
+      m = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (m.message_type === "partial_transcript" && m.text) {
+      this.emitPartial({ id: `el-p${this.seq}`, text: m.text, startMs: this.sentMs, endMs: this.sentMs, isFinal: false });
+    } else if (m.message_type === "committed_transcript_with_timestamps") {
+      const words: Word[] = (m.words ?? [])
+        .filter((w) => w.type === "word" && w.text.trim())
+        .map((w) => ({
+          w: w.text.trim(),
+          startMs: Math.round(w.start * 1000),
+          endMs: Math.round(w.end * 1000),
+          conf: w.logprob !== undefined ? Math.exp(w.logprob) : undefined,
+        }));
+      const text = words.length ? words.map((w) => w.w).join(" ") : (m.text ?? "");
+      this.emitFinal({
+        id: `el${this.seq++}`,
+        text,
+        startMs: words[0]?.startMs ?? this.sentMs,
+        endMs: words[words.length - 1]?.endMs ?? this.sentMs,
+        words,
+        lang: m.language_code,
+        isFinal: true,
+      });
+      this.lastCommitted?.();
+    } else if (m.message_type && /error|exceeded|limited|overflow|exhausted|invalid/.test(m.message_type)) {
+      this.emitError(m.error ?? m.message_type);
+    }
+  }
+
+  async stop() {
+    await this.cap.stop();
+    const ws = this.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      const done = new Promise<void>((r) => (this.lastCommitted = r));
+      ws.send(
+        JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: b64(new ArrayBuffer(3200)), commit: true, sample_rate: 16000 }),
+      );
+      await Promise.race([done, new Promise((r) => setTimeout(r, 2500))]);
+      try {
+        ws.close(1000);
+      } catch {}
+    }
+    return this.finals;
+  }
+}
+
+// ---------------- Web Speech API fallback ----------------
+
+type SRResult = { isFinal: boolean; 0: { transcript: string; confidence: number } };
+type SR = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<SRResult> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+};
+
+export function webSpeechSupported() {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
+
+class WebSpeechSession extends Base implements SttSession {
+  readonly provider = "webspeech" as const;
+  private rec?: SR;
+  private running = false;
+  private lastFinalEnd = 0;
+  private cap = new PcmCapture();
+
+  async start(stream: MediaStream, opts: { languageHint: string }) {
+    const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) throw new Error("This browser has no built-in speech recognition. Please use Chrome.");
+    this.startedAt = performance.now();
+    // level meter only (Web Speech captures the mic itself)
+    this.cap.start(stream, (_p, level) => this.emitLevel(level)).catch(() => {});
+    const rec = new Ctor();
+    rec.lang = opts.languageHint === "hi" ? "hi-IN" : "en-IN";
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      const now = performance.now() - this.startedAt;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        const text = r[0].transcript.trim();
+        if (!text) continue;
+        const seg: TranscriptSegment = {
+          id: `ws${this.seq}`,
+          text,
+          // No timestamps from Web Speech: estimate from arrival time (~0.4 s per word).
+          startMs: Math.round(Math.max(this.lastFinalEnd, now - text.split(/\s+/).length * 400)),
+          endMs: Math.round(now),
+          confidence: r[0].confidence,
+          isFinal: r.isFinal,
+        };
+        if (r.isFinal) {
+          this.seq++;
+          this.lastFinalEnd = seg.endMs;
+          this.emitFinal(seg);
+        } else this.emitPartial(seg);
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      this.emitError(`Speech recognition: ${e.error}`);
+    };
+    rec.onend = () => {
+      // Chrome stops after silence; restart while recording.
+      if (this.running)
+        try {
+          rec.start();
+        } catch {}
+    };
+    this.rec = rec;
+    this.running = true;
+    rec.start();
+  }
+
+  async stop() {
+    this.running = false;
+    try {
+      this.rec?.stop();
+    } catch {}
+    await this.cap.stop();
+    await new Promise((r) => setTimeout(r, 600));
+    return this.finals;
+  }
+}
+
+/** Create a session for the configured (or requested) provider. */
+export async function createSttSession(opts: { provider?: SttProvider; keyterms: string[]; languageHint: string }): Promise<SttSession> {
+  const tok = await getToken(opts.provider, opts.keyterms, opts.languageHint);
+  if (tok.provider === "deepgram" && tok.token && tok.url) return new DeepgramSession({ token: tok.token, url: tok.url });
+  if (tok.provider === "elevenlabs" && tok.url) return new ElevenLabsSession({ url: tok.url });
+  return new WebSpeechSession();
+}
+
+/** Keyterms for STT boosting from a checklist. */
+export function keytermsFor(items: { matchMode: string; textRequired: string; aliases: string[] }[]) {
+  const out: string[] = [];
+  for (const i of items) {
+    if (i.matchMode !== "exact") continue;
+    for (const t of [i.textRequired, ...i.aliases]) if (t.length <= 40) out.push(t);
+  }
+  return out;
+}

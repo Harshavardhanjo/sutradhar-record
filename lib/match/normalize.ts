@@ -1,0 +1,350 @@
+// SPEC §5.3 normalisation. The SAME function is applied to transcripts and to
+// spoken forms. Output tokens remember which raw words they came from, so every
+// match can be mapped back to a verbatim evidence quote and a timestamp.
+
+import { transliterate } from "./translit";
+
+export type NToken = {
+  /** normalised token text */
+  t: string;
+  /** raw word span [s, e) */
+  s: number;
+  e: number;
+};
+
+export type Confusion = { heard: string; canonical: string };
+
+/** Default ASR confusion table (per-project editable; SPEC §5.3 step 5). */
+export const DEFAULT_CONFUSIONS: Confusion[] = [
+  { heard: "nimbo", canonical: "nimbu" },
+  { heard: "nembu", canonical: "nimbu" },
+  { heard: "numbu", canonical: "nimbu" },
+  { heard: "nimba", canonical: "nimbu" },
+  { heard: "lemon fresh", canonical: "nimbufresh" },
+];
+
+/** Fold spelling variation: aa→a, ee→i, oo→u, doubled letters → single. Letters only. */
+export function fold(w: string): string {
+  return w
+    .replace(/aa/g, "a")
+    .replace(/ee|ii/g, "i")
+    .replace(/oo|uu/g, "u")
+    .replace(/([a-z])\1+/g, "$1");
+}
+
+// ---------- number words ----------
+
+const EN_SMALL: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const EN_MULT: Record<string, number> = { hundred: 100, thousand: 1000, lakh: 100000, lac: 100000 };
+
+// Hindi 0–99 (+ common variants). Keys are folded at load time.
+const HI_LIST: [number, string[]][] = [
+  [0, ["shunya", "shoonya", "sunya"]],
+  [1, ["ek"]], [2, ["do"]], [3, ["teen", "tin"]], [4, ["chaar", "char", "chār"]],
+  [5, ["paanch", "panch", "paach"]], [6, ["chhah", "chhe", "che", "chheh", "chah", "chhai", "chha"]],
+  [7, ["saat", "sat"]], [8, ["aath", "ath", "aat"]], [9, ["nau"]], [10, ["das", "dus"]],
+  [11, ["gyarah", "gyaarah", "gyara"]], [12, ["barah", "baarah", "bara"]], [13, ["terah", "tera"]],
+  [14, ["chaudah", "chauda", "chodah"]], [15, ["pandrah", "pandra", "pundrah"]], [16, ["solah", "sola"]],
+  [17, ["satrah", "satra", "sattrah"]], [18, ["atharah", "athara", "attharah"]], [19, ["unnis", "unis", "unnees"]],
+  [20, ["bees", "bis", "bis"]], [21, ["ikkis", "ikkees"]], [22, ["bais", "baees", "baaees"]],
+  [23, ["teis", "teyees", "teyis"]], [24, ["chaubis", "chaubees", "chobis"]], [25, ["pachchis", "pachchees", "pachis"]],
+  [26, ["chhabbis", "chhabbees", "chabis"]], [27, ["sattais", "sattaees"]], [28, ["atthais", "atthaees", "athais"]],
+  [29, ["untis", "untees"]], [30, ["tis", "tees"]], [31, ["ikattis", "iktees", "ikatis"]], [32, ["battis", "battees", "batis"]],
+  [33, ["taintis", "taintees", "tetis"]], [34, ["chauntis", "chauntees", "chotis"]], [35, ["paintis", "paintees", "petis"]],
+  [36, ["chhattis", "chhattees", "chatis"]], [37, ["saintis", "saintees", "setis"]], [38, ["adtis", "adtees", "artis"]],
+  [39, ["untalis", "untaalees"]], [40, ["chalis", "chaalis", "chaalees", "chalees"]], [41, ["iktalis", "iktaalees"]],
+  [42, ["bayalis", "bayaalees", "byalis"]], [43, ["taintalis", "taintaalees", "tetalis"]], [44, ["chavalis", "chavaalees", "chawalis"]],
+  [45, ["paintalis", "paintaalees", "petalis"]], [46, ["chhiyalis", "chhiyaalees"]], [47, ["saintalis", "saintaalees"]],
+  [48, ["adtalis", "adtaalees"]], [49, ["unchas", "unchaas"]], [50, ["pachas", "pachaas"]],
+  [51, ["ikyavan", "ikyaavan"]], [52, ["bavan", "baavan"]], [53, ["tirpan", "trepan"]], [54, ["chauvan", "chauvan", "chowan"]],
+  [55, ["pachpan"]], [56, ["chhappan", "chappan"]], [57, ["sattavan", "sattaavan"]], [58, ["atthavan", "atthaavan"]],
+  [59, ["unsath", "unsaath"]], [60, ["saath"]], [61, ["iksath", "iksaath"]], [62, ["basath", "baasath"]],
+  [63, ["tirsath", "tirsaath"]], [64, ["chausath", "chaunsath"]], [65, ["painsath", "painsaath"]], [66, ["chhiyasath", "chhiyaasath"]],
+  [67, ["sadsath", "sarsath"]], [68, ["adsath", "arsath"]], [69, ["unhattar"]], [70, ["sattar", "sattar"]],
+  [71, ["ikhattar"]], [72, ["bahattar"]], [73, ["tihattar"]], [74, ["chauhattar"]], [75, ["pachhattar", "pachattar"]],
+  [76, ["chhihattar"]], [77, ["sathattar", "satattar"]], [78, ["athhattar", "athattar"]], [79, ["unasi", "unaasi"]],
+  [80, ["assi", "asi"]], [81, ["ikyasi", "ikyaasi"]], [82, ["bayasi", "bayaasi"]], [83, ["tirasi", "tiraasi"]],
+  [84, ["chaurasi", "chauraasi"]], [85, ["pachasi", "pachaasi"]], [86, ["chhiyasi", "chhiyaasi"]], [87, ["satasi", "sataasi"]],
+  [88, ["athasi", "athaasi"]], [89, ["navasi", "navaasi", "nawasi"]], [90, ["nabbe", "nabbay", "nabe"]],
+  [91, ["ikyanave", "ikyaanave"]], [92, ["banave", "baanave"]], [93, ["tiranave", "tiraanave"]], [94, ["chauranave", "chauraanave"]],
+  [95, ["pachanave", "pachaanave"]], [96, ["chhiyanave", "chhiyaanave"]], [97, ["sattanave", "sattaanave"]],
+  [98, ["atthanave", "atthaanave"]], [99, ["ninyanve", "ninyaanve", "ninyanave", "ninyaanave", "ninanve"]],
+];
+const HI_MULT_LIST: [number, string[]][] = [
+  [100, ["sau"]],
+  [1000, ["hazar", "hazaar", "hajar", "hajaar"]],
+  [100000, ["lakh", "lac", "laakh"]],
+];
+
+function hiKey(w: string): string {
+  return fold(w);
+}
+const HI_SMALL = new Map<string, number>();
+for (const [n, ws] of HI_LIST) for (const w of ws) if (!HI_SMALL.has(hiKey(w))) HI_SMALL.set(hiKey(w), n);
+const HI_MULT = new Map<string, number>();
+for (const [n, ws] of HI_MULT_LIST) for (const w of ws) HI_MULT.set(hiKey(w), n);
+
+type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" };
+
+function numberValue(orig: string): NumVal | null {
+  if (orig in EN_SMALL) {
+    const v = EN_SMALL[orig];
+    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : "tens" };
+  }
+  if (orig in EN_MULT) return { v: EN_MULT[orig], kind: "mult" };
+  const k = hiKey(orig);
+  if (HI_MULT.has(k)) return { v: HI_MULT.get(k)!, kind: "mult" };
+  if (HI_SMALL.has(k)) {
+    const v = HI_SMALL.get(k)!;
+    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : v % 10 === 0 ? "tens" : "compound" };
+  }
+  return null;
+}
+
+// ---------- tokenisation ----------
+
+type Piece = { t: string; s: number; e: number };
+
+const URLISH = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9._~\-/]*)?$/;
+
+/** Split one raw word (already lowercased + transliterated) into pieces. */
+function splitWord(word: string, idx: number): Piece[] {
+  const out: Piece[] = [];
+  const push = (t: string) => t && out.push({ t, s: idx, e: idx + 1 });
+  let w = word.replace(/[‘’'`]/g, "");
+  // currency and percent
+  w = w.replace(/₹\s*([0-9][0-9,]*)/g, "$1 rupees").replace(/₹/g, " rupees ");
+  w = w.replace(/%/g, " percent ");
+  w = w.replace(/(\d),(\d)/g, "$1$2");
+  for (const part0 of w.split(/\s+/)) {
+    const part = part0.replace(/^[^a-z0-9]+|[^a-z0-9/]+$/g, "");
+    if (!part) continue;
+    if (URLISH.test(part) && /[a-z]/.test(part)) {
+      // keep URL structure as separate "." and "/" tokens
+      for (const seg of part.split(/([./])/)) if (seg) push(seg);
+      continue;
+    }
+    // Spelled with dots: n.i.m.b.u → nimbu
+    const cleaned = part.replace(/[^a-z0-9]+/g, " ").trim();
+    for (const p of cleaned.split(/\s+/)) {
+      // letter/digit boundaries: nimbu20 → nimbu 20
+      for (const q of p.split(/(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])/)) push(q);
+    }
+  }
+  return out;
+}
+
+const SPOKEN_SYMBOLS: Record<string, string> = {
+  dot: ".", daat: ".", slash: "/", forwardslash: "/",
+  rs: "rupees", rupee: "rupees", rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees",
+  percentage: "percent", pratishat: "percent", parsent: "percent",
+};
+
+/**
+ * Normalise a list of raw words into tokens with raw spans.
+ * Steps: lowercase → transliterate → strip punctuation (keep URL . and /) →
+ * number words → digits → collapse spelled letters → fold spelling → confusions.
+ */
+export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEFAULT_CONFUSIONS): NToken[] {
+  // 1–2: lowercase + transliterate, split into pieces
+  let pieces: Piece[] = [];
+  rawWords.forEach((rw, i) => {
+    const w = transliterate(rw).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+    pieces.push(...splitWord(w, i));
+  });
+  pieces = pieces.map((p) => ({ ...p, t: SPOKEN_SYMBOLS[p.t] ?? p.t }));
+
+  // 3: numbers
+  pieces = mergeNumbers(pieces);
+
+  // 4: collapse runs of ≥3 single letters (n i m b u → nimbu)
+  pieces = collapseLetters(pieces);
+
+  // fold spelling variation on letter tokens
+  pieces = pieces.map((p) => (/^[a-z]+$/.test(p.t) ? { ...p, t: fold(p.t) } : p));
+
+  // 5: confusion table (phrases, longest first)
+  return applyConfusions(pieces, confusions);
+}
+
+function mergeNumbers(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  let i = 0;
+  while (i < pieces.length) {
+    const startVal = tokenNum(pieces[i]);
+    const isMod = pieces[i].t === "double" || pieces[i].t === "triple";
+    if (startVal === null && !(isMod && i + 1 < pieces.length && tokenNum(pieces[i + 1]) !== null)) {
+      out.push(pieces[i]);
+      i++;
+      continue;
+    }
+    // consume a run
+    let str = "";
+    let total = 0;
+    let part = 0;
+    let open = false;
+    let last: string | null = null;
+    const s = pieces[i].s;
+    let e = pieces[i].e;
+    const flush = () => {
+      if (open) str += String(total + part);
+      total = 0;
+      part = 0;
+      open = false;
+      last = null;
+    };
+    while (i < pieces.length) {
+      const p = pieces[i];
+      if ((p.t === "double" || p.t === "triple") && i + 1 < pieces.length) {
+        const nv = tokenNum(pieces[i + 1]);
+        if (nv && nv.kind !== "mult" && nv.kind !== "lit" && nv.v < 10) {
+          flush();
+          str += String(nv.v).repeat(p.t === "double" ? 2 : 3);
+          e = pieces[i + 1].e;
+          i += 2;
+          continue;
+        }
+        if (nv && nv.kind === "lit" && nv.lit.length === 1) {
+          flush();
+          str += nv.lit.repeat(p.t === "double" ? 2 : 3);
+          e = pieces[i + 1].e;
+          i += 2;
+          continue;
+        }
+        break;
+      }
+      // "and"/"aur" inside a number: "one hundred and five"
+      if ((p.t === "and" || p.t === "aur") && (last === "hundred" || last === "thousand") && i + 1 < pieces.length && tokenNum(pieces[i + 1])) {
+        e = p.e;
+        i++;
+        continue;
+      }
+      const nv = tokenNum(p);
+      if (!nv) break;
+      e = p.e;
+      i++;
+      if (nv.kind === "lit") {
+        flush();
+        str += nv.lit;
+        continue;
+      }
+      if (nv.kind === "mult") {
+        if (!open) {
+          open = true;
+          part = 1;
+        }
+        if (nv.v === 100) {
+          part = (part || 1) * 100;
+          last = "hundred";
+        } else {
+          total += (part || 1) * nv.v;
+          part = 0;
+          last = "thousand";
+        }
+        continue;
+      }
+      const v = nv.v;
+      const canAdd =
+        open &&
+        ((last === "tens" && v >= 1 && v <= 9) ||
+          (last === "hundred" && v > 0 && v < 100) ||
+          (last === "thousand" && v > 0 && v < 1000));
+      if (canAdd) {
+        part += v;
+        last = nv.kind === "tens" ? "tens" : "done";
+        continue;
+      }
+      flush();
+      open = true;
+      part = v;
+      last = nv.kind === "tens" ? "tens" : "done";
+    }
+    flush();
+    out.push({ t: str, s, e });
+  }
+  return out;
+}
+
+type TokNum = NumVal | { lit: string; kind: "lit"; v: number };
+function tokenNum(p: Piece): TokNum | null {
+  if (/^[0-9]+$/.test(p.t)) return { lit: p.t, kind: "lit", v: Number(p.t) };
+  return numberValue(p.t);
+}
+
+function collapseLetters(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  let i = 0;
+  while (i < pieces.length) {
+    let j = i;
+    while (j < pieces.length && /^[a-z]$/.test(pieces[j].t)) j++;
+    if (j - i >= 3) {
+      out.push({ t: pieces.slice(i, j).map((p) => p.t).join(""), s: pieces[i].s, e: pieces[j - 1].e });
+      i = j;
+    } else {
+      out.push(pieces[i]);
+      i++;
+    }
+  }
+  return out;
+}
+
+type PreparedConfusion = { heard: string[]; canonical: string[] };
+const confusionCache = new WeakMap<Confusion[], PreparedConfusion[]>();
+
+function prepareConfusions(confusions: Confusion[]): PreparedConfusion[] {
+  const cached = confusionCache.get(confusions);
+  if (cached) return cached;
+  const prepared = confusions
+    .map((c) => ({
+      heard: normalizeWords(c.heard.split(/\s+/), []).map((t) => t.t),
+      canonical: normalizeWords(c.canonical.split(/\s+/), []).map((t) => t.t),
+    }))
+    .filter((c) => c.heard.length > 0)
+    .sort((a, b) => b.heard.length - a.heard.length);
+  confusionCache.set(confusions, prepared);
+  return prepared;
+}
+
+function applyConfusions(pieces: Piece[], confusions: Confusion[]): NToken[] {
+  if (!confusions.length) return pieces;
+  const table = prepareConfusions(confusions);
+  const out: NToken[] = [];
+  let i = 0;
+  outer: while (i < pieces.length) {
+    for (const c of table) {
+      const n = c.heard.length;
+      if (i + n > pieces.length) continue;
+      let ok = true;
+      for (let k = 0; k < n; k++) if (pieces[i + k].t !== c.heard[k]) { ok = false; break; }
+      if (ok) {
+        const s = pieces[i].s;
+        const e = pieces[i + n - 1].e;
+        for (const t of c.canonical) out.push({ t, s, e });
+        i += n;
+        continue outer;
+      }
+    }
+    out.push(pieces[i]);
+    i++;
+  }
+  return out;
+}
+
+/** Convenience: normalise free text (spoken forms, brief text). */
+export function normalizeText(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS): NToken[] {
+  return normalizeWords(text.split(/\s+/).filter(Boolean), confusions);
+}
+
+export function normalizedString(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS): string {
+  return normalizeText(text, confusions).map((t) => t.t).join(" ");
+}
+
+/** Whitespace-only normalisation used for verbatim checks (FOUNDATION §8). */
+export function wsNorm(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}

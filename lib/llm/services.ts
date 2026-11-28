@@ -1,0 +1,221 @@
+// Server-side LLM services with verbatim verification. Used by API routes and eval.
+import { nanoid } from "nanoid";
+import type { Beat, ItemCoverage, MustSayItem } from "../types";
+import { EXACT_KINDS } from "../types";
+import type { JudgeRequest, JudgeResponse } from "../match/engine";
+import { isVerbatim } from "../match/transcript";
+import { normalizeText } from "../match/normalize";
+import { MODEL_FAST, MODEL_SMART, structured } from "./client";
+import {
+  BriefOut,
+  briefSystem,
+  briefUser,
+  FinalOut,
+  finalSystem,
+  finalUser,
+  JudgeOut,
+  judgeSystem,
+  judgeUser,
+  PlanOut,
+  planSystem,
+  planUser,
+} from "./prompts";
+
+const digits = (s: string) => normalizeText(s).map((t) => t.t).filter((t) => /^\d+$/.test(t)).join("");
+
+export type ExtractResult = { title: string; items: MustSayItem[]; questions: string[]; dropped: number; ms: number };
+
+export async function extractBrief(brief: string): Promise<ExtractResult> {
+  const t0 = Date.now();
+  const out = await structured({
+    model: MODEL_SMART,
+    system: briefSystem,
+    user: briefUser(brief),
+    schema: BriefOut,
+    maxTokens: 8000,
+    effort: "low",
+    label: "brief",
+    timeoutMs: 45_000,
+  });
+  let dropped = 0;
+  const items: MustSayItem[] = [];
+  for (const it of out.items) {
+    // Verbatim check: drop items whose sourceQuote is not in the brief.
+    if (!isVerbatim(it.sourceQuote, brief)) {
+      dropped++;
+      continue;
+    }
+    const matchMode = it.kind === "forbidden_claim" ? "forbidden" : EXACT_KINDS.includes(it.kind) ? "exact" : "semantic";
+    let spokenForms = it.spokenForms.filter((s) => s.trim());
+    if (matchMode === "exact") {
+      const d = digits(it.textRequired);
+      if (d) spokenForms = spokenForms.filter((s) => digits(s) === d);
+    }
+    const placementValue = it.placementValue ?? undefined;
+    items.push({
+      id: nanoid(8),
+      kind: it.kind,
+      textRequired: it.textRequired.trim(),
+      matchMode,
+      spokenForms,
+      aliases: it.aliases,
+      placement:
+        it.placementRule === "anywhere"
+          ? undefined
+          : { rule: it.placementRule, value: placementValue && /^\d+$/.test(placementValue) ? Number(placementValue) : placementValue },
+      required: matchMode === "forbidden" ? false : it.required,
+      sourceQuote: it.sourceQuote,
+      question: it.question ?? undefined,
+    });
+  }
+  items.push(...asciHelpers(brief, out, items));
+  return { title: out.title, items, questions: out.questions, dropped, ms: Date.now() - t0 };
+}
+
+/** SPEC §6.3 ASCI helpers: auto-suggested, removable, "helper, not legal advice". */
+function asciHelpers(brief: string, out: BriefOut, items: MustSayItem[]): MustSayItem[] {
+  const helpers: MustSayItem[] = [];
+  const quoteFor = (re: RegExp) => brief.match(re)?.[0];
+  const long = (out.videoLengthMinutes ?? 0) >= 2 || /(\d+)\s*(min|minute)/i.test(brief);
+  if (long) {
+    helpers.push({
+      id: nanoid(8),
+      kind: "disclosure",
+      textRequired: "Disclosure label on screen during brand section",
+      matchMode: "semantic",
+      spokenForms: [],
+      aliases: [],
+      required: true,
+      nonSpoken: true,
+      helper: true,
+      sourceQuote: quoteFor(/[^\n]*\d+\s*(min|minute)[^\n.]*/i) ?? "",
+    });
+  }
+  if (out.category === "health" || out.category === "finance" || out.category === "investing") {
+    helpers.push({
+      id: nanoid(8),
+      kind: "qualification",
+      textRequired: out.category === "investing" ? "State your SEBI registration number" : "State your qualification",
+      matchMode: out.category === "investing" ? "exact" : "semantic",
+      spokenForms: [],
+      aliases: [],
+      required: true,
+      helper: true,
+      sourceQuote: "",
+    });
+  }
+  if (!out.asksSpokenDisclosure && !items.some((i) => i.kind === "disclosure")) {
+    helpers.push({
+      id: nanoid(8),
+      kind: "disclosure",
+      textRequired: "Say it's a paid partnership (e.g. \"This video is sponsored by …\")",
+      matchMode: "semantic",
+      spokenForms: [],
+      aliases: [],
+      required: false,
+      helper: true,
+      sourceQuote: "",
+    });
+  }
+  return helpers;
+}
+
+export async function judgeLive(req: JudgeRequest): Promise<JudgeResponse> {
+  const t0 = Date.now();
+  const out = await structured({
+    model: MODEL_FAST,
+    system: judgeSystem,
+    user: judgeUser(req),
+    schema: JudgeOut,
+    maxTokens: 2000,
+    effort: "low",
+    label: "judge",
+    timeoutMs: 8000,
+  });
+  const ids = new Set(req.items.map((i) => i.id));
+  return {
+    covered: out.covered.filter((c) => ids.has(c.itemId) && isVerbatim(c.evidenceQuote, req.transcript)),
+    forbiddenHits: out.forbiddenHits.filter((f) => ids.has(f.itemId) && isVerbatim(f.evidenceQuote, req.transcript)),
+    currentBeatId: out.currentBeatId,
+    ms: Date.now() - t0,
+  };
+}
+
+export async function finalPass(opts: {
+  items: MustSayItem[];
+  live: Record<string, string>;
+  transcript: string;
+}): Promise<{ results: ItemCoverage[]; brandSegment: { startQuote: string; endQuote: string } | null; ms: number }> {
+  const t0 = Date.now();
+  const sem = opts.items.filter((i) => i.matchMode !== "exact" && !i.nonSpoken);
+  if (!sem.length || !opts.transcript.trim()) return { results: [], brandSegment: null, ms: 0 };
+  const out = await structured({
+    model: MODEL_SMART,
+    system: finalSystem,
+    user: finalUser({
+      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id] })),
+      transcript: opts.transcript,
+    }),
+    schema: FinalOut,
+    maxTokens: 4000,
+    effort: "low",
+    label: "final",
+    timeoutMs: 20_000,
+  });
+  const ids = new Map(sem.map((i) => [i.id, i]));
+  const results: ItemCoverage[] = [];
+  for (const r of out.items) {
+    const item = ids.get(r.itemId);
+    if (!item) continue;
+    let status = r.status;
+    if (item.matchMode === "forbidden" && status !== "forbidden") status = "missing";
+    if (item.matchMode !== "forbidden" && status === "forbidden") status = "missing";
+    const quote = r.evidenceQuote ?? undefined;
+    if (status !== "missing" && !isVerbatim(quote, opts.transcript)) {
+      // Unverified claim: never upgrade on it. Keep as "maybe" only if live already had something.
+      continue;
+    }
+    results.push({
+      itemId: r.itemId,
+      status,
+      evidenceQuote: status === "missing" ? undefined : quote,
+      heard: status === "maybe" ? quote : undefined,
+      reason: r.reason ?? undefined,
+      source: "final_pass",
+    });
+  }
+  const bs = out.brandSegment;
+  const brandSegment = bs && isVerbatim(bs.startQuote, opts.transcript) && isVerbatim(bs.endQuote, opts.transcript) ? bs : null;
+  return { results, brandSegment, ms: Date.now() - t0 };
+}
+
+export async function planBeats(opts: {
+  idea: string;
+  items: MustSayItem[];
+  placement?: string;
+  previous?: { beats: Beat[]; integrationDraft?: string };
+  instruction?: string;
+}): Promise<{ beats: Beat[]; integrationDraft: string }> {
+  const out = await structured({
+    model: MODEL_SMART,
+    system: planSystem,
+    user: planUser({
+      idea: opts.idea,
+      items: opts.items.filter((i) => !i.nonSpoken),
+      placement: opts.placement,
+      previous: opts.previous
+        ? `${opts.previous.beats.map((b) => `${b.title}: ${b.cue}`).join("\n")}\nIntegration draft: ${opts.previous.integrationDraft ?? ""}`
+        : undefined,
+      instruction: opts.instruction,
+    }),
+    schema: PlanOut,
+    maxTokens: 3000,
+    effort: "low",
+    label: "plan",
+    timeoutMs: 30_000,
+  });
+  return {
+    beats: out.beats.map((b, i) => ({ id: `b${i + 1}`, title: b.title, cue: b.cue, isIntegration: b.isIntegration })),
+    integrationDraft: out.integrationDraft,
+  };
+}

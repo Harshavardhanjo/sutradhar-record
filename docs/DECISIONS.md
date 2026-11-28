@@ -1,0 +1,81 @@
+# Decisions log
+
+Format: date, decision, why, how to undo.
+
+## 2026-11-28
+
+### Stack and framework
+- **Next.js 16.4 (App Router, Turbopack) + Tailwind 4**, scaffolded with create-next-app.
+  - **Why:** it's the stack default.
+  - Next 16 has breaking changes, so I read `node_modules/next/dist/docs` first: params are Promises and `PageProps`/`LayoutProps` are globals.
+- **Cache Components turned off** (create-next-app enables them by default).
+  - **Why:** almost every page is client-side and per-user. Boring and reliable beats clever here.
+  - **Undo:** set `cacheComponents: true` in `next.config.ts`.
+- **Local-first data.** The project JSON lives in `localStorage` and media blobs in IndexedDB. Supabase sync is best-effort (`POST /api/projects`), and Supabase is required only for share pages.
+  - **Why:** the demo must work in one click, including in incognito, and keep working if the DB is down.
+  - **Undo:** make `lib/store/local.ts` read from the server.
+- **All DB access goes through server routes using the service role.** RLS is enabled with no policies, so the anon key can do nothing.
+  - **Why:** no auth for the demo, and no secrets in the client.
+  - **Undo:** add RLS policies and a client Supabase instance.
+
+### Speech-to-text (provider docs verified 2026-11-28; full notes in the shared session notes, `stt-deepgram-elevenlabs.md`)
+- **Default: Deepgram Nova-3 streaming** with `language=multi&language_hint=hi&language_hint=en`, `interim_results`, `endpointing=300`, `smart_format`, and keyterms built from exact items.
+  - Token: `POST /v1/auth/grant` with a 60 s TTL. The browser authenticates with WebSocket subprotocol `['bearer', jwt]`.
+  - **Not verified:** the docs only show `['token', key]`. The bearer form is backed by Deepgram JS SDK issue #392. **Test it on the first key.**
+  - **Fallback:** set `STT_PROVIDER=elevenlabs`.
+- **Second provider: ElevenLabs Scribe v3 Live.**
+  - `POST /v1/single-use-token/realtime_scribe` (single use, 15 min).
+  - `?token=` query auth, which the docs document.
+  - `multilang_mode=true`, `pcm_16000`, `commit_strategy=vad`, `include_timestamps=true`.
+- **Third, no-key fallback: the browser Web Speech API** (`en-IN` / `hi-IN`).
+  - It has no word timestamps (estimated from arrival time) and uses its own mic capture.
+  - It keeps the demo alive if the STT keys fail. It is not for judging.
+- **Audio capture:** an AudioWorklet resamples to 16 kHz mono Int16 in 100 ms chunks (`public/pcm-worklet.js`). One path serves both providers.
+  - **Why:** it avoids the unverified question of whether Deepgram Nova-3 accepts webm.
+  - **Undo:** send MediaRecorder chunks to Deepgram without `encoding`.
+- **Ruled out for live use:**
+  - **Sarvam:** its WebSocket takes only a header key and has no ephemeral token, so the browser can't connect directly. Docs checked by the Director session, notes in `stt-sarvam.md`.
+  - **OpenAI realtime transcribe:** possible (`gpt-live-transcribe`, $0.017/min), but about 3× Deepgram's price. Kept as an option, not built.
+- **Timestamps:** `offset = sttSession.startedAt (first audio frame) − MediaRecorder start`, both from `performance.now()`. It is added to every segment and word time before matching.
+
+### LLM
+- **Models:**
+  - `claude-sonnet-5-5` for brief extraction, the final pass and planning;
+  - `claude-haiku-5-5` for the live judge.
+  - All calls use `effort: "low"` for latency.
+- **Structured output** comes from `client.messages.parse` + `zodOutputFormat` (SDK 1.14, zod 4). Each call retries once with the validation error, then shows a friendly error.
+- **Verbatim checks run server-side:**
+  - in `extractBrief` (sourceQuote vs brief);
+  - in `judgeLive` and `finalPass` (evidenceQuote vs transcript);
+  - again in `/api/share` before anything is published.
+- **Exact items** (codes, URLs, brand names, prices) are **never** changed by the LLM. Only the deterministic matcher ticks them, which keeps "digits are sacred" airtight.
+  - The final pass judges only semantic and forbidden items, plus the brand segment.
+- **ASCI helpers** are auto-suggested, carry `helper: true` and are removable. Their `sourceQuote` may be empty because they don't come from the brief.
+  - The on-screen label item has `nonSpoken: true`. It is shown in exports, not in the HUD.
+- **The demo checklist is pre-extracted** (`lib/demo.ts`) so **Try the demo** needs no LLM call.
+  - It has **6** required spoken items, because "Link in description" and the URL are split into a semantic CTA and an exact URL, plus 3 forbidden and 1 ASCI label item.
+  - SPEC §12 says 5 required items; `DEMO_SCRIPT.md` is updated to match.
+
+### Matcher (SPEC §5)
+- **Normalisation order:** lowercase → transliterate Devanagari → strip punctuation (URL `.` and `/` become tokens) → number words to digits → collapse runs of ≥3 single letters → fold spelling (aa→a, ee→i, oo→u, doubled letters → one) → confusion table.
+  - Folding is applied to both sides, so "nimboo" equals "nimbu" and "bees" equals "bis".
+- **Devanagari transliteration** is a small hand-written mapper (`lib/match/translit.ts`): vowel length dropped, word-final schwa deleted, anusvara → m before labials. Medial schwa deletion is not handled. That's good enough for codes, brand names and number words.
+  - **Why:** no dependency, tiny bundle.
+- **Number words:**
+  - English and Hindi 0–99, sau/hazaar/lakh, "double/triple X", "and/aur" inside numbers.
+  - Values that can't combine are concatenated, so "two zero" → 20, "one ninety nine" → 199, "nimbu bees" → "nimbu 20".
+  - Hindi lookups use folded keys; English is checked first on the unfolded word.
+- **Exact matching:**
+  - Normalised Levenshtein ratio on compacted windows (spaces and URL punctuation removed), so "nimbu fresh" = "NimbuFresh".
+  - Window sizes n−2..n+2, with an incremental scan over new tokens only.
+  - ✓ needs a ratio ≥ 0.92 and identical digits. ? covers 0.75–0.92, or letters match but digits differ (only when a number was actually heard).
+  - Forms with a compact length under 4 are dropped, so the alias "nimbu" can't tick the brand.
+  - **Phonetic (Double Metaphone) not implemented:** folding plus the confusion table cover the cases we saw. Add it if evals show misses.
+- **Forbidden claims** get a deterministic phrase check on their trigger phrases in addition to the LLM judge. A false ⚠ is cheap; a missed one is not.
+- **Matcher on the main thread, not a Web Worker:** it costs well under 5 ms per final on a 3-minute transcript. Revisit if phone profiling disagrees.
+
+### UX
+- **Stop card appears right away** with live states; the final pass then refines it (4.5 s timeout, so the 5 s budget holds even if the LLM is slow).
+- **Pickup** = a new take with `parentTakeId`. Its HUD tracks only the still-missing items. Coverage combines across the main take and its pickups (best status wins, ⚠ always shown).
+- **Optional vibration at stop**, off by default (SPEC says silent by default).
+- **Proof page audio snippets:** 5 s WAV clips (16 kHz mono) are cut in the browser from a separate audio-only MediaRecorder track. They are uploaded only when the creator ticks the consent box while creating the share link.

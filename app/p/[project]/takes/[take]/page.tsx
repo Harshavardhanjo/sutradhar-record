@@ -1,0 +1,310 @@
+"use client";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } from "@/components/ui";
+import { Timeline } from "@/components/Timeline";
+import { audioKey, deleteMedia, getMedia, useProject, videoKey } from "@/lib/store/local";
+import { combinedCoverage, pickupsOf } from "@/lib/report";
+import { cutList, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
+import { fmtMs, segmentText } from "@/lib/match/transcript";
+import { missingAtStop } from "@/lib/match/engine";
+import { wsNorm } from "@/lib/match/normalize";
+import type { Coverage, Take } from "@/lib/types";
+
+export default function TakePage() {
+  const { project: id, take: takeId } = useParams<{ project: string; take: string }>();
+  const router = useRouter();
+  const { project, update } = useProject(id);
+  const [mediaUrl, setMediaUrl] = useState<{ url: string; video: boolean } | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareErr, setShareErr] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [askShare, setAskShare] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const player = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+
+  const take = project?.takes.find((t) => t.id === takeId);
+  const main: Take | undefined = take?.parentTakeId ? project?.takes.find((t) => t.id === take.parentTakeId) : take;
+
+  useEffect(() => {
+    if (!main) return;
+    let url: string | null = null;
+    (async () => {
+      const v = main.hasVideo ? await getMedia(videoKey(main.id)) : null;
+      const a = v ? null : await getMedia(audioKey(main.id));
+      const b = v ?? a;
+      if (b) {
+        url = URL.createObjectURL(b);
+        setMediaUrl({ url, video: !!v });
+      } else setMediaUrl(null);
+    })().catch(() => {});
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [main?.id, main?.hasVideo]);
+
+  const comb = useMemo(() => (project && main ? combinedCoverage(project, main) : {}), [project, main]);
+
+  if (project === undefined) return <Spinner />;
+  if (!project || !main)
+    return (
+      <Card className="text-center">
+        Take not found. <Link className="underline" href={`/p/${id}/record`}>Record one</Link>
+      </Card>
+    );
+
+  const pickups = pickupsOf(project, main.id);
+  const ownCov: Coverage = Object.fromEntries(Object.entries(comb).filter(([, c]) => !c.fromPickup));
+  const { missing, forbidden } = missingAtStop(project.items, comb);
+  const seek = (ms: number) => {
+    if (player.current) {
+      player.current.currentTime = Math.max(0, ms / 1000 - 1);
+      player.current.play().catch(() => {});
+    }
+  };
+  const mainTakes = project.takes.filter((t) => !t.parentTakeId).sort((a, b) => a.idx - b.idx);
+
+  const share = async () => {
+    setSharing(true);
+    setShareErr(null);
+    try {
+      const fd = new FormData();
+      fd.append("project", JSON.stringify(project));
+      fd.append("takeId", main.id);
+      if (consent) {
+        for (const s of itemsForSnippets(project, main)) {
+          const blob = await getMedia(audioKey(s.takeId));
+          if (!blob) continue;
+          const wav = await wavSnippet(blob, s.startMs, 5000);
+          if (wav) fd.append(`snippet_${s.item.id}`, wav, `${s.item.id}.wav`);
+        }
+      }
+      const res = await fetch("/api/share", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      update((p) => ({ ...p, shareSlug: j.slug }));
+      router.push(`/share/${j.slug}`);
+    } catch (e) {
+      setShareErr((e as Error).message || "Couldn't create the share link.");
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const deleteTake = async (t: Take) => {
+    await deleteMedia(videoKey(t.id));
+    await deleteMedia(audioKey(t.id));
+    for (const p of pickupsOf(project, t.id)) {
+      await deleteMedia(audioKey(p.id));
+      await deleteMedia(videoKey(p.id));
+    }
+    update((p) => ({ ...p, takes: p.takes.filter((x) => x.id !== t.id && x.parentTakeId !== t.id) }));
+    router.push(`/p/${id}/record`);
+  };
+
+  // transcript with highlighted evidence
+  const quotes = project.items
+    .map((i) => ({ i, c: ownCov[i.id] }))
+    .filter(({ c }) => c?.evidenceQuote)
+    .map(({ i, c }) => ({ q: wsNorm(c!.evidenceQuote!), status: c!.status, label: i.textRequired }));
+
+  return (
+    <div className="flex flex-col gap-4">
+      {mainTakes.length > 1 && (
+        <div className="flex gap-1 overflow-x-auto text-xs">
+          {mainTakes.map((t) => (
+            <Link key={t.id} href={`/p/${id}/takes/${t.id}`} className={`rounded-full px-3 py-1 ${t.id === main.id ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800 text-zinc-300"}`}>
+              Take {t.idx}
+            </Link>
+          ))}
+        </div>
+      )}
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="text-xl font-bold">Take {main.idx}</h1>
+          <p className="text-xs text-zinc-500">
+            {fmtMs(main.durationMs)} · {new Date(main.startedAt).toLocaleString()} · {main.sttProvider ?? "stt"}
+            {pickups.length ? ` · ${pickups.length} pickup${pickups.length > 1 ? "s" : ""}` : ""}
+          </p>
+        </div>
+        {missing.length === 0 ? (
+          <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-sm text-emerald-300">✓ all covered</span>
+        ) : (
+          <span className="rounded-full bg-amber-500/20 px-3 py-1 text-sm text-amber-200">{missing.length} missing</span>
+        )}
+      </div>
+      {main.markedDoneAnyway && missing.length > 0 && <p className="text-xs text-amber-300">Marked done anyway by you.</p>}
+
+      {mediaUrl ? (
+        mediaUrl.video ? (
+          <video ref={player} src={mediaUrl.url} controls playsInline className="w-full rounded-xl bg-black" />
+        ) : (
+          <audio ref={player} src={mediaUrl.url} controls className="w-full" />
+        )
+      ) : (
+        <p className="text-xs text-zinc-500">Media isn&apos;t on this device (it never leaves the phone it was recorded on).</p>
+      )}
+
+      <Timeline
+        durationMs={main.durationMs ?? 0}
+        items={project.items}
+        coverage={ownCov}
+        brandSpan={main.brandSpan}
+        beats={project.beats}
+        beatEvents={main.beatEvents}
+        onSeek={seek}
+      />
+      {main.brandSpan && (main.durationMs ?? 0) >= 0 && (
+        <p className="text-xs text-amber-200/80">If the final video is 2 minutes or longer, the disclosure label must stay on screen for the whole brand section.</p>
+      )}
+
+      <section className="space-y-2">
+        {project.items
+          .filter((i) => !(i.matchMode === "forbidden" && comb[i.id]?.status !== "forbidden"))
+          .map((i) => {
+            const c = comb[i.id];
+            return (
+              <Card key={i.id} className="space-y-1 p-3">
+                <div className="flex items-start gap-2">
+                  <StatusIcon status={i.nonSpoken ? "missing" : (c?.status ?? "missing")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{i.textRequired}</p>
+                    <p className="text-[11px] text-zinc-500">
+                      {KIND_LABEL[i.kind]}
+                      {!i.required && i.matchMode !== "forbidden" ? " · optional" : ""}
+                      {c?.source ? ` · ${c.source.replace("_", " ")}` : ""}
+                      {typeof c?.confidence === "number" ? ` · ${Math.round(c.confidence * 100)}%` : c?.confidence ? ` · ${c.confidence}` : ""}
+                    </p>
+                    {i.nonSpoken ? (
+                      <p className="text-sm text-zinc-400">On-screen — check in the edit (brand section above).</p>
+                    ) : c?.evidenceQuote ? (
+                      <button className="mt-1 text-left text-sm text-zinc-200" onClick={() => !c.fromPickup && c.startMs !== undefined && seek(c.startMs)}>
+                        &ldquo;{c.evidenceQuote}&rdquo;{" "}
+                        <span className="text-xs text-sky-300">{c.fromPickup ? "in pickup" : `@ ${fmtMs(c.startMs)}`}</span>
+                      </button>
+                    ) : (
+                      <p className="text-sm text-zinc-500">Not heard.</p>
+                    )}
+                    {c?.reason && <p className="text-xs text-amber-200">{c.reason}</p>}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+      </section>
+
+      {forbidden.length > 0 && <ErrorBox>⚠ {forbidden.length} never-say line(s) spoken — cut them in the edit (see markers).</ErrorBox>}
+
+      <div className="grid grid-cols-2 gap-2">
+        {missing.length > 0 && (
+          <Button className="col-span-2" onClick={() => router.push(`/p/${id}/record?pickup=${main.id}`)}>
+            🎙 Record a pickup for {missing.length} line{missing.length > 1 ? "s" : ""}
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => download(`take${main.idx}-markers.csv`, markersCsv(project, main), "text/csv;charset=utf-8")}>
+          ⬇ Markers CSV
+        </Button>
+        <Button variant="secondary" onClick={() => download(`take${main.idx}-cutlist.txt`, cutList(project, main))}>
+          ⬇ Cut list
+        </Button>
+        <Button className="col-span-2" variant="secondary" onClick={() => setAskShare(true)} disabled={sharing}>
+          🔗 Share proof with brand
+        </Button>
+      </div>
+
+      {askShare && (
+        <Card className="space-y-3">
+          <p className="text-sm font-semibold">Create a proof-of-delivery link</p>
+          <p className="text-sm text-zinc-400">
+            The page lists each required line, the timestamp and the exact words heard. Anyone with the link can view it. Video is never uploaded.
+          </p>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
+            Also upload a 5-second audio clip for each line (so the brand can hear it).
+          </label>
+          {shareErr && <ErrorBox>{shareErr}</ErrorBox>}
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={share} disabled={sharing}>
+              {sharing ? "Creating…" : "Create link"}
+            </Button>
+            <Button variant="ghost" onClick={() => setAskShare(false)}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      )}
+      {project.shareSlug && (
+        <Link href={`/share/${project.shareSlug}`} className="text-sm text-sky-300 underline">
+          Last shared proof page →
+        </Link>
+      )}
+
+      <details className="rounded-xl border border-zinc-800 p-3">
+        <summary className="cursor-pointer text-sm text-zinc-300">Transcript</summary>
+        <div className="mt-2 space-y-2 text-sm leading-relaxed text-zinc-300">
+          {main.segments.map((s) => (
+            <p key={s.id}>
+              <span className="mr-2 font-mono text-[10px] text-zinc-500">{fmtMs(s.startMs)}</span>
+              <Highlighted text={segmentText(s)} quotes={quotes} />
+            </p>
+          ))}
+          {!main.segments.length && <p className="text-zinc-500">No speech was transcribed.</p>}
+          {pickups.map((p) => (
+            <div key={p.id} className="border-t border-zinc-800 pt-2">
+              <p className="text-xs text-zinc-500">Pickup {p.idx}</p>
+              <p>{p.segments.map(segmentText).join(" ")}</p>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <div className="flex items-center justify-between pt-2">
+        {confirmDelete ? (
+          <div className="flex items-center gap-2 text-sm">
+            <span>Delete take {main.idx} and its media?</span>
+            <Button variant="danger" className="min-h-9 px-3" onClick={() => deleteTake(main)}>
+              Delete
+            </Button>
+            <Button variant="ghost" className="min-h-9 px-3" onClick={() => setConfirmDelete(false)}>
+              No
+            </Button>
+          </div>
+        ) : (
+          <button className="text-sm text-red-300" onClick={() => setConfirmDelete(true)}>
+            🗑 Delete take
+          </button>
+        )}
+        <Link href={`/p/${id}/record`} className="text-sm text-zinc-300 underline">
+          New take
+        </Link>
+      </div>
+      <Disclaimer />
+    </div>
+  );
+}
+
+function Highlighted({ text, quotes }: { text: string; quotes: { q: string; status: string; label: string }[] }) {
+  const t = wsNorm(text);
+  const ranges: { s: number; e: number; status: string; label: string }[] = [];
+  for (const q of quotes) {
+    const at = t.indexOf(q.q);
+    if (at >= 0) ranges.push({ s: at, e: at + q.q.length, status: q.status, label: q.label });
+  }
+  ranges.sort((a, b) => a.s - b.s);
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  ranges.forEach((r, k) => {
+    if (r.s < pos) return;
+    parts.push(t.slice(pos, r.s));
+    const cls = r.status === "said" ? "bg-emerald-500/25" : r.status === "forbidden" ? "bg-red-500/30" : "bg-amber-500/25";
+    parts.push(
+      <mark key={k} className={`rounded px-0.5 text-zinc-100 ${cls}`} title={r.label}>
+        {t.slice(r.s, r.e)}
+      </mark>,
+    );
+    pos = r.e;
+  });
+  parts.push(t.slice(pos));
+  return <>{parts}</>;
+}

@@ -1,0 +1,126 @@
+// Prompts as typed functions (FOUNDATION §8).
+import { z } from "zod";
+import { ITEM_KINDS } from "../../types";
+
+// ---------- Brief extraction (SPEC §6) ----------
+
+export const BriefItemOut = z.object({
+  kind: z.enum(ITEM_KINDS),
+  textRequired: z.string(),
+  matchMode: z.enum(["exact", "semantic", "forbidden"]),
+  spokenForms: z.array(z.string()),
+  aliases: z.array(z.string()),
+  placementRule: z.enum(["anywhere", "first_n_seconds", "before_item", "in_integration_beat"]),
+  placementValue: z.string().nullable(),
+  required: z.boolean(),
+  sourceQuote: z.string(),
+  question: z.string().nullable(),
+});
+export const BriefOut = z.object({
+  title: z.string(),
+  items: z.array(BriefItemOut),
+  videoLengthMinutes: z.number().nullable(),
+  category: z.enum(["health", "finance", "investing", "food_drink", "beauty", "tech", "other"]),
+  asksSpokenDisclosure: z.boolean(),
+  questions: z.array(z.string()),
+});
+export type BriefOut = z.infer<typeof BriefOut>;
+
+export const briefSystem = `You extract a creator's brand-deal requirements from a brand brief, for "Sutradhar Record", an app that ticks off must-say lines while an Indian creator records in Hinglish.
+
+Rules:
+- Extract EVERY mandatory item, every optional item, and every forbidden claim ("do not say"). Never invent requirements that are not in the brief.
+- One item per distinct requirement. A numbered line that asks for two different things of different kinds (e.g. a CTA phrase and a URL) may become two items; keep two descriptive claims of the same kind together as one talking_point.
+- sourceQuote MUST be copied character-for-character from the brief (an exact substring, same punctuation and quotes). Keep it short: the sentence or clause that states the requirement.
+- textRequired: the thing to say, verbatim from the brief where possible (e.g. "NIMBU20", "nimbufresh.example/creator", "Link in description").
+- kind defaults → matchMode: promo_code, url, brand_name, product_name, price_offer → "exact"; talking_point, cta, disclosure, qualification → "semantic"; forbidden_claim → "forbidden".
+- spokenForms: for exact items, 4–8 likely ways an Indian creator will SAY it, in Latin script, including Hinglish/Hindi number words. Examples: "NIMBU20" → "nimbu twenty", "nimbu two zero", "nimbu bees", "N I M B U 20", "nimboo twenty". URLs → "x dot y slash z". Prices "₹199" → "one ninety nine", "ek sau ninyanve", "199 rupees". Digits in every spoken form must equal the digits in the code. For forbidden claims, give 2–4 short trigger phrases (e.g. "guaranteed results"). For semantic items, 0–3 Hinglish paraphrases.
+- aliases: alternative spellings of names only.
+- required: true for mandatory items, false for optional and for forbidden claims.
+- placementRule/placementValue: from the brief if stated ("within the integration" → in_integration_beat; "at the start of the integration" → in_integration_beat with value "start"; "in the first 60 seconds" → first_n_seconds with "60"), else anywhere / null.
+- If a requirement is vague (e.g. "mention our benefits"), create one talking_point with the vague text and set question to a short Hinglish clarifying question (e.g. "Kaunse benefits? Brief mein clear nahi hai.").
+- category: the brand's category. videoLengthMinutes: from the brief if stated. asksSpokenDisclosure: true if the brief asks the creator to SAY a sponsorship disclosure.`;
+
+export const briefUser = (brief: string) => `Brand brief:\n<brief>\n${brief}\n</brief>`;
+
+// ---------- Live semantic judge (SPEC §5.5) ----------
+
+export const JudgeOut = z.object({
+  covered: z.array(z.object({ itemId: z.string(), evidenceQuote: z.string(), confidence: z.enum(["high", "medium"]) })),
+  forbiddenHits: z.array(z.object({ itemId: z.string(), evidenceQuote: z.string() })),
+  currentBeatId: z.string().nullable(),
+});
+
+export const judgeSystem = `You check, live, whether a creator has covered brand-deal talking points while recording. The speech is Hinglish (Hindi + English, Latin or Devanagari script) from speech recognition, so expect mishearings.
+
+Rules:
+- Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language). Paraphrase is fine; partial coverage is not "high".
+- For a talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
+- evidenceQuote MUST be copied exactly from the transcript text (an exact substring, same spelling, no fixes). Keep it to the shortest span that proves coverage. If you cannot quote it exactly, do not report it.
+- "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
+- forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee nahi hai" is not a hit).
+- currentBeatId: which planned beat the latest speech belongs to, or null if none fits.
+- Be strict: a false "covered" is far worse than a miss.`;
+
+export const judgeUser = (r: {
+  items: { id: string; kind: string; textRequired: string; matchMode: string }[];
+  beats: { id: string; title: string; cue: string }[];
+  newText: string;
+  context: string;
+}) =>
+  `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.kind}] ${i.textRequired}`).join("\n")}
+
+Planned beats:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${b.title}: ${b.cue}`).join("\n") : "(none)"}
+
+Earlier context (last ~20 s):\n<context>${r.context || "(none)"}</context>
+
+New speech since last check:\n<new>${r.newText}</new>
+
+Judge the NEW speech (use context only to understand it). Quotes may come from context or new speech.`;
+
+// ---------- Final pass (SPEC §5.5, §5.7) ----------
+
+export const FinalOut = z.object({
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      status: z.enum(["said", "maybe", "missing", "forbidden"]),
+      evidenceQuote: z.string().nullable(),
+      reason: z.string().nullable(),
+    }),
+  ),
+  brandSegment: z.object({ startQuote: z.string(), endQuote: z.string() }).nullable(),
+});
+
+export const finalSystem = `You do the final check of a creator's recorded take against their brand-deal checklist. The transcript is Hinglish from speech recognition.
+
+For each item given, decide:
+- "said": clearly conveyed (semantic items: meaning, own words OK; all parts needed). Give an exact evidenceQuote.
+- "maybe": probably or partly said. Give an exact evidenceQuote and a short reason ("only sugar-free mentioned, electrolytes missing").
+- "missing": not said. evidenceQuote null.
+- "forbidden": only for FORBIDDEN items that were actually asserted. Exact evidenceQuote.
+  For FORBIDDEN items that were not said, use "missing".
+Every evidenceQuote MUST be copied character-for-character from the transcript. Never fix spelling. If unsure, prefer "maybe" over "said".
+
+brandSegment: the stretch of the transcript that is the brand integration (from where the sponsor is first brought up to where the brand talk ends). Give startQuote = the first 3–8 words of that stretch and endQuote = the last 3–8 words, both exact substrings. null if there is no brand talk.`;
+
+export const finalUser = (r: { items: { id: string; kind: string; textRequired: string; matchMode: string; live?: string }[]; transcript: string }) =>
+  `Checklist:\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.kind}] ${i.textRequired}${i.live ? ` (live state: ${i.live})` : ""}`).join("\n")}
+
+Transcript:\n<transcript>${r.transcript}</transcript>`;
+
+// ---------- Plan beats (SPEC §4 step 4) ----------
+
+export const PlanOut = z.object({
+  beats: z.array(z.object({ title: z.string(), cue: z.string(), isIntegration: z.boolean() })),
+  integrationDraft: z.string(),
+});
+
+export const planSystem = `You help an Indian YouTube creator plan a video with a brand integration. Given their spoken idea (Hinglish) and the brand's must-say lines, propose 4–6 short beats: hook → story → integration → CTA → outro (adapt to the idea). Each cue is a few words the creator can glance at while recording, in their own Hinglish style. Mark exactly one beat isIntegration=true, placed where the brief asks. integrationDraft: a natural 20–40 second Hinglish script for the integration beat in the creator's voice that covers every required line (keep codes, URLs and names exactly as given) and avoids every forbidden claim. If an edit instruction is given, apply it to the existing plan.`;
+
+export const planUser = (r: { idea: string; items: { kind: string; textRequired: string; matchMode: string }[]; placement?: string; previous?: string; instruction?: string }) =>
+  `Creator's idea:\n<idea>${r.idea}</idea>
+
+Must-say lines:\n${r.items.filter((i) => i.matchMode !== "forbidden").map((i) => `- [${i.kind}] ${i.textRequired}`).join("\n")}
+Never say:\n${r.items.filter((i) => i.matchMode === "forbidden").map((i) => `- ${i.textRequired}`).join("\n") || "(none)"}
+${r.placement ? `Integration placement from brief: ${r.placement}\n` : ""}${r.previous ? `\nCurrent plan:\n${r.previous}\n` : ""}${r.instruction ? `\nEdit instruction: ${r.instruction}\n` : ""}`;

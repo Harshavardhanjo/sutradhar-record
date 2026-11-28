@@ -1,0 +1,109 @@
+"use client";
+// Speak-to-text input: used for the spoken brief, add-item-by-voice, plan idea and edits.
+import { useEffect, useRef, useState } from "react";
+import { createSttSession, type SttSession } from "@/lib/stt/client";
+import { getMedia, stopStream } from "@/lib/media";
+import { segmentText } from "@/lib/match/transcript";
+import type { TranscriptSegment } from "@/lib/types";
+
+export function VoiceInput({
+  onText,
+  label = "Speak",
+  hint,
+  keyterms = [],
+  compact = false,
+}: {
+  onText: (text: string) => void;
+  label?: string;
+  hint?: string;
+  keyterms?: string[];
+  compact?: boolean;
+}) {
+  const [state, setState] = useState<"idle" | "starting" | "listening" | "stopping">("idle");
+  const [finals, setFinals] = useState<TranscriptSegment[]>([]);
+  const [partial, setPartial] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [level, setLevel] = useState(0);
+  const sess = useRef<SttSession | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+
+  useEffect(
+    () => () => {
+      sess.current?.stop();
+      stopStream(stream.current);
+    },
+    [],
+  );
+
+  const start = async () => {
+    setError(null);
+    setFinals([]);
+    setPartial("");
+    setState("starting");
+    const m = await getMedia({ video: false });
+    if (!m.ok) {
+      setError(m.message);
+      setState("idle");
+      return;
+    }
+    stream.current = m.stream;
+    try {
+      const s = await createSttSession({ keyterms, languageHint: "hi-en" });
+      s.onPartial((seg) => setPartial(seg.text));
+      s.onFinal((seg) => {
+        setFinals((f) => [...f, seg]);
+        setPartial("");
+      });
+      s.onLevel((l) => setLevel(l));
+      s.onError((msg) => setError(msg));
+      await s.start(m.stream, { languageHint: "hi-en" });
+      sess.current = s;
+      setState("listening");
+    } catch (e) {
+      setError((e as Error).message);
+      stopStream(m.stream);
+      setState("idle");
+    }
+  };
+
+  const stop = async () => {
+    setState("stopping");
+    const segs = (await sess.current?.stop()) ?? [];
+    stopStream(stream.current);
+    sess.current = null;
+    const text = segs.map(segmentText).join(" ").trim() || [...finals.map(segmentText), partial].join(" ").trim();
+    setState("idle");
+    setPartial("");
+    if (text) onText(text);
+    else setError("Kuch suna nahi — didn't catch anything. Try again, a little closer to the mic.");
+  };
+
+  const live = [...finals.map((f) => f.text), partial].join(" ").trim();
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={state === "listening" ? stop : start}
+        disabled={state === "starting" || state === "stopping"}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 ${compact ? "min-h-11 py-2" : "min-h-14 py-3"} text-[15px] font-semibold transition ${
+          state === "listening" ? "border-red-500 bg-red-500/20 text-red-100" : "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+        }`}
+      >
+        <span
+          className={`h-3 w-3 rounded-full ${state === "listening" ? "bg-red-500" : "bg-zinc-400"}`}
+          style={state === "listening" ? { boxShadow: `0 0 0 ${Math.round(level * 18)}px rgba(239,68,68,0.35)` } : undefined}
+        />
+        {state === "idle" && `🎙 ${label}`}
+        {state === "starting" && "Starting mic…"}
+        {state === "listening" && "Listening — tap to finish"}
+        {state === "stopping" && "Finishing…"}
+      </button>
+      {hint && state === "idle" && !error && <p className="text-xs text-zinc-500">{hint}</p>}
+      {(state === "listening" || state === "stopping") && (
+        <p className="min-h-6 rounded-lg bg-zinc-900 p-2 text-sm text-zinc-200">{live || <span className="text-zinc-500">Bolna shuru karo…</span>}</p>
+      )}
+      {error && <p className="text-sm text-red-300">{error}</p>}
+    </div>
+  );
+}
