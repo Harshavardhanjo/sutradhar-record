@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
+import { CaptureClip } from "@/components/dev/CaptureClip";
 import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
@@ -1126,6 +1127,7 @@ function Recorder() {
         </div>
       )}
 
+      {process.env.NODE_ENV !== "production" && phase === "done" && savedTake && <CaptureClip project={project} take={savedTake} items={items} language={LANG} />}
       {phase === "done" && savedTake && partMode && partId && (
         <PartVerdict
           project={project}

@@ -4,6 +4,7 @@
 
 import type { TranscriptSegment, Word } from "../types";
 import { toLatin } from "../match/translit";
+import { capturePush, captureReset } from "../dev/capture";
 
 /** Latin-script copy for display and matching; the provider's raw text is kept in rawText. */
 function latinize(s: TranscriptSegment): TranscriptSegment {
@@ -302,7 +303,9 @@ class LiveSession extends Base implements SttSession {
     this.languageHint = opts.languageHint;
     // L11: a real t=0 even if no audio chunk ever arrives; refined on the first chunk.
     this.startedAt = performance.now();
+    if (process.env.NODE_ENV !== "production") captureReset(); // N7: dev-only clip capture, compiled out of production builds
     await this.cap.start(stream, (pcm, level) => {
+      if (process.env.NODE_ENV !== "production") capturePush(pcm);
       if (!this.gotChunk) {
         this.gotChunk = true;
         // Deepgram's t=0 is the first sample of the first chunk, captured one chunk before it arrives.

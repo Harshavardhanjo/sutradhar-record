@@ -48,3 +48,10 @@ next-env.d.ts
 
 # MediaPipe wasm + loader, copied from node_modules by scripts/copy-mediapipe.mjs (predev/prebuild)
 /public/mediapipe/wasm/
+
+# N7: real voices stay out of git. Only clips whose speaker agreed to be committed go in
+# fixtures/audio/consented/ (moved there by hand), plus this folder's README and .gitkeep.
+/fixtures/audio/*
+!/fixtures/audio/.gitkeep
+!/fixtures/audio/README.md
+!/fixtures/audio/consented/
