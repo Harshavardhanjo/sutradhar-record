@@ -195,7 +195,7 @@ export async function finalPass(
     model: MODEL_SMART,
     system: finalSystem,
     user: finalUser({
-      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: !!i.fromScript || /^s\d+-/.test(i.id) })),
+      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: i.fromScript ?? /^s\d+-/.test(i.id) })),
       transcript: opts.transcript,
     }),
     schema: FinalOut,

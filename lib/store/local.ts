@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
-import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
+import { DEMO_BEATS, DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
 import { CHAI_BRIEF, CHAI_ITEMS, CHAI_PREP, CHAI_SCRIPT } from "../chai";
 import { parseScript } from "../script/parse";
 
@@ -230,6 +230,7 @@ export function newDemoProject(): Project {
     brief: { rawText: DEMO_BRIEF, source: "paste" },
     items: DEMO_ITEMS.map((i) => ({ ...i })),
     beats: DEMO_BEATS.map((b) => ({ ...b })),
+    confusions: DEMO_CONFUSIONS.map((c) => ({ ...c })),
     isDemo: true,
   });
 }
@@ -248,6 +249,7 @@ export function newDemoScriptProject(): Project {
       ...parsed.pointers.map((i) => (DEMO_PREP.cues[i.id] ? { ...i, short: DEMO_PREP.cues[i.id] } : i)),
       ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
     ],
+    confusions: DEMO_CONFUSIONS.map((c) => ({ ...c })),
     isDemo: true,
     confirmed: true,
   });
