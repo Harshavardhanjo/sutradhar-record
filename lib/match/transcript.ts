@@ -95,13 +95,44 @@ function negatedAround(t: string, at: number, end: number, before = 3, after = 2
  */
 const CLAIM_NEGATORS = new Set([...NEGATORS].filter((w) => !["no", "zero", "without", "none", "nothing", "never", "bina"].includes(w)));
 
+const NEG_CLAIM_WORD = /^(no|zero|without|never|none|nothing|non|bina|nil)$/;
+/** Solid "-free"/"-less" words that mean "has none of X" (not "wireless", "stainless", "seamless", "flawless"). */
+const SOLID_NEG_COMPOUNDS = new Set(["sugarfree", "glutenfree", "sugarless", "fragranceless", "odorless", "odourless", "scentless", "fatless"]);
+/**
+ * Words before a lone "free" that make it an offer ("get free shipping", "it's free", "100% free"), not
+ * "X free" = "has no X" ("sugar free", "gluten free").
+ */
+const FREE_OFFER_LEADS = new Set(
+  ("a an the and or but to of in on for with is are was be it its this that as at by from so you your our " +
+    "get gets getting got enjoy enjoys offer offers offering try claim grab avail include includes including " +
+    "totally completely absolutely entirely always now all also ship ships deliver delivers delivered shipping delivery").split(" "),
+);
+
 /**
  * Is the item's own wording a negative claim ("sugar free", "sugar-free", "no added sugar", "non-sticky",
  * "fragrance-less")? Only then may "zero/no/without/..." restate it; for a positive claim ("with electrolytes",
- * "contains caffeine") those words deny it, so the full NEGATORS set applies.
+ * "contains caffeine", "free trial", "free shipping", "wireless charging") those words deny it, so the full
+ * NEGATORS set applies. Each phrase (textRequired, a spoken form, short) is read on its own. When in doubt this
+ * says "positive": that only makes a restatement like "zero sugar" miss a tick, never adds a false ✓.
  */
-function isNegativeClaim(itemText: string): boolean {
-  return itemText.split(/[\s-]+/).map(bareWord).some((w) => /^(no|zero|without|never|none|nothing|non|bina|nil)$/.test(w) || /(free|less)$/.test(w));
+function isNegativeClaim(phrases: string[]): boolean {
+  return phrases.some((phrase) => {
+    const toks = phrase.split(/\s+/).filter(Boolean);
+    return toks.some((tok, i) => {
+      const parts = tok.split("-").map(bareWord).filter(Boolean);
+      if (parts.some((w) => NEG_CLAIM_WORD.test(w))) return true;
+      const w = bareWord(tok);
+      if (SOLID_NEG_COMPOUNDS.has(w)) return true;
+      // "sugar-free", "fragrance-less": a hyphen compound with a word before the suffix.
+      if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) return true;
+      // "sugar free", "gluten free drink": a lone "free" after a content word, never first ("free trial").
+      if (w === "free" && i > 0) {
+        const prev = bareWord(toks[i - 1]);
+        return !!prev && !/^[0-9%]+$/.test(prev) && !FREE_OFFER_LEADS.has(prev) && !NEG_CLAIM_WORD.test(prev);
+      }
+      return false;
+    });
+  });
 }
 
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
@@ -163,8 +194,9 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   if (qt.length < Math.min(minWords, Math.max(1, it.size))) return false;
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
   if (!overlaps) return false;
-  const itemText = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""].join(" ");
-  if (hasNewNegator(q.split(" "), itemText, isNegativeClaim(itemText) ? CLAIM_NEGATORS : NEGATORS)) return false;
+  const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
+  const itemText = phrases.join(" ");
+  if (hasNewNegator(q.split(" "), itemText, isNegativeClaim(phrases) ? CLAIM_NEGATORS : NEGATORS)) return false;
   return hits.some((at) => !negatedAround(t, at, at + q.length));
 }
 

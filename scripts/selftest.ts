@@ -296,6 +296,17 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("without any electrolytes", "made without any electrolytes", { textRequired: "with electrolytes" }), false, "R1 'without' denies a positive claim → rejected");
     eq(isEvidence("zero sugar", "it has zero sugar", { textRequired: "sugar-free" }), true, "R1 'zero sugar' for a hyphenated negative claim → accepted");
     eq(isEvidence("no added sugar here", "no added sugar here", { textRequired: "sugar free" }), true, "R1 'no added sugar' for a negative claim → accepted");
+    eq(isEvidence("no free trial", "sadly there is no free trial", { textRequired: "free trial" }), false, "R2 'no free trial' denies an offer → rejected");
+    eq(isEvidence("no free shipping on this", "there is no free shipping on this", { textRequired: "free shipping" }), false, "R2 'no free shipping' → rejected");
+    eq(isEvidence("never offers free delivery", "it never offers free delivery", { textRequired: "free delivery" }), false, "R2 'never ... free delivery' → rejected");
+    eq(isEvidence("no wireless charging", "sadly no wireless charging", { textRequired: "wireless charging" }), false, "R2 'wireless' is not a negative claim → rejected");
+    eq(isEvidence("no stainless steel body", "it has no stainless steel body", { textRequired: "stainless steel body" }), false, "R2 'stainless' is not a negative claim → rejected");
+    eq(isEvidence("no free trial", "sadly there is no free trial", { textRequired: "30 day trial", spokenForms: ["free trial"] }), false, "R2 phrases read apart: 'trial free trial' is not 'X free' → rejected");
+    eq(isEvidence("zero free shipping", "zero free shipping here", { textRequired: "get free shipping" }), false, "R2 'get free' is an offer → rejected");
+    eq(isEvidence("zero sugar", "it has zero sugar", { textRequired: "sugar free" }), true, "R2 'zero sugar' for 'sugar free' → still accepted");
+    eq(isEvidence("no gluten at all", "there is no gluten at all", { textRequired: "gluten-free" }), true, "R2 'no gluten' for 'gluten-free' → still accepted");
+    eq(isEvidence("zero gluten in it", "zero gluten in it", { textRequired: "gluten free pasta" }), true, "R2 'zero gluten' for 'gluten free pasta' → still accepted");
+    eq(isEvidence("no fragrance added", "no fragrance added", { textRequired: "fragrance-less" }), true, "R2 'fragrance-less' stays a negative claim → accepted");
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);
