@@ -290,6 +290,12 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("sugar free illa", "NimbuFresh sugar free illa da", { textRequired: "sugar free" }), false, "F2 Tamil 'illa' inside the quote → rejected");
     eq(isEvidence("zero sugar with electrolytes", "it has zero sugar with electrolytes", { textRequired: "sugar free with electrolytes" }), true, "F2 'zero sugar' still states the claim → accepted");
     eq(isEvidence("it is not sticky", "it is not sticky at all", { textRequired: "not sticky" }), true, "F2 negator from the item's own wording → accepted");
+    eq(isEvidence("no electrolytes in it", "honestly there are no electrolytes in it", { textRequired: "with electrolytes" }), false, "R1 'no' inside the quote denies a positive claim → rejected");
+    eq(isEvidence("zero caffeine in this drink", "zero caffeine in this drink", { textRequired: "contains caffeine" }), false, "R1 'zero' denies a positive claim → rejected");
+    eq(isEvidence("never had electrolytes", "it never had electrolytes", { textRequired: "has electrolytes" }), false, "R1 'never' denies a positive claim → rejected");
+    eq(isEvidence("without any electrolytes", "made without any electrolytes", { textRequired: "with electrolytes" }), false, "R1 'without' denies a positive claim → rejected");
+    eq(isEvidence("zero sugar", "it has zero sugar", { textRequired: "sugar-free" }), true, "R1 'zero sugar' for a hyphenated negative claim → accepted");
+    eq(isEvidence("no added sugar here", "no added sugar here", { textRequired: "sugar free" }), true, "R1 'no added sugar' for a negative claim → accepted");
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);
