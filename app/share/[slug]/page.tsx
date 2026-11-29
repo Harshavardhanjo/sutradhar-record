@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import { db, dbAvailable } from "@/lib/store/server";
 import type { Report } from "@/lib/report";
 
@@ -31,10 +32,21 @@ function fmt(ms?: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-async function load(slug: string): Promise<Report | null> {
-  if (!dbAvailable() || !/^[a-z0-9]{6,20}$/.test(slug)) return null;
-  const { data } = await db().from("reports").select("json").eq("share_slug", slug).maybeSingle();
-  return (data?.json as Report) ?? null;
+// A proof page never changes once it's made, so the DB read is cached (latency review #8: ~1 s TTFB
+// uncached). Deleting the take expires it via revalidateTag(`share:<slug>`) in the delete/sync routes.
+// unstable_cache rather than `use cache`: Cache Components are off (next.config.ts), and these entries
+// should survive a redeploy. A DB error throws, so a failure is never cached as "not found".
+function load(slug: string): Promise<Report | null> {
+  if (!dbAvailable() || !/^[a-z0-9]{6,20}$/.test(slug)) return Promise.resolve(null);
+  return unstable_cache(
+    async () => {
+      const { data, error } = await db().from("reports").select("json").eq("share_slug", slug).maybeSingle();
+      if (error) throw error;
+      return (data?.json as Report) ?? null;
+    },
+    ["share-report", slug],
+    { tags: [`share:${slug}`], revalidate: 86_400 },
+  )();
 }
 
 export default async function SharePage(props: PageProps<"/share/[slug]">) {
@@ -54,6 +66,9 @@ export default async function SharePage(props: PageProps<"/share/[slug]">) {
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-6">
       <header className="space-y-1">
+        <p className="rounded-lg border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          <b>Self-reported by the creator.</b> The transcript came from the creator&apos;s own device. OnCue checks the quotes against it but can&apos;t confirm it independently.
+        </p>
         <p className="text-sm text-zinc-500">Proof of delivery, made with OnCue</p>
         <h1 className="text-2xl font-bold">{r.title}</h1>
         <p className="text-sm text-zinc-400">

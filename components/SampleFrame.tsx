@@ -102,7 +102,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, def, replay, takeAt, videoTo, loop]);
+  }, [playing, def, replay, takeAt, videoTo, loop, interactive]);
 
   /** Jump to t. Landing on a verdict (end of a take) holds it as if the take just stopped. */
   const seek = useCallback(
@@ -118,7 +118,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
       } else videoTo(Math.max(t, def.takes[0].start), play && t >= def.takes[0].start);
       setSnap(replay.at(t));
     },
-    [def, replay, videoTo],
+    [def, replay, videoTo, interactive],
   );
   const play = useCallback(() => {
     if (tRef.current >= def.total || tRef.current < 0) {

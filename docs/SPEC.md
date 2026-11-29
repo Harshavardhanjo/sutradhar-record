@@ -1,5 +1,8 @@
 # Sutradhar Record: Product Spec
 
+> **Language: English + Tanglish** (changed 28 Nov 2026, see `docs/DECISIONS.md`, "Language switch to English + Tanglish"). Where this doc says Hinglish or Hindi, read Tanglish: the code, prompts and STT hint target Tamil-English, always shown in Latin script. Hindi number words remain in the normaliser.
+> **Demo and eval:** the live demo is now the chai-machine review sponsored by ChaiGPT (`docs/DEMO_SCRIPT.md`). The NimbuFresh brief and the §12 demo flow below survive only in the eval fixtures. All eval results so far are on **simulated ASR** transcripts (`fixtures/audio/` is empty; `docs/QUESTIONS.md` Q2).
+
 > Read `docs/FOUNDATION.md` first. This file assumes its stack, data model, STT interface and working rules.
 
 ---
