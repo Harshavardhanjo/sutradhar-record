@@ -8,7 +8,7 @@ import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/en
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
-import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirmed, runFinalPass } from "@/lib/finalize";
+import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirmed, runFinalPass, withFinalTiming } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
@@ -650,7 +650,7 @@ function Recorder() {
 
     // Latency #4 / L1: start the full-take check now, in parallel with saving the media, and save the take
     // right away with the live states. Both results patch the saved take when they land.
-    const finP = runFinalPass(e);
+    const finP = runFinalPass(e, undefined, durationMs);
     const tid = takeId.current;
     const idx = parentTake
       ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1
@@ -673,7 +673,7 @@ function Recorder() {
       sttProvider: sess?.provider ?? provider,
       offsetMs,
       beatEvents: e.beatEvents,
-      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies] },
+      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies], judgeUsage: { ...e.judgeUsage } },
       partId: partMode && partId ? partId : undefined,
       finalPassDone: false,
     };
@@ -725,6 +725,7 @@ function Recorder() {
       segments: e.segments,
       brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
       finalPassDone: fin.ok,
+      timing: withFinalTiming(baseTake.timing, fin),
     };
     // part takes: keep the first complete take of a part automatically (the creator can change it)
     const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");

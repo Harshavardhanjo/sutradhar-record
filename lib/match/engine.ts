@@ -2,6 +2,7 @@
 // Used by the Record page and by `npm run eval` (same code path).
 
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
+import { addTally, emptyTally, type UsageTally } from "../usage";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
 import { finalWords, hasNewNegator, isEvidence, isVerbatim, locateQuote, transcriptText } from "./transcript";
@@ -69,6 +70,8 @@ export type JudgeResponse = {
   forbiddenHits: { itemId: string; evidenceQuote: string }[];
   currentBeatId: string | null;
   ms?: number;
+  /** Tokens and estimated $ for this call (N6, /ops). */
+  usage?: Partial<UsageTally>;
 };
 export type JudgeFn = (req: JudgeRequest) => Promise<JudgeResponse>;
 
@@ -83,6 +86,8 @@ export class CoverageEngine {
   currentBeatId: string | null = null;
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
+  /** Sum of the judge calls' tokens and estimated $ this take (N6, /ops). */
+  judgeUsage: UsageTally = emptyTally();
   judgeFailures = 0;
   /** Script mode: only judge points of these segments (current, next, brand). null = all. */
   focusIds: string[] | null = null;
@@ -382,6 +387,7 @@ export class CoverageEngine {
     try {
       const res = await this.judge(req);
       this.judgeLatencies.push(res.ms ?? Date.now() - t0);
+      if (res.usage) this.judgeUsage = addTally(this.judgeUsage, res.usage);
       this.applyJudge(res, finalText, transcript, seq, prefer);
       this.judgedUpToWord = Math.max(this.judgedUpToWord, upTo);
       if (this.partialWords.length >= partialSentFrom) this.partialJudgedLen = Math.max(this.partialJudgedLen, partial.length);

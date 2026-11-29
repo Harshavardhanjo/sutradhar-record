@@ -1,6 +1,7 @@
 "use client";
 // Stop-time processing shared by record + pickup: final pass, brand span, placement.
-import type { Beat, Coverage, MustSayItem } from "./types";
+import type { Beat, Coverage, MustSayItem, TakeTiming } from "./types";
+import { addTally, type UsageTally } from "./usage";
 import type { CoverageEngine } from "./match/engine";
 import { computeBrandSpan } from "./report";
 import { locateQuote } from "./match/transcript";
@@ -11,9 +12,10 @@ import { locateQuote } from "./match/transcript";
  * it only bounds how long "Double-checking…" spins. It was 4.5 s, which an unmeasured Sonnet call on a
  * 3-minute take could miss (S2-3). The server gives up at 20 s.
  */
-export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000) {
+export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, takeEndMs?: number) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const t0 = performance.now();
   try {
     const live: Record<string, string> = {};
     for (const [k, v] of Object.entries(engine.coverage)) live[k] = v.status;
@@ -25,13 +27,43 @@ export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000) {
     });
     if (!res.ok) return { ok: false as const, brandSegment: null };
     const j = await res.json();
+    const before = new Set(Object.values(engine.coverage).filter((c) => c.status === "said").map((c) => c.itemId));
     engine.applyFinal(j.results ?? []);
-    return { ok: true as const, brandSegment: j.brandSegment as { startQuote: string; endQuote: string } | null };
+    const ms = Math.round(performance.now() - t0);
+    return {
+      ok: true as const,
+      brandSegment: j.brandSegment as { startQuote: string; endQuote: string } | null,
+      timing: { ms, usage: j.usage as Partial<UsageTally> | undefined, ticks: finalTicks(engine.coverage, before, takeEndMs, ms) },
+    };
   } catch {
     return { ok: false as const, brandSegment: null };
   } finally {
     clearTimeout(t);
   }
+}
+
+/** Lines the full-take check newly ticked: end of their words → the answer landing, in ms (N6). */
+function finalTicks(cov: Coverage, before: Set<string>, takeEndMs: number | undefined, ms: number) {
+  if (takeEndMs === undefined) return [];
+  const out: TakeTiming["ticks"] = [];
+  for (const c of Object.values(cov)) {
+    if (c.status !== "said" || c.source !== "final_pass" || before.has(c.itemId) || c.endMs === undefined) continue;
+    const d = Math.round(takeEndMs + ms - c.endMs);
+    if (d >= 0 && d < 10 * 60_000) out.push({ itemId: c.itemId, ms: d, via: "final_pass" });
+  }
+  return out;
+}
+
+/** The take's timing with the full-take check's ticks, ms and tokens added (N6, /ops). */
+export function withFinalTiming(timing: TakeTiming | undefined, fin: Awaited<ReturnType<typeof runFinalPass>>): TakeTiming {
+  const base: TakeTiming = timing ?? { ticks: [], judgeMs: [] };
+  if (!fin.ok) return base;
+  return {
+    ...base,
+    ticks: [...base.ticks, ...fin.timing.ticks],
+    finalMs: fin.timing.ms,
+    finalUsage: fin.timing.usage ? addTally(undefined, fin.timing.usage) : undefined,
+  };
 }
 
 export function brandSpanFor(
