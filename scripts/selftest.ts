@@ -474,5 +474,19 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(f.coverage["cta"]?.status, "maybe", "negated quote: final pass ✓ with a negated quote → ?");
 }
 
+// --- Tanglish/Hinglish "there's no X" states an "X-free" claim; "X free illa" still denies it ---
+{
+  const SF = { textRequired: 'NimbuFresh is "sugar-free" and has "electrolytes for summer heat"', short: "Sugar-free + electrolytes" };
+  const ev = (q: string, it: { textRequired: string; short?: string } = SF, t = q) => isEvidence(q, t, it);
+  eq(ev("NimbuFresh la sugar illa, zero sugar, and electrolytes irukku for the summer heat"), true, "post-negator: 'sugar illa' states sugar-free → accepted");
+  eq(ev("konjam kooda sakkarai illa, and sweat la poga koodiya salts"), true, "post-negator: 'konjam kooda sakkarai illa' → accepted");
+  eq(ev("இதுல சக்கரை கொஞ்சம் கூட இல்ல, எலெக்ட்ரோலைட்ஸ் இருக்கு"), true, "post-negator: Tamil script 'சக்கரை கொஞ்சம் கூட இல்ல' → accepted");
+  eq(ev("இதுல சக்கரை ஃப்ரீ இல்ல"), false, "post-negator: Tamil script 'sugar free illa' → rejected");
+  eq(ev("sugar illa but electrolytes illa"), false, "post-negator: 'electrolytes illa' on the positive half → rejected");
+  eq(ev("electrolytes illa", SF, "NimbuFresh electrolytes illa"), false, "post-negator: 'electrolytes illa' alone → rejected");
+  const W = { textRequired: "My coach said water alone isn't enough, you need salts too", short: "My coach said water" };
+  eq(ev("my coach told me drink water. Or water is not enough.", W), true, "not-family: 'is not enough' restates the line's own 'isn't enough' → accepted");
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

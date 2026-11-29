@@ -5,6 +5,7 @@ import type { TranscriptSegment, Word } from "../types";
 import { wsNorm } from "./normalize";
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
+import { toLatin } from "./translit";
 
 /** Words for a segment; estimates timings when the provider gave none. */
 export function segmentWords(seg: TranscriptSegment): Word[] {
@@ -215,6 +216,30 @@ function negHead(after: string[]): number {
   return -1;
 }
 
+/** Fillers between an absent thing and a Tamil/Hindi negator after it: "sakkarai konjam kooda illa", "cheeni bilkul bhi nahi". */
+const POST_FILLERS = new Set(["konjam", "kooda", "kuda", "koda", "bilkul", "bhi", "kuch", "at", "all", "ellam", "onnum", "ethuvum", "hi", "toh"]);
+
+/**
+ * For a negative-claim item: is quote word `k` a Tamil/Hindi negator AFTER one of the absent things, so it states
+ * the claim ("sugar illa", "sakkarai konjam kooda illa", "cheeni nahi" = there's no sugar)? Not when the claim's
+ * own "free"/"less" marker comes first: "sugar free illa" = not sugar free. Romanised Tamil sugar ("sakkarai")
+ * meets "sugar" by consonant skeleton, here only.
+ */
+function postStatesAbsence(qw: string[], k: number, phrases: string[]): boolean {
+  if (!POST_NEGATORS.has(negKey(qw[k]))) return false;
+  const absent = [...absentWords(phrases)];
+  for (let j = k - 1, n = 0; j >= 0 && n < 4; j--, n++) {
+    const w = qw[j];
+    if (endsClause(w)) return false;
+    if (isFreeMarker(w)) return false;
+    if (POST_FILLERS.has(bareWord(w))) continue;
+    return contentTokens(bareWord(w)).some((x) =>
+      absent.some((y) => y === x || sameStem(x, y) || (skeleton(x).length >= 3 && skeleton(x) === skeleton(y))),
+    );
+  }
+  return false;
+}
+
 /**
  * Does the quote itself say the item's thing is absent? A negator whose head (first content word after any modifier
  * like "added", same clause) is an absent thing ("zero sugar", "no added sugar", "not sticky"), a compound on one
@@ -272,12 +297,16 @@ export function localTickBlocked(near: string[], after: string[], itemText: stri
 
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
 export function hasNewNegator(words: string[], itemText: string, negators: Set<string> = NEGATORS): boolean {
-  const own = new Set(itemText.split(/\s+/).map(negKey));
+  const own = new Set(itemText.split(/\s+/).map((w) => negFamily(negKey(w))));
   return words.some((w) => {
     const b = negKey(w);
-    return negators.has(b) && !own.has(b);
+    return negators.has(b) && !own.has(negFamily(b));
   });
 }
+
+/** English "not" in all its forms, so "water is not enough" restates a line's own "water alone isn't enough". */
+const NOT_FAMILY = new Set(["not", "isnt", "arent", "wasnt", "werent", "dont", "doesnt", "didnt", "wont", "cant", "cannot", "couldnt", "shouldnt"]);
+const negFamily = (b: string) => (NOT_FAMILY.has(b) ? "not" : b);
 
 /** Same word with a different ending: subscribe/subscribing, sponsor/sponsored, description/descriptionla. */
 function sameStem(a: string, b: string, min = 4): boolean {
@@ -345,12 +374,17 @@ function evidenceCheck(quote: string | undefined | null, text: string, item: Evi
   const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
   const itemText = phrases.join(" ");
   const negativeClaim = isNegativeClaim(phrases);
-  if (hasNewNegator(q.split(" "), itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return "negated";
-  if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return "negated";
+  // Negators are read in Latin script: "சக்கரை கொஞ்சம் கூட இல்ல" → "sakkarai konjam kooda illa".
+  const qw = q.split(" ").map((w) => toLatin(w));
+  // "sugar illa" (there's no sugar) states a sugar-free claim; that negator isn't a denial.
+  const postAbsent = negativeClaim ? new Set(qw.flatMap((_, k) => (postStatesAbsence(qw, k, phrases) ? [k] : []))) : new Set<number>();
+  const denying = qw.filter((_, k) => !postAbsent.has(k));
+  if (hasNewNegator(denying, itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return "negated";
+  if (negativeClaim && softNegatorDenies(qw, phrases)) return "negated";
   // A negative claim ("no added sugar", "not sticky", "gluten-free") needs its absence in the quote: "added sugar"
   // alone states the opposite. A "free" after a clause break ("gluten, free from preservatives") doesn't count.
   const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(negKey(w)));
-  if ((negativeClaim || ownNeg) && !statesAbsence(q.split(" "), phrases)) return "negated";
+  if ((negativeClaim || ownNeg) && !postAbsent.size && !statesAbsence(qw, phrases)) return "negated";
   return hits.some((at) => !negatedAround(t, at, at + q.length)) ? "ok" : "negated";
 }
 
