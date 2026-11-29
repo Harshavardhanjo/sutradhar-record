@@ -353,3 +353,49 @@ User: "homepage is shit. so is the color pallete… make the overall ui/ux bette
 - **The judge's own shoot:** `/try` (the funny brief, their plan as cue cards, a dare to fumble the code once) → the record screen opens straight on part 1 (`?part=`) → part takes with verdicts → after the last part, **"See how your shoot went"** → `/p/[id]/report`: points said in their own words, brand lines exact, slips caught before they packed up, typical time to a tick; "How the AI helped you" (cues/openers written beforehand, live ticks on device vs AI with quotes, each slip and how it was fixed, overruns); each part's kept take with its video, timestamps and their exact words. "Try it with your voice" everywhere now goes to `/try`.
 - **Ops issue found while testing:** the Anthropic account ran out of credit ("Your credit balance is too low"), so every AI call fails, on the live site too. The record screen now says so when it happens ("The AI check is offline… codes, links, names and close matches still tick"). Needs a top-up by the account owner.
 - **Display font changed to Bricolage Grotesque (29 Nov 2026).** User: "the letter spacing is so weird". Lexend Mega (the skill's neubrutalist pick) is an extra-wide face with very loose built-in spacing; headings broke into short stacked lines and read badly. Bricolage Grotesque keeps the chunky, quirky feel with normal spacing (weight 800, -0.02em). Hero headline re-sized for it (one line per sentence from 375 px to wide desktop).
+
+
+## Review fixes and team product calls (29 Nov 2026)
+Teammate Divyansh (GitHub DB00708) had four read-only reviews done of `main` at 389db4d: accuracy, latency, cost and all issues. They found 26 issues plus the accuracy, latency and cost findings. The fixes land as four PRs into `neubrutal`. Each PR owns a separate set of files, so they don't conflict:
+- **PR A #2:** spend caps and API hardening (cost F1–F11, L4, L7, L9).
+- **PR B:** matcher accuracy and eval (accuracy S1–S3, M1, L5, L6, M9).
+- **PR C:** recording reliability and latency (H3, latency 1–9, M3, M7, L1, L10–L12).
+- **PR D #1:** data, privacy and docs (H1, H2, M3 copy, M5, M6, M8, L2, L3, L8, L13, L14).
+
+Divyansh asked us to make the product calls instead of leaving them as questions, so Harsha only has to review. Each call, and why:
+- **H2, transcript sync:** sync stays on by default, because share pages and `scripts/recent-takes.ts` need it. The privacy copy now says what leaves the device. Each project has a "Keep this project on this device only" switch on the Checklist page.
+- **M7, ticks from interim text:** provisional ticks get an outline "hearing" style, and the prompter moves on only after confirmed ticks. A solid ✓ that can disappear breaks "never falsely say done". The fast feel stays.
+- **M4, judges sharing one venue IP:** per-IP limits raised (llm 60/min, stt 120/h, final 6/min in its own bucket). The daily budget is the real spend cap now.
+- **M5, anyone with a project id could overwrite it:** a per-browser write key, enforced once the migration runs. The app works before and after.
+- **M6, forgeable proof page:** it's labelled "Self-reported by the creator" now. Server-signed proof is parked (see `docs/NEXT_FEATURES.md`).
+- **M2, language:** a language picker gets built (feature N1) instead of asking. Tamil browsers still default to Tanglish, so the demo doesn't change.
+
+**Left for Harsha:** run `npm run db:migrate` once after merging. It applies `0002_daily_spend.sql` (the global budget counter) and `0003_write_key.sql` (the write key). Both are idempotent, and both features fail open without them. Also set provider spend caps in the Anthropic, Deepgram, Vercel and Supabase dashboards (`docs/HACKATHON.md`).
+
+**What's next:** seven features in three PRs (E, F, G), built on top of the fix PRs. What and why: `docs/NEXT_FEATURES.md`.
+
+
+## Spend caps and API hardening (29 Nov 2026, PR A #2)
+Paid routes validate their bodies with zod and cap each free-text field: oversized → 413, malformed → 400. Display text is clipped rather than rejected, so a live take never fails on a long heading.
+- `max_tokens`: brief 3000, plan 2000, final `min(3000, 1000 + 50 × items)`.
+- `final` has its own 6/min/IP bucket. `llm` is 60/min and `stt` 120/h per IP (M4).
+- **Daily budget** (`lib/budget.ts`, `DAILY_BUDGET_USD`, default $25): counts estimated $ per LLM call and per STT mint, and returns "Demo is busy" when it's over. It's per-instance, plus a global Supabase counter (`0002_daily_spend.sql`) that fails open until the migration runs.
+- Each LLM call logs one JSON line: route, model, tokens including cache, IP hash, ms, estimated $.
+- The judge's system prompt is a cache breakpoint. Measured in the eval run: 77 of 78 judge calls hit the cache (prefix ≈ 1,149 tokens; Haiku 5.5's minimum is 512).
+- The final pass skips items already said live, but still asks for the brand segment.
+- `req.signal` cancels the provider call when the browser aborts. Server timeouts: judge 3.5 s, final 6 s, no SDK retries.
+- Deepgram's temp-key fallback is off unless `DEEPGRAM_KEY_FALLBACK=1` (the bearer grant is verified, 28 Nov).
+- VoiceInput stops after 2 minutes. The SEBI helper item is semantic.
+
+
+## Data, privacy and docs fixes (29 Nov 2026, PR D #1)
+- **Delete take deletes the server copies too.** `DELETE /api/takes/[id]` removes the take, its pickups, the reports made from it and their snippet files. Reports now store `takeId`; older ones are matched on take number + duration. A sync also purges server takes missing from the client snapshot, because the device holds the primary copy.
+- **Safer sync:** child rows use stable ids (a UUID-v5 layout over sha1 of project id, kind and item id). They're upserted, then the project's other rows are deleted. There's no transaction or RPC, because that would need a migration. The client runs one sync at a time.
+- `/api/share` saves only the projects row (needed for the foreign key), never the part-filtered project.
+- Snippets must be RIFF/WAVE PCM with only fmt and data chunks, ≤ 5.5 s.
+- **Share page cache:** the share page reads the DB through `unstable_cache`, tagged `share:<slug>`, with `revalidateTag` on delete. This follows the Next 16 docs; Cache Components stay off.
+- **Sync stays on by default.** The "Keep this project on this device only" switch stops sync and deletes the synced copy. Proof pages already shared stay live. The privacy copy says the brief and transcripts are saved on the server and checked by Anthropic.
+- **Per-browser write key:** sent as `x-oncue-write-key`, stored as a SHA-256 in `projects.write_key_hash` (`0003_write_key.sql`). The first writer claims the project; others get a 403. It's enforced only when the column exists.
+- The proof page is labelled "Self-reported by the creator".
+
+<!-- PR B and PR C entries are added here when those PRs open. -->
