@@ -474,3 +474,20 @@ E (#9), F (#7) and G (#8) were built in parallel, each on top of #6. Each one pa
 - **Idle pre-connect closes after 2 minutes untouched** (any tap or key re-opens it). Verified on 30 Nov in Deepgram's docs: a socket with no audio or KeepAlive closes after 10 s (docs/audio-keep-alive), and pay-as-you-go streaming is up to 150 concurrent requests per project (reference/api-rate-limits). The docs don't say whether idle KeepAlive time is billed, so an abandoned setup tab shouldn't hold a stream.
 - **A judge quote that fails only a negation rule shows ?, not ✗,** with the quote and "there's a 'not' or 'no' near it. Check it." Idioms like "don't forget to check the link", "not gonna lie", "no joke", "bhoolna nahi" were silently dropped, so good lines stayed ✗. `isEvidence` is unchanged, so nothing new reaches ✓; a ✓ already earned is never lowered; forbidden items keep the strict rule.
 - Left as follow-ups (posted on the PRs): `DAILY_CALL_CAP` gating the free webspeech path, judge per-IP limit for venue Wi-Fi, SEBI helper digits, bare Hindi/Tamil number words in codes, write-key claim race.
+
+## 30 Nov 2026: feature PRs E (#9), F (#7), G (#8) merged after review fixes (owner: "You fix them")
+Each was merged with `neubrutal` (no force-push), fixed, checked, then squash-merged in the order E, F, G. Review notes and fix commits are on each PR.
+- **E #9: negators are shared by every language pack.** Only number words, code/price cues and currency words are per pack. A negator can only make a ✓ harder, and a Hindi speaker who never opens the picker gets the Tanglish pack, where "paraben free nahi hai" had given a local ✓.
+- **E #9:** the Hinglish "so sau" guard is Hinglish-only. In every pack it had also caught Tamil "oru", so "oru aayiram rooba" (₹1000) stopped being a number.
+- **E #9:** `taught` survives the server schema. Added name forms must sound like the name (ratio ≥ 0.6).
+- **E #9:** for an "X-free" claim, a negator stating the absence counts as one evidence word ("no gluten" for gluten-free). It used to pass only because "at" was misread as Hindi 8.
+- **E #9, kept as is:** the Web Speech fallback stays `en-IN` for Hinglish, as for Tanglish (romanised output the matcher reads).
+- **F #7:** the auto-keep at Stop decides on the stored project, so a part never gets two kept takes. EDL markers on one frame move on by one frame. A ruled-out line said only in a pickup is listed on the PART marker. The part-mode nudge counts provisional ✓. Not tested by importing into Resolve or Premiere.
+- **G #8: `/api/dev/capture` answers only a localhost Host and Origin,** because `next dev` behind a Cloudflare quick tunnel isn't production. It also checks size before parsing, accepts only 16 kHz mono 16-bit PCM, never overwrites (`wx`) and caps the folder at 400 files.
+- **G #8:** `/ops` orders by `created_at`, drops out-of-range client numbers and sends `no-referrer`.
+- **G #8:** the real-audio eval fails on a ✓ on an unlabelled line of a captured clip. The capture panel needs every spoken line labelled.
+- **Checks on the final tree:** exact 69/69, semantic 43/44, real 16/17, false ✓ 0, false ⚠ 0, build passes. The two differences are borderline AI calls that err cautious.
+- **Owner actions before the next deploy:**
+  - `npm run db:migrate` (0002, 0003);
+  - set `OPS_SECRET` (≥ 16 chars), `LOG_IP_SALT`, and provider spend caps;
+  - rotate `OPS_SECRET` after the demo.
