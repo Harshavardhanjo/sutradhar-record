@@ -2,14 +2,15 @@ import { z } from "zod";
 import { limit } from "@/lib/ratelimit";
 import { recordSpend, STT_SESSION_USD } from "@/lib/budget";
 import { cleanKeyterms, deepgramKeyFallbackEnabled, mintDeepgram, mintElevenLabs, sttConfig } from "@/lib/stt/server";
-import { budgetGate, handleError, jsonError, readJson, str } from "../_util";
+import { budgetGate, handleError, jsonError, readJson } from "../_util";
 
 export const dynamic = "force-dynamic";
 
 const SttIn = z.object({
   provider: z.enum(["deepgram", "elevenlabs", "webspeech"]).optional(),
   keyterms: z.array(z.unknown()).max(200).optional(), // cleaned and capped to 40 × 40 chars by cleanKeyterms
-  languageHint: str(10).optional(),
+  // N1: "ta-en" Tanglish (default) · "hi-en" Hinglish · "en" English · "ta" Tamil only (lib/stt/server.ts maps them)
+  languageHint: z.enum(["ta-en", "hi-en", "en", "ta"]).optional(),
   mode: z.enum(["grant", "key"]).optional(),
 });
 

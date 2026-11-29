@@ -43,7 +43,8 @@ export const ProjectBody = z.looseObject({
   items: z.array(Item).max(500),
   beats: z.array(Beat).max(200),
   takes: z.array(Take).max(300),
-  confusions: z.array(z.object({ heard: str(200), canonical: str(200) })).max(500).default([]),
+  // `taught` (N3 "I said it") must survive the server copy: taught rows never apply to codes, prices or links
+  confusions: z.array(z.object({ heard: str(200), canonical: str(200), taught: z.boolean().optional() })).max(500).default([]),
   isDemo: z.boolean().optional(),
 });
 

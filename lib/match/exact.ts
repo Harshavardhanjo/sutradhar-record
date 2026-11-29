@@ -3,6 +3,7 @@
 
 import type { ItemCoverage, MustSayItem } from "../types";
 import { fold, normalizeText, type Confusion, type NToken } from "./normalize";
+import { LEGACY_LANG, langWords, type MatchLang } from "./lang";
 
 export const THRESH_SAID = 0.92;
 export const THRESH_MAYBE = 0.75;
@@ -53,17 +54,23 @@ export type PreparedItem = {
   forms: PreparedForm[];
   /** digits that must match exactly; "" when the item has none */
   requiredDigits: string;
+  /** cue words of the project's language pack (N1) */
+  cues: { code: Set<string>; price: Set<string> };
 };
 
 const DIGIT_KINDS = new Set(["promo_code", "price_offer"]);
 
-/** Words that say "this is a code" (English, Hindi/Tamil speakers say "code"/"coupon"; Tamil "code-a" → code a). */
-const CODE_CUES = new Set(
-  // + Tamil-script speech after transliteration: கோடு kodu, கூப்பன் kooppan, யூஸ் yoos, அப்ளை ablai
-  ["code", "kod", "kode", "kodu", "coupon", "cupon", "kupon", "kooppan", "promo", "promocode", "couponcode", "use", "yoos", "apply", "ablai", "voucher"].map(fold),
-);
-/** Words that say "this number is a price". */
-const PRICE_CUES = new Set(["price", "prices", "only", "rupees", "rupis", "at", "mrp", "just", "offer", "vilai", "keemat", "kimat", "daam", "dam", "cost", "costs"].map(fold));
+/** Cue words per language pack (lib/match/lang.ts), folded like the transcript. */
+const CUE_CACHE = new Map<MatchLang, { code: Set<string>; price: Set<string> }>();
+function cuesFor(lang: MatchLang) {
+  let c = CUE_CACHE.get(lang);
+  if (!c) {
+    const w = langWords(lang);
+    c = { code: new Set(w.codeCues.map(fold)), price: new Set(w.priceCues.map(fold)) };
+    CUE_CACHE.set(lang, c);
+  }
+  return c;
+}
 const CUE_RADIUS = 4;
 
 function hasCue(toks: NToken[], s: number, e: number, cues: Set<string>): boolean {
@@ -96,12 +103,12 @@ function urlParts(toks: string[]): string[] {
   return out;
 }
 
-export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): PreparedItem {
+export function prepareExactItem(item: MustSayItem, confusions?: Confusion[], lang: MatchLang = LEGACY_LANG): PreparedItem {
   const sources = [item.textRequired, ...item.spokenForms, ...item.aliases];
   const seen = new Set<string>();
   const forms: PreparedForm[] = [];
   for (const src of sources) {
-    const tokens = normalizeText(src, confusions).map((t) => t.t);
+    const tokens = normalizeText(src, confusions, lang).map((t) => t.t);
     const c = compact(tokens);
     // A bare price ("one ninety nine" → 199) is kept, but only counts next to a price word.
     const barePrice = item.kind === "price_offer" && tokens.length > 0 && tokens.every((t) => /^[0-9]+$/.test(t)) && c.length >= 3;
@@ -110,7 +117,7 @@ export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): P
     seen.add(c);
     forms.push({ source: src, tokens, compact: c, letters: letters(c), needsCue: barePrice ? "price" : undefined });
   }
-  let requiredDigits = digitsOf(normalizeText(item.textRequired, confusions).map((t) => t.t));
+  let requiredDigits = digitsOf(normalizeText(item.textRequired, confusions, lang).map((t) => t.t));
   if (!requiredDigits && DIGIT_KINDS.has(item.kind)) {
     // e.g. textRequired "NIMBU twenty": take digits from the first form that has them
     for (const f of forms) {
@@ -125,7 +132,7 @@ export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): P
   const filtered = requiredDigits ? forms.filter((f) => digitsOf(f.tokens) === requiredDigits) : forms;
   const out = filtered.length ? filtered : forms;
   if (item.kind === "promo_code" && requiredDigits) for (const f of out) f.needsCue = "code";
-  return { item, forms: out, requiredDigits };
+  return { item, forms: out, requiredDigits, cues: cuesFor(lang) };
 }
 
 export type ExactHit = {
@@ -186,8 +193,8 @@ function judgeWindow(p: PreparedItem, f: PreparedForm, win: string[], wc: string
     if (a.length !== b.length || a.some((x, k) => x !== b[k])) return capped("link differs");
   }
   // S1-2 / S3-2: a word + number, or a bare number, needs a cue word nearby
-  if (f.needsCue === "code" && !heardAsCode(nt) && !hasCue(toks, s, e, CODE_CUES)) return capped("no code cue");
-  if (f.needsCue === "price" && !hasCue(toks, s, e, PRICE_CUES)) return capped("no price cue");
+  if (f.needsCue === "code" && !heardAsCode(nt) && !hasCue(toks, s, e, p.cues.code)) return capped("no code cue");
+  if (f.needsCue === "price" && !hasCue(toks, s, e, p.cues.price)) return capped("no price cue");
   return hit;
 }
 

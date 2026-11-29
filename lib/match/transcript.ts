@@ -368,7 +368,15 @@ function evidenceCheck(quote: string | undefined | null, text: string, item: Evi
   if (!hits.length) return "no";
   const qt = contentTokens(q);
   const it = new Set([item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""].flatMap((s) => contentTokens(s)));
-  if (qt.length < Math.min(minWords, Math.max(1, it.size))) return "no";
+  const need = Math.min(minWords, Math.max(1, it.size));
+  if (qt.length < need) {
+    // For an "X-free" claim the negator is part of the evidence: "no gluten" (for "gluten-free") is two words,
+    // though only "gluten" is a content word. Counts one extra word, and only when the quote states the absence.
+    const ph = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
+    const lw = q.split(" ").map((w) => toLatin(w));
+    const absence = isNegativeClaim(ph) && (statesAbsence(lw, ph) || lw.some((_, k) => postStatesAbsence(lw, k, ph)));
+    if (!(absence && qt.length + 1 >= need)) return "no";
+  }
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
   if (!overlaps) return "no";
   const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];

@@ -16,6 +16,12 @@ import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
+import { parseProject } from "../lib/store/schema";
+import { GLOW_ITEMS } from "../lib/glow";
+import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
+import { applyTeach, checkSpokenForm, listeningFor, teachSuggestion } from "../lib/match/teach";
+import { keytermsFor } from "../lib/stt/client";
+import type { Project } from "../lib/types";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -42,7 +48,7 @@ eq(normalizedString("Nimboo two zero"), "nimbu 20", "two zero + fold");
 eq(normalizedString("N I M B U 20"), "nimbu 20", "spelled letters");
 eq(normalizedString("double zero seven"), "007", "double zero");
 eq(normalizedString("one ninety nine"), "199", "one ninety nine");
-eq(normalizedString("ek sau ninyanve rupaye"), "199 rupis", "ek sau ninyanve");
+eq(normalizedString("ek sau ninyanve rupaye", [], "hi"), "199 rupis", "ek sau ninyanve (Hinglish)");
 eq(normalizedString("₹199"), "199 rupis", "rupee sign");
 eq(normalizedString("20% off"), "20 percent of", "percent");
 eq(normalizedString("nineteen ninety nine"), "1999", "1999");
@@ -50,9 +56,9 @@ eq(normalizedString("two thousand twenty five"), "2025", "2025");
 eq(normalizedString("nimbufresh.example/creator"), "nimbufresh . example / creator", "url");
 eq(normalizedString("nimbufresh dot example slash creator"), "nimbufresh . example / creator", "spoken url");
 eq(normalizedString("நிம்பு இருபது"), "nimbu 20", "tamil-script code");
-eq(normalizedString("ek sau saath"), "160", "saath=60 next to another Hindi number");
-eq(normalizedString("NimbuFresh ke saath"), "nimbufresh ke sath", "saath alone is 'with', not 60");
-eq(normalizedString("nimbu saat"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked)");
+eq(normalizedString("ek sau saath", [], "hi"), "160", "saath=60 next to another Hindi number (Hinglish)");
+eq(normalizedString("NimbuFresh ke saath", [], "hi"), "nimbufresh ke sath", "saath alone is 'with', not 60 (Hinglish)");
+eq(normalizedString("nimbu saat", [], "hi"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked) (Hinglish)");
 eq(normalizedString("Chai42"), "chai 42", "chai is the drink, not Hindi 6 (was 642)");
 eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
 {
@@ -439,6 +445,172 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
   eq(REAL.takes.every((t, i) => i === 0 || t.start > REAL.takes[i - 1].stop), true, "real sample: takes are in order on the clock");
   eq(r.project.items.filter((i) => i.matchMode === "semantic").every((i) => !!i.short), true, "real sample: every point has a prompter cue");
+}
+
+// --- N1: language packs. One pack per project; packs never mix; Tanglish behaves exactly as before ---
+{
+  // a creator's own script line "Paraben free hai", ticked locally (no AI) in a project of `lang`
+  const glowLine = (speech: string, lang: MatchLang) => {
+    const own = { id: "own", kind: "talking_point", textRequired: "Paraben free hai", matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: "Paraben free hai", segmentId: "s1", fromScript: true } as unknown as MustSayItem;
+    const e = new CoverageEngine({ items: [own], lang });
+    e.addFinal({ id: "a", text: speech, startMs: 0, endMs: 3000, isFinal: true });
+    return e.coverage.own?.status ?? "missing";
+  };
+  const glow = (text: string, id: string, lang: MatchLang) => {
+    const e = new CoverageEngine({ items: GLOW_ITEMS, lang });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage[id]?.status ?? "missing";
+  };
+  eq(normalizedString("tera", [], "hi"), "tera", "N1 Hinglish: 'tera' alone is 'your', not 13");
+  eq(normalizedString("glow pandrah", [], "hi"), "glow 15", "N1 Hinglish: pandrah = 15");
+  eq(normalizedString("glow pandrah", [], "ta"), "glow pandrah", "N1 Tanglish: Hindi pandrah is just a word");
+  eq(normalizedString("glow pandrah", [], "en"), "glow pandrah", "N1 English: Hindi pandrah is just a word");
+  eq(normalizedString("nimbu irupathu", [], "hi"), "nimbu irupathu", "N1 Hinglish: Tamil irupathu is just a word");
+  eq(normalizedString("nimbu irupathu"), "nimbu 20", "N1 default (no language) is Tanglish, as before");
+  eq(normalizedString("ek sau", [], "ta"), "ek sau", "N1 Tanglish: Hindi 'ek sau' is not 100");
+  eq(normalizedString("chaar sau ninyanve rupaye", [], "hi"), "499 rupis", "N1 Hinglish price words + rupaye");
+  eq(normalizedString("rupaye", [], "ta"), "rupaye", "N1 Tanglish: Hindi currency word not mapped");
+  eq(glow("code glow pandrah use karo", "promo", "hi"), "said", "N1 Hinglish code ✓");
+  eq(glow("code glow pandrah use pannunga", "promo", "ta"), "missing", "N1 Tanglish project: a Hindi number can't tick the code");
+  eq(glow("code glow pathinanju use karo", "promo", "hi"), "missing", "N1 Hinglish project: a Tamil number can't tick the code");
+  eq(glow("code glow solah use karo", "promo", "hi"), "maybe", "N1 Hinglish wrong digits (16) → ?");
+  eq(glow("price chaar sau ninyanve hai", "price", "hi"), "said", "N1 Hinglish price with 'price' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "hi"), "said", "N1 Hinglish price cue 'keemat' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "en"), "missing", "N1 English pack: Hindi price words aren't numbers");
+  // F1: "do"/"char" are plain words alone, but numbers before sau/hazaar/lakh: ₹299 and ₹499 never tick ₹199
+  eq(normalizedString("price do sau ninyanve", [], "hi"), "price 299", "N1 Hinglish 'do sau ninyanve' = 299");
+  eq(normalizedString("char sau ninyanve", [], "hi"), "499", "N1 Hinglish 'char sau ninyanve' = 499");
+  eq(normalizedString("do lakh", [], "hi"), "200000", "N1 Hinglish 'do lakh' = 200000");
+  eq(normalizedString("main do baar bolunga", [], "hi"), "main do bar bolunga", "N1 Hinglish 'do' alone stays a word");
+  eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 a bare 'sau' after a non-number word starts no number, nor does the rest");
+  eq(normalizedString("do hundred ninety nine rupees", [], "hi"), "299 rupis", "R1 Hinglish 'do hundred ninety nine' = 299");
+  {
+    const p99 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹99", spokenForms: ["ninety nine rupees", "ninyanve rupaye"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p99, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ninety nine rupees"), "said", "R1 Hinglish ₹99 said ✓");
+    eq(price("price do hundred ninety nine rupees") === "said", false, "R1 'do hundred ninety nine rupees' (₹299) never ticks ₹99");
+    eq(price("sirf do hundred ninety nine rupees") === "said", false, "R1 'sirf do hundred ninety nine rupees' never ticks ₹99");
+    eq(price("price so sau ninyanve rupaye") === "said", false, "R1 'so sau ninyanve rupaye' never ticks ₹99");
+    eq(price("price so sau aur ninyanve rupaye") === "said", false, "R1 'so sau aur ninyanve rupaye' never ticks ₹99");
+  }
+  {
+    const p199 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹199", spokenForms: ["ek sau ninyanve"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p199, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ek sau ninyanve") , "said", "N1 Hinglish ₹199 said as 'ek sau ninyanve' ✓");
+    eq(price("price do sau ninyanve") === "said", false, "N1 Hinglish 'do sau ninyanve' (₹299) never ticks ₹199");
+    eq(price("price char sau ninyanve rupaye") === "said", false, "N1 Hinglish 'char sau ninyanve' (₹499) never ticks ₹199");
+  }
+  eq(isEvidence("sugar free", "NimbuFresh sugar free nahi hai", { textRequired: "sugar free" }), false, "N1 Hindi negator 'nahi' after the claim");
+  eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }), false, "N1 Tamil negator 'illa' after the claim");
+  // Negators are shared by every pack (review of #9): a negator can only make a ✓ harder, and a Hindi speaker who
+  // never opens the picker gets the Tanglish pack.
+  eq(glowLine("paraben free nahi hai", "ta"), "missing", "N1 Tanglish project: Hindi 'nahi' still blocks the local tick");
+  eq(glowLine("paraben free illa", "hi"), "missing", "N1 Hinglish project: Tamil 'illa' still blocks the local tick");
+  eq(glowLine("paraben free hai", "ta"), "said", "N1 the same line said plainly still ticks");
+  eq(isEvidence("sugar free", "it is not sugar free", { textRequired: "sugar free" }), false, "N1 English negators in every pack");
+  eq(defaultLang(["ta-IN", "en"]), "ta", "N1 default: Tamil browser → Tanglish");
+  eq(defaultLang(["hi-IN", "en-IN"]), "hi", "N1 default: Hindi browser → Hinglish");
+  eq(defaultLang(["en-IN"]), "ta", "N1 default: anything else stays Tanglish (pre-N1 default)");
+  eq(defaultLang(undefined), "ta", "N1 default: no browser languages → Tanglish");
+  eq(projectLang({}), "ta", "N1 a project saved before N1 stays Tanglish");
+  eq(projectLang({ language: "xx" }), "ta", "N1 an unknown language falls back to Tanglish");
+  eq([sttHint("en"), sttHint("ta"), sttHint("hi")].join(" "), "en ta-en hi-en", "N1 speech-to-text hints");
+}
+
+// --- review of #9: Tanglish prices with "oru" (one) still read; the Hinglish "so sau" guard stays Hinglish-only ---
+eq(normalizedString("oru aayiram rooba", [], "ta"), "oru 1000 rupis", "N1 Tanglish 'oru aayiram rooba' = 1000 (the R1 guard is Hinglish-only)");
+eq(normalizedString("oru lakh", [], "ta"), "oru 100000", "N1 Tanglish 'oru lakh' = 100000");
+eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 Hinglish 'so sau ninyanve' still makes no number");
+eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items: [], beats: [], takes: [], confusions: [{ heard: "glow lap", canonical: "GlowLab", taught: true }] }).confusions[0].taught, true, "N3 the server copy keeps taught on a confusion row");
+
+// --- N2: "What OnCue is listening for" + "add how I say it" (digits must match, digit for digit) ---
+{
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  const promoHi = listeningFor(g("promo"), "hi");
+  eq(promoHi.active.includes("glow pandrah") && promoHi.unused.join() === "glow pathinanju", true, "N2 Hinglish lists glow pandrah; the Tamil form is listed as not used");
+  eq(listeningFor(g("promo"), "ta").unused, ["glow pandrah"], "N2 Tanglish: the Hindi form is not used");
+  eq(listeningFor(g("price"), "hi").unused, [], "N2 Hinglish: every price form is read as 499");
+  eq(checkSpokenForm(g("promo"), "glow fifty", "hi")?.includes("digit for digit"), true, "N2 'glow fifty' can't be added for GLOW15");
+  eq(checkSpokenForm(g("promo"), "glow", "hi") !== null, true, "N2 a code form with no number can't be added");
+  eq(checkSpokenForm(g("promo"), "free fifteen", "hi") !== null, true, "N2 a code form must keep the code's letters");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "hi"), null, "N2 'glo pandrah' (15) can be added");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "ta") !== null, true, "N2 the same form is refused in Tanglish (no 15 in it)");
+  eq(checkSpokenForm(g("price"), "paanch sau", "hi") !== null, true, "N2 wrong price can't be added");
+  eq(checkSpokenForm(g("brand"), "glow lab 2", "hi") !== null, true, "N2 a name form can't add a number");
+  eq(checkSpokenForm(g("brand"), "glo lab", "hi"), null, "N2 a name form can be added");
+  eq(checkSpokenForm(g("brand"), "glossier", "hi") !== null, true, "N2 a name form must still sound like the name (another brand is refused)");
+  eq(checkSpokenForm(g("brand"), "Glow Lab", "hi") !== null, true, "N2 a form OnCue already has is refused");
+  // an added form ticks a later take, still digit for digit
+  const withForm = GLOW_ITEMS.map((i) => (i.id === "promo" ? { ...i, spokenForms: [...i.spokenForms, "glo pandrah"] } : i));
+  const run2 = (text: string) => {
+    const e = new CoverageEngine({ items: withForm, lang: "hi" });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage["promo"].status;
+  };
+  eq(run2("code glo pandrah use karo"), "said", "N2 added form ticks");
+  eq(run2("code glo solah use karo"), "maybe", "N2 added form with other digits stays ?");
+}
+
+// --- N3: "I said it" teaches a mishearing for LATER takes only; never codes, prices, links or numbers ---
+{
+  const take = (items: typeof GLOW_ITEMS, confusions: { heard: string; canonical: string }[], text: string) => {
+    const e = new CoverageEngine({ items, lang: "hi", confusions });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage;
+  };
+  const said = "Is video ko glow lap ne sponsor kiya hai. Code glow solah use karo. Link glow lap dot example slash meeru.";
+  const cov1 = take(GLOW_ITEMS, [], said);
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  eq(cov1["brand"].status, "maybe", "N3 take 1: 'glow lap' → ?");
+  const t = teachSuggestion(g("brand"), cov1["brand"], "hi");
+  eq(t, { heard: "glow lap", canonical: "GlowLab" }, "N3 offers heard: glow lap → GlowLab");
+  eq(teachSuggestion(g("promo"), cov1["promo"], "hi"), null, "N3 never for a code (glow solah)");
+  eq(teachSuggestion(g("url"), cov1["url"], "hi"), null, "N3 never for a link");
+  eq(teachSuggestion(g("price"), { itemId: "price", status: "maybe", heard: "char sau", source: "exact" }, "hi"), null, "N3 never for a price");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow lab 15", source: "exact" }, "hi"), null, "N3 never when a number was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow pandrah", source: "exact" }, "hi"), null, "N3 never when a number word was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "hello there", source: "exact" }, "hi"), null, "N3 never for an unrelated phrase");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [{ heard: "glow lap", canonical: "GlowLab" }]), null, "N3 not offered twice");
+  eq(teachSuggestion(g("disclosure"), { itemId: "disclosure", status: "maybe", heard: "glow lap ne sponsor", source: "live_judge" }, "hi"), null, "N3 never for a meaning line");
+  eq(teachSuggestion(g("brand"), { ...cov1["brand"], status: "said" }, "hi"), null, "N3 only on a ? line");
+  const before: Project = {
+    id: "p", title: "t", createdAt: "", items: GLOW_ITEMS, beats: [], confusions: [], language: "hi",
+    takes: [{ id: "t1", projectId: "p", idx: 1, startedAt: "", segments: [], coverage: cov1 }],
+  };
+  const snapshot = JSON.stringify(before.takes);
+  const after = applyTeach(before, t!);
+  eq(JSON.stringify(after.takes), snapshot, "N3 the take already shot is unchanged (still ?)");
+  eq(after.takes[0].coverage["brand"].status, "maybe", "N3 take 1 keeps its ?");
+  eq(after.confusions, [{ heard: "glow lap", canonical: "GlowLab", taught: true }], "N3 adds one project confusion");
+  eq(applyTeach(after, t!).confusions.length, 1, "N3 confirming twice adds it once");
+  const cov2 = take(GLOW_ITEMS, after.confusions, said);
+  eq(cov2["brand"].status, "said", "N3 take 2: 'glow lap' now → ✓");
+  eq(cov2["brand"].evidenceQuote, "glow lap", "N3 take 2: evidence is still the verbatim words heard");
+  eq(cov2["promo"].status, "maybe", "N3 take 2: the code with wrong digits is still ?");
+  eq(cov2["url"].status, "maybe", "N3 take 2: the link one letter off is still ?");
+  // F2: a taught name never loosens a code or link that contains it
+  const linkOnly = "Link glow lap dot example slash meera.";
+  eq(take(GLOW_ITEMS, [], linkOnly)["url"].status, "maybe", "N3 untaught: link heard as 'glow lap ...' → ?");
+  eq(take(GLOW_ITEMS, after.confusions, linkOnly)["url"].status, "maybe", "N3 taught 'glow lap': the otherwise-right link is still ?");
+  const glowLab15 = [...GLOW_ITEMS.filter((i) => i.id !== "promo"), { ...g("promo"), textRequired: "GLOWLAB15", spokenForms: ["glowlab fifteen", "glow lab fifteen"] }];
+  eq(take(glowLab15, [], "code glow lap fifteen")["promo"].status, "maybe", "N3 untaught: code 'glow lap fifteen' → ?");
+  eq(take(glowLab15, after.confusions, "code glow lap fifteen")["promo"].status, "maybe", "N3 taught 'glow lap': code GLOWLAB15 is still ?");
+  const lapItems = GLOW_ITEMS.map((i) => (i.id === "url" ? { ...i, spokenForms: [...i.spokenForms, "glow lap dot example slash meera"] } : i));
+  eq(teachSuggestion(lapItems.find((i) => i.id === "brand")!, cov1["brand"], "hi", [], lapItems), null, "N3 never teaches words that are part of another line's form");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [], GLOW_ITEMS), t, "N3 still offered when no other line uses the words");
+  const kt = keytermsFor(GLOW_ITEMS, after.confusions);
+  eq(kt.filter((k) => k.toLowerCase() === "glowlab").length, 1, "N3 GlowLab is a keyterm (once)");
+  eq(keytermsFor(DEMO_ITEMS, DEMO_CONFUSIONS), keytermsFor(DEMO_ITEMS), "N3 hand-made rows (demo nimbo → nimbu) add no keyterms");
+  eq(keytermsFor(GLOW_ITEMS, [{ heard: "glo lab", canonical: "Glow Labs Pro", taught: true }]).includes("Glow Labs Pro"), true, "N3 a taught canonical is sent as a keyterm");
+
 }
 
 // --- no full-take check: a live-only ✓ on a BRAND bullet of the script (fromScript: false, script-style id)

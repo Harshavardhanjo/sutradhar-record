@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } from "@/components/ui";
 import { Timeline } from "@/components/Timeline";
+import { ISaidIt } from "@/components/ISaidIt";
 import { audioKey, deleteMedia, deleteTakeOnServer, getMedia, useLocalOnly, useProject, useSaveError, videoKey, writeHeaders } from "@/lib/store/local";
 import { combinedCoverage, pickupsOf } from "@/lib/report";
 import { cutList, decodeBlob, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
@@ -225,6 +226,7 @@ export default function TakePage() {
                       <p className="text-sm text-zinc-500">Not heard.</p>
                     )}
                     {c?.reason && <p className="text-xs text-amber-200">{c.reason}</p>}
+                    {c?.status === "maybe" && fullProject && <ISaidIt project={fullProject} item={i} coverage={c} update={update} />}
                   </div>
                 </div>
               </li>

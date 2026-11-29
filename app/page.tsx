@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 import { SampleFrame, usePlayer } from "@/components/SampleFrame";
 import { IconArrowRight, IconCheck, IconPlay, IconRec } from "@/components/Icons";
 import { listProjects, newProject, saveProject } from "@/lib/store/local";
+import { browserDefaultLang } from "@/lib/match/lang";
 import { BRAND } from "@/lib/samples/brand";
 import type { Project } from "@/lib/types";
 
@@ -33,7 +34,7 @@ export default function Home() {
   const { replay, snap } = usePlayer(BRAND, { autoplay: true, loop: true });
 
   const startNew = () => {
-    const p = newProject({ mode: "script", title: "My video" });
+    const p = newProject({ mode: "script", title: "My video", language: browserDefaultLang() });
     saveProject(p, { sync: false });
     router.push(`/p/${p.id}/script`);
   };

@@ -16,12 +16,15 @@ export function VoiceInput({
   hint,
   keyterms = [],
   compact = false,
+  languageHint = "ta-en",
 }: {
   onText: (text: string) => void;
   label?: string;
   hint?: string;
   keyterms?: string[];
   compact?: boolean;
+  /** N1: speech-to-text hint for the project's language (sttHint in lib/match/lang.ts). Default Tanglish. */
+  languageHint?: string;
 }) {
   const [state, setState] = useState<"idle" | "starting" | "listening" | "stopping">("idle");
   const [finals, setFinals] = useState<TranscriptSegment[]>([]);
@@ -57,7 +60,7 @@ export function VoiceInput({
     }
     stream.current = m.stream;
     try {
-      const s = await createSttSession({ keyterms, languageHint: "ta-en" });
+      const s = await createSttSession({ keyterms, languageHint });
       s.onPartial((seg) => setPartial(seg.text));
       s.onFinal((seg) => {
         setFinals((f) => [...f, seg]);
@@ -65,7 +68,7 @@ export function VoiceInput({
       });
       s.onLevel((l) => setLevel(l));
       s.onError((msg) => setError(msg));
-      await s.start(m.stream, { languageHint: "ta-en" });
+      await s.start(m.stream, { languageHint });
       sess.current = s;
       setState("listening");
       autoStop.current = setTimeout(() => {

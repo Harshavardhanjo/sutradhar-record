@@ -6,6 +6,10 @@ import { Button, Card, Disclaimer, KIND_LABEL, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
 import { setLocalOnly, useLocalOnly, useProject } from "@/lib/store/local";
 import { EXACT_KINDS, ITEM_KINDS, type ItemKind, type MustSayItem } from "@/lib/types";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { ListeningFor } from "@/components/ListeningFor";
+import { projectLang, sttHint, type MatchLang } from "@/lib/match/lang";
+import type { Confusion } from "@/lib/match/normalize";
 
 const ORDER: ItemKind[] = [
   "brand_name",
@@ -61,6 +65,7 @@ export default function ChecklistPage() {
     setAdding(false);
   };
 
+  const lang = projectLang(project);
   const groups = ORDER.map((k) => ({ kind: k, items: project.items.filter((i) => i.kind === k) })).filter((g) => g.items.length);
   const required = project.items.filter((i) => i.required && i.matchMode !== "forbidden" && !i.nonSpoken).length;
   const forbidden = project.items.filter((i) => i.matchMode === "forbidden").length;
@@ -74,6 +79,8 @@ export default function ChecklistPage() {
           <b>Looks right</b>.
         </p>
       </div>
+
+      <LanguagePicker project={project} onChange={(language) => update((p) => ({ ...p, language }))} />
 
       {project.questions && project.questions.length > 0 && (
         <Card className="space-y-1 border-amber-500/40 bg-amber-500/10">
@@ -90,7 +97,7 @@ export default function ChecklistPage() {
         <section key={g.kind} className="space-y-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{KIND_LABEL[g.kind]}</h2>
           {g.items.map((i) => (
-            <ItemCard key={i.id} item={i} onChange={(fn) => setItem(i.id, fn)} onRemove={() => removeItem(i.id)} />
+            <ItemCard key={i.id} item={i} lang={lang} confusions={project.confusions} onChange={(fn) => setItem(i.id, fn)} onRemove={() => removeItem(i.id)} />
           ))}
         </section>
       ))}
@@ -114,7 +121,7 @@ export default function ChecklistPage() {
             placeholder="What must be said? e.g. FRESH10"
             className="min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3"
           />
-          <VoiceInput compact label="Say it instead" onText={(t) => setNewText(t)} />
+          <VoiceInput compact label="Say it instead" languageHint={sttHint(lang)} onText={(t) => setNewText(t)} />
           <div className="flex gap-2">
             <Button className="flex-1" onClick={() => addItem(newText, newKind)} disabled={!newText.trim()}>
               Add
@@ -164,11 +171,21 @@ export default function ChecklistPage() {
   );
 }
 
-function ItemCard({ item, onChange, onRemove }: { item: MustSayItem; onChange: (fn: (i: MustSayItem) => MustSayItem) => void; onRemove: () => void }) {
-  const [open, setOpen] = useState(false);
+function ItemCard({
+  item,
+  lang,
+  confusions,
+  onChange,
+  onRemove,
+}: {
+  item: MustSayItem;
+  lang: MatchLang;
+  confusions: Confusion[];
+  onChange: (fn: (i: MustSayItem) => MustSayItem) => void;
+  onRemove: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.textRequired);
-  const [form, setForm] = useState("");
   const forbidden = item.matchMode === "forbidden";
   const badge = forbidden ? "Never say" : item.matchMode === "exact" ? "Exact" : "Meaning";
   return (
@@ -218,11 +235,6 @@ function ItemCard({ item, onChange, onRemove }: { item: MustSayItem; onChange: (
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1 text-xs">
-        {item.matchMode !== "semantic" || item.spokenForms.length ? (
-          <button className="rounded-lg px-2 py-1.5 text-sky-300 hover:bg-zinc-800" onClick={() => setOpen(!open)}>
-            {open ? "▾" : "▸"} {forbidden ? "Trigger phrases" : "How you might say it"} ({item.spokenForms.length})
-          </button>
-        ) : null}
         <button className="rounded-lg px-2 py-1.5 text-zinc-400 hover:bg-zinc-800" onClick={() => setEditing(!editing)}>
           Edit
         </button>
@@ -235,43 +247,7 @@ function ItemCard({ item, onChange, onRemove }: { item: MustSayItem; onChange: (
           Delete
         </button>
       </div>
-      {open && (
-        <div className="mt-2 space-y-2 rounded-xl bg-zinc-950/60 p-2">
-          <div className="flex flex-wrap gap-1.5">
-            {item.spokenForms.map((f) => (
-              <span key={f} className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-sm">
-                &ldquo;{f}&rdquo;
-                <button
-                  aria-label="remove"
-                  className="text-zinc-500"
-                  onClick={() => onChange((i) => ({ ...i, spokenForms: i.spokenForms.filter((x) => x !== f) }))}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={form}
-              onChange={(e) => setForm(e.target.value)}
-              placeholder="Add how you'd say it…"
-              className="min-h-10 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2 text-sm"
-            />
-            <Button
-              variant="secondary"
-              className="min-h-10 px-3"
-              onClick={() => {
-                if (form.trim()) onChange((i) => ({ ...i, spokenForms: [...i.spokenForms, form.trim()] }));
-                setForm("");
-              }}
-            >
-              Add
-            </Button>
-          </div>
-          {item.kind === "promo_code" && <p className="text-xs text-zinc-500">Digits must match exactly — &ldquo;nimbu thirty&rdquo; will never tick NIMBU20.</p>}
-        </div>
-      )}
+      {!item.nonSpoken && <ListeningFor item={item} lang={lang} confusions={confusions} onChange={onChange} />}
     </div>
   );
 }
@@ -306,7 +282,7 @@ function DeviceOnlySwitch({ projectId }: { projectId: string }) {
   );
 }
 
-function ConfusionEditor({ confusions, onChange }: { confusions: { heard: string; canonical: string }[]; onChange: (c: { heard: string; canonical: string }[]) => void }) {
+function ConfusionEditor({ confusions, onChange }: { confusions: Confusion[]; onChange: (c: Confusion[]) => void }) {
   const [open, setOpen] = useState(false);
   const [heard, setHeard] = useState("");
   const [canonical, setCanonical] = useState("");
@@ -322,6 +298,7 @@ function ConfusionEditor({ confusions, onChange }: { confusions: { heard: string
             <div key={idx} className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1">
               <span>
                 &ldquo;{c.heard}&rdquo; means &ldquo;{c.canonical}&rdquo;
+                {c.taught && <span className="ml-1 text-xs text-zinc-500">(from &ldquo;I said it&rdquo;)</span>}
               </span>
               <button className="text-red-300" onClick={() => onChange(confusions.filter((_, i) => i !== idx))}>
                 ×

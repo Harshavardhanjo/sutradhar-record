@@ -9,6 +9,7 @@ import { clauseBefore, finalWords, isEvidence, localTickBlocked, isVerbatim, loc
 /** A judge ✓ whose quote failed only the negation rules: ? with what was heard, never ✓ and never a silent ✗. */
 const negatedReason = (q: string) => `Heard "${q}", but there's a "not" or "no" near it. Check it.`;
 import { contentTokens } from "./segments";
+import { LEGACY_LANG, type MatchLang } from "./lang";
 import { ratio } from "./exact";
 
 /** Creator's own script pointer: ticked locally by word overlap (they say close to what they wrote). */
@@ -81,6 +82,11 @@ export class CoverageEngine {
   items: MustSayItem[];
   beats: Beat[];
   confusions: Confusion[];
+  /** N3: the confusion table without rows taught with "I said it". Codes, prices and links match against
+   *  this, so teaching a name never loosens an exact-only item that contains it. */
+  private strictConfusions: Confusion[];
+  /** N1: the project's language pack (number words, negators, cue words). */
+  lang: MatchLang;
   segments: TranscriptSegment[] = [];
   coverage: Coverage = {};
   currentBeatId: string | null = null;
@@ -111,6 +117,8 @@ export class CoverageEngine {
   private capped: Record<string, ItemCoverage> = {};
   private words: Word[] = [];
   private toks: NToken[] = [];
+  /** `toks` normalised with `strictConfusions` (the same array when nothing is taught) */
+  private strictToks: NToken[] = [];
   private judgedUpToWord = 0;
   /** AI checks in flight. A second one may start once the first has run a moment, so a point said while a
    *  check is running doesn't wait for that check AND a whole new one (friend's real session: 4–8 s ticks). */
@@ -125,17 +133,21 @@ export class CoverageEngine {
   /** Script mode: segment changes come from the local SegmentTracker, not the judge. */
   externalBeats = false;
 
-  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn; externalBeats?: boolean }) {
+  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn; externalBeats?: boolean; lang?: MatchLang }) {
+    this.lang = opts.lang ?? LEGACY_LANG;
     this.externalBeats = !!opts.externalBeats;
     this.items = opts.items.filter((i) => !i.nonSpoken);
     this.beats = opts.beats ?? [];
     this.confusions = [...DEFAULT_CONFUSIONS, ...(opts.confusions ?? [])];
+    this.strictConfusions = this.confusions.some((c) => c.taught) ? this.confusions.filter((c) => !c.taught) : this.confusions;
     this.judge = opts.judge;
-    this.prepared = this.items.filter((i) => i.matchMode === "exact").map((i) => prepareExactItem(i, this.confusions));
+    this.prepared = this.items
+      .filter((i) => i.matchMode === "exact")
+      .map((i) => prepareExactItem(i, this.isStrict(i) ? this.strictConfusions : this.confusions, this.lang));
     // Forbidden claims also get a cheap deterministic check on their spoken forms.
     this.forbiddenPrepared = this.items
       .filter((i) => i.matchMode === "forbidden" && i.spokenForms.length)
-      .map((i) => prepareExactItem({ ...i, textRequired: i.spokenForms[0] }, this.confusions));
+      .map((i) => prepareExactItem({ ...i, textRequired: i.spokenForms[0] }, this.confusions, this.lang));
     this.scriptPointers = this.items
       .filter(isScriptPointer)
       .map((item) => ({ item, toks: [...new Set(contentTokens(item.textRequired))] }))
@@ -200,6 +212,17 @@ export class CoverageEngine {
     return transcriptText(this.segments);
   }
 
+  /** Codes, prices and links: matched without taught confusions. */
+  private isStrict(i: MustSayItem) {
+    return STRICT_EMBEDDED.has(i.kind);
+  }
+
+  /** Normalise words twice only when a taught row makes the two tables differ. */
+  private normalizeBoth(words: string[]): [NToken[], NToken[]] {
+    const all = normalizeWords(words, this.confusions, this.lang);
+    return [all, this.strictConfusions === this.confusions ? all : normalizeWords(words, this.strictConfusions, this.lang)];
+  }
+
   /** Merge an update; never downgrade live (only the final pass may). */
   private set(c0: ItemCoverage) {
     const c = this.capEmbedded(c0);
@@ -213,13 +236,17 @@ export class CoverageEngine {
     if (!seg.isFinal || !seg.text.trim()) return;
     this.segments.push(seg);
     const prevTokCount = this.toks.length;
+    const prevStrictCount = this.strictToks.length;
     this.words = finalWords(this.segments);
-    this.toks = normalizeWords(this.words.map((w) => w.w), this.confusions);
+    [this.toks, this.strictToks] = this.normalizeBoth(this.words.map((w) => w.w));
     const from = Math.max(0, prevTokCount - 6);
+    const strictFrom = Math.max(0, prevStrictCount - 6);
     for (const p of this.prepared) {
       if (this.coverage[p.item.id]?.status === "said") continue;
-      const hit = matchExact(p, this.toks, from);
-      if (hit.status !== "missing") this.set(hitToCoverage(p, hit, this.toks, this.words));
+      const strict = this.isStrict(p.item);
+      const toks = strict ? this.strictToks : this.toks;
+      const hit = matchExact(p, toks, strict ? strictFrom : from);
+      if (hit.status !== "missing") this.set(hitToCoverage(p, hit, toks, this.words));
     }
     // Own-script pointers: instant local tick on finals (no LLM round trip).
     const T = this.toks.map((t) => t.t);
@@ -295,12 +322,14 @@ export class CoverageEngine {
     if (this.partialJudgedLen > words.length) this.partialJudgedLen = 0; // interim text was replaced
     this.provLocal.clear();
     if (words.length) {
-      const extra = normalizeWords(words, this.confusions);
+      const [extra, strictExtra] = this.normalizeBoth(words);
       const toks = [...this.toks.slice(-8), ...extra];
+      const strictToks = [...this.strictToks.slice(-8), ...strictExtra];
       for (const p of this.prepared) {
         if (this.coverage[p.item.id]?.status === "said") continue;
         // same thresholds as on finished text (digits must match exactly)
-        if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") this.provLocal.add(p.item.id);
+        const [tk, ex] = this.isStrict(p.item) ? [strictToks, strictExtra] : [toks, extra];
+        if (matchExact(p, tk, Math.max(0, tk.length - ex.length)).status === "said") this.provLocal.add(p.item.id);
       }
       const T = [...this.toks.slice(-30), ...extra].map((t) => t.t);
       const rawTail = [...this.words.slice(-30).map((w) => w.w), ...words];

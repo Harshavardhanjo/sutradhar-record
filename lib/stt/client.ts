@@ -836,12 +836,21 @@ export function createSttSession(opts: { provider?: SttProvider; keyterms: strin
   return new LiveSession(opts.keyterms, opts.warm, opts.provider);
 }
 
-/** Keyterms for STT boosting from a checklist. */
-export function keytermsFor(items: { matchMode: string; textRequired: string; aliases: string[] }[]) {
+/**
+ * Keyterms for STT boosting from a checklist, plus the right-hand side of mishearings the creator taught with
+ * "I said it" (N3: "glow lap" → GlowLab boosts "GlowLab"). Hand-made rows (the demo's nimbo → nimbu) are not
+ * sent, so existing projects get exactly the keyterms they got before. Deduplicated; the server caps at 40.
+ */
+export function keytermsFor(
+  items: { matchMode: string; textRequired: string; aliases: string[] }[],
+  confusions: { heard?: string; canonical: string; taught?: boolean }[] = [],
+) {
   const out: string[] = [];
+  const add = (t: string) => t.length <= 40 && !out.some((x) => x.toLowerCase() === t.toLowerCase()) && out.push(t);
   for (const i of items) {
     if (i.matchMode !== "exact") continue;
-    for (const t of [i.textRequired, ...i.aliases]) if (t.length <= 40) out.push(t);
+    for (const t of [i.textRequired, ...i.aliases]) add(t);
   }
+  for (const c of confusions) if (c.taught) add(c.canonical.trim());
   return out;
 }
