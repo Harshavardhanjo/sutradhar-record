@@ -10,18 +10,17 @@ export type NToken = {
   /** raw word span [s, e) */
   s: number;
   e: number;
+  /** the raw word ended with , . ; : ! ? (a spoken pause) */
+  brk?: boolean;
 };
 
 export type Confusion = { heard: string; canonical: string };
 
-/** Default ASR confusion table (per-project editable; SPEC §5.3 step 5). */
-export const DEFAULT_CONFUSIONS: Confusion[] = [
-  { heard: "nimbo", canonical: "nimbu" },
-  { heard: "nembu", canonical: "nimbu" },
-  { heard: "numbu", canonical: "nimbu" },
-  { heard: "nimba", canonical: "nimbu" },
-  { heard: "lemon fresh", canonical: "nimbufresh" },
-];
+/**
+ * Default ASR confusion table: empty. Brand-specific rows (e.g. "nimbo" → "nimbu") belong to that brand's
+ * project (`project.confusions`, editable per project; SPEC §5.3 step 5), never to every brand.
+ */
+export const DEFAULT_CONFUSIONS: Confusion[] = [];
 
 /** Fold spelling variation: aa→a, ee→i, oo→u, doubled letters → single. Letters only. */
 export function fold(w: string): string {
@@ -107,36 +106,59 @@ const HI_MULT_LIST: [number, string[]][] = [
 function hiKey(w: string): string {
   return fold(w);
 }
+type Lang = "en" | "hi" | "ta" | "any";
 const HI_SMALL = new Map<string, number>();
-for (const [n, ws] of HI_LIST) for (const w of ws) if (!HI_SMALL.has(hiKey(w))) HI_SMALL.set(hiKey(w), n);
+const SMALL_LANG = new Map<string, Lang>();
+for (const [n, ws] of HI_LIST)
+  for (const w of ws)
+    if (!HI_SMALL.has(hiKey(w))) {
+      HI_SMALL.set(hiKey(w), n);
+      SMALL_LANG.set(hiKey(w), "hi");
+    }
 const HI_MULT = new Map<string, number>();
 for (const [n, ws] of HI_MULT_LIST) for (const w of ws) HI_MULT.set(hiKey(w), n);
 // Tamil takes priority over Hindi on key collisions (English + Tanglish is the primary target).
-for (const [n, ws] of TA_LIST) for (const w of ws) HI_SMALL.set(hiKey(w), n);
+for (const [n, ws] of TA_LIST)
+  for (const w of ws) {
+    HI_SMALL.set(hiKey(w), n);
+    SMALL_LANG.set(hiKey(w), "ta");
+  }
 const TA_HUNDRED = new Map<string, number>();
 for (const [n, ws] of TA_HUNDREDS) for (const w of ws) TA_HUNDRED.set(hiKey(w), n);
 TA_HUNDRED.set(hiKey("aayiram"), 1000);
 TA_HUNDRED.set(hiKey("ayiram"), 1000);
-// Hindi words that are also everyday English words — never read them as numbers.
-for (const w of ["do", "sat", "tin", "char", "so", "no", "oru"]) HI_SMALL.delete(hiKey(w));
+// Hindi words that are also everyday English words — never read them as numbers. Checked on the raw
+// (unfolded) word, so English "sat" is blocked while Hindi "saat" (7) still counts.
+// "paathu"/"paarthu" are Tamil "look" (பாத்து); the number 10 is "pathu" (பத்து), short a.
+const NEVER_NUMBER = new Set(["do", "sat", "tin", "char", "so", "no", "oru", "paathu", "paarthu", "parthu"]);
+/**
+ * Number words that are also very common ordinary words (Hindi ek "a/once", tera "your", saath "with",
+ * bara "big", das, sola; Tamil onnu "something", aaru "who/river"). They count as numbers only next to
+ * another number word of the same language ("ek sau", "irupathi onnu"), never on their own and never
+ * glued to an English or digit number ("twenty ek baar" is 20, then "ek baar").
+ */
+const AMBIGUOUS = new Set(["ek", "tera", "bara", "sola", "saath", "sath", "das", "onnu", "onu", "aaru", "aru", "che", "bees", "tees"].map(hiKey));
 
-type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" | "hundreds" };
+type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" | "hundreds"; lang: Lang; ambiguous?: boolean };
 
 function numberValue(orig: string): NumVal | null {
   if (orig in EN_SMALL) {
     const v = EN_SMALL[orig];
-    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : "tens" };
+    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : "tens", lang: "en" };
   }
-  if (orig in EN_MULT) return { v: EN_MULT[orig], kind: "mult" };
+  if (orig === "lakh" || orig === "lac") return { v: 100000, kind: "mult", lang: "any" };
+  if (orig in EN_MULT) return { v: EN_MULT[orig], kind: "mult", lang: "en" };
+  if (NEVER_NUMBER.has(orig)) return null;
   const k = hiKey(orig);
   if (TA_HUNDRED.has(k)) {
     const v = TA_HUNDRED.get(k)!;
-    return v === 1000 ? { v, kind: "mult" } : { v, kind: "hundreds" };
+    return v === 1000 ? { v, kind: "mult", lang: "ta" } : { v, kind: "hundreds", lang: "ta" };
   }
-  if (HI_MULT.has(k)) return { v: HI_MULT.get(k)!, kind: "mult" };
+  if (HI_MULT.has(k)) return { v: HI_MULT.get(k)!, kind: "mult", lang: "hi" };
   if (HI_SMALL.has(k)) {
     const v = HI_SMALL.get(k)!;
-    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : v % 10 === 0 ? "tens" : "compound" };
+    const lang = SMALL_LANG.get(k) ?? "hi";
+    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : v % 10 === 0 ? "tens" : "compound", lang, ambiguous: AMBIGUOUS.has(k) };
   }
   return null;
 }
@@ -217,11 +239,13 @@ export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEF
 
 function mergeNumbers(pieces: Piece[]): Piece[] {
   const out: Piece[] = [];
+  const nums = resolveNumbers(pieces);
+  const tokenNum = (k: number) => nums[k];
   let i = 0;
   while (i < pieces.length) {
-    const startVal = tokenNum(pieces[i]);
+    const startVal = tokenNum(i);
     const isMod = pieces[i].t === "double" || pieces[i].t === "triple";
-    if (startVal === null && !(isMod && i + 1 < pieces.length && tokenNum(pieces[i + 1]) !== null)) {
+    if (startVal === null && !(isMod && i + 1 < pieces.length && tokenNum(i + 1) !== null)) {
       out.push(pieces[i]);
       i++;
       continue;
@@ -232,6 +256,8 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
     let part = 0;
     let open = false;
     let last: string | null = null;
+    /** language of the number words in this run: "twenty" + "anju" are two numbers, not 25 */
+    let runLang: Lang | null = null;
     const s = pieces[i].s;
     let e = pieces[i].e;
     const flush = () => {
@@ -245,7 +271,7 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
     while (i < pieces.length && !stop) {
       const p = pieces[i];
       if ((p.t === "double" || p.t === "triple") && i + 1 < pieces.length) {
-        const nv = tokenNum(pieces[i + 1]);
+        const nv = tokenNum(i + 1);
         if (nv && nv.kind !== "mult" && nv.kind !== "lit" && nv.v < 10) {
           flush();
           str += String(nv.v).repeat(p.t === "double" ? 2 : 3);
@@ -265,13 +291,17 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
         break;
       }
       // "and"/"aur" inside a number: "one hundred and five"
-      if ((p.t === "and" || p.t === "aur") && (last === "hundred" || last === "thousand") && i + 1 < pieces.length && tokenNum(pieces[i + 1])) {
+      if ((p.t === "and" || p.t === "aur") && (last === "hundred" || last === "thousand") && i + 1 < pieces.length && tokenNum(i + 1)) {
         e = p.e;
         i++;
         continue;
       }
-      const nv = tokenNum(p);
+      const nv = tokenNum(i);
       if (!nv) break;
+      if (nv.kind !== "lit" && nv.lang !== "any") {
+        if (runLang && runLang !== nv.lang) break;
+        runLang = nv.lang;
+      }
       e = p.e;
       i++;
       if (p.brk) stop = true;
@@ -330,9 +360,25 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
 }
 
 type TokNum = NumVal | { lit: string; kind: "lit"; v: number };
-function tokenNum(p: Piece): TokNum | null {
+function rawNum(p: Piece): TokNum | null {
   if (/^[0-9]+$/.test(p.t)) return { lit: p.t, kind: "lit", v: Number(p.t) };
   return numberValue(p.t);
+}
+
+/** Number value of every piece, with ambiguous words (ek, tera, onnu…) kept as words unless a
+ *  same-language number word sits right next to them (no break in between). */
+function resolveNumbers(pieces: Piece[]): (TokNum | null)[] {
+  const raw = pieces.map(rawNum);
+  return raw.map((n, k) => {
+    if (!n || n.kind === "lit" || !n.ambiguous) return n;
+    const sameLang = (j: number) => {
+      const m = raw[j];
+      return !!m && m.kind !== "lit" && (m.lang === n.lang || m.lang === "any");
+    };
+    const prevOk = k > 0 && !pieces[k - 1].brk && sameLang(k - 1);
+    const nextOk = k + 1 < pieces.length && !pieces[k].brk && sameLang(k + 1);
+    return prevOk || nextOk ? n : null;
+  });
 }
 
 function collapseLetters(pieces: Piece[]): Piece[] {

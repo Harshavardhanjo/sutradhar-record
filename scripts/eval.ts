@@ -4,11 +4,17 @@
 //
 // Audio: if fixtures/audio/<id>.{wav,webm,m4a,mp3,ogg} exists and DEEPGRAM_API_KEY is set,
 // the clip is transcribed with Deepgram (pre-recorded API, same model/params as live).
-// Otherwise the simulated ASR transcript in fixtures/clips.json is used.
+// Otherwise the simulated ASR transcript in fixtures/clips.json is used (hand-written text, NOT real audio:
+// every number this prints for a clip without audio is "simulated ASR").
+//
+// Hard targets (any miss → EVAL FAILED, exit 1): 0 false ✓ on exact items, 0 false ✓ on semantic items
+// (LLM on), 0 false ⚠ on forbidden items, every forbidden claim flagged, exact recall ≥ 85%.
+// Expectations listed under expected.json "llmOnly" are skipped when the LLM is off.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { CoverageEngine, type JudgeRequest } from "../lib/match/engine";
-import { DEMO_BRIEF, DEMO_ITEMS, DEMO_SCRIPT } from "../lib/demo";
+import { DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_SCRIPT } from "../lib/demo";
+import { CHAI_ITEMS } from "../lib/chai";
 import { parseScript } from "../lib/script/parse";
 import type { MustSayItem } from "../lib/types";
 import { isVerbatim } from "../lib/match/transcript";
@@ -20,11 +26,12 @@ const args = new Set(process.argv.slice(2));
 const NO_LLM = args.has("--no-llm");
 const REAL_ONLY = args.has("--real-only");
 
-type Clip = { id: string; title: string; segments: string[] };
+type Clip = { id: string; title: string; segments: string[]; brief?: "chai" };
 const clips: Clip[] = JSON.parse(readFileSync("fixtures/clips.json", "utf8")).clips;
 const expected = JSON.parse(readFileSync("fixtures/expected.json", "utf8")) as {
   clips: Record<string, Record<string, string>>;
   truthSaid: Record<string, Record<string, boolean>>;
+  llmOnly?: Record<string, string[]>;
 };
 
 const llmOn = !NO_LLM && !!process.env.ANTHROPIC_API_KEY;
@@ -79,7 +86,10 @@ async function main() {
   const judge = services ? (req: JudgeRequest) => services.judgeLive(req) : undefined;
 
   console.log(`\nSutradhar Record eval — ${clips.length} clips · LLM ${llmOn ? "ON (haiku judge + sonnet final)" : "OFF (exact items only)"}`);
-  console.log(`STT source: ${process.env.DEEPGRAM_API_KEY ? "Deepgram for clips with audio, simulated otherwise" : "simulated ASR transcripts"}\n`);
+  const withAudio = clips.filter((c) => audioFor(c.id)).length;
+  console.log(
+    `STT source: ${process.env.DEEPGRAM_API_KEY && withAudio ? `Deepgram for ${withAudio} clips with audio, simulated ASR for the rest` : "SIMULATED ASR for every clip (hand-written transcripts, no real audio)"}\n`,
+  );
 
   // ---------- B1: brief extraction ----------
   let b1Ok = true;
@@ -124,6 +134,8 @@ async function main() {
   let forbTotal = 0;
   let forbFlagged = 0;
   let forbFalse = 0;
+  let semFalseTick = 0;
+  let skippedLlmOnly = 0;
   const latencies: number[] = [];
   const tickDelays: number[] = [];
   const failures: string[] = [];
@@ -137,7 +149,8 @@ async function main() {
       src = "audio";
     } else segs = simulatedSegments(clip.segments);
 
-    const engine = new CoverageEngine({ items: DEMO_ITEMS, judge });
+    const clipItems = clip.brief === "chai" ? CHAI_ITEMS : DEMO_ITEMS;
+    const engine = new CoverageEngine({ items: clipItems, judge, confusions: clip.brief === "chai" ? [] : DEMO_CONFUSIONS });
     // Simulated streaming: finals arrive at their end time; judge runs on each final
     // when ≥ 4 s since the last call (same cadence rule as the app, in audio time).
     let lastJudgeAudioMs = -Infinity;
@@ -174,12 +187,19 @@ async function main() {
     const exp = expected.clips[clip.id] ?? {};
     const truth = expected.truthSaid[clip.id] ?? {};
     const row: string[] = [];
-    for (const item of DEMO_ITEMS) {
+    const llmOnly = new Set(expected.llmOnly?.[clip.id] ?? []);
+    for (const item of clipItems) {
       if (item.nonSpoken) continue;
       const got = engine.coverage[item.id]?.status ?? "missing";
       const want = exp[item.id] ?? (item.matchMode === "forbidden" ? "missing" : undefined);
       if (!want) continue;
-      const ok = want === "said_or_maybe" ? got === "said" || got === "maybe" : got === want;
+      if (llmOnly.has(item.id) && !llmOn) {
+        skippedLlmOnly++;
+        row.push(`${item.id}:-(LLM only)`);
+        continue;
+      }
+      const ok =
+        want === "said_or_maybe" ? got === "said" || got === "maybe" : want === "missing_or_maybe" ? got === "missing" || got === "maybe" : got === want;
       if (item.matchMode === "exact") {
         exactTotal++;
         if (ok) exactCorrect++;
@@ -197,6 +217,7 @@ async function main() {
       } else if (llmOn) {
         semTotal++;
         if (ok || (want === "said" && got === "said")) semCorrect++;
+        if (got === "said" && want !== "said" && want !== "said_or_maybe") semFalseTick++;
       }
       const skip = item.matchMode === "semantic" && !llmOn;
       row.push(`${item.id}:${skip ? "-" : STATUS_ICON[got]}${ok || skip ? "" : `(want ${want})`}`);
@@ -222,7 +243,7 @@ async function main() {
     ];
     for (const f of readdirSync("fixtures/real").filter((x) => x.endsWith(".json"))) {
       const fx = JSON.parse(readFileSync(`fixtures/real/${f}`, "utf8")) as { segments: TranscriptSegment[]; expect: Record<string, string> };
-      const engine = new CoverageEngine({ items, beats: ps.segments, judge, externalBeats: true });
+      const engine = new CoverageEngine({ items, beats: ps.segments, judge, externalBeats: true, confusions: DEMO_CONFUSIONS });
       let last = -Infinity;
       for (const s of fx.segments) {
         engine.addFinal({ ...s, isFinal: true });
@@ -254,13 +275,16 @@ async function main() {
 
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "n/a");
   const p = (arr: number[], q: number) => (arr.length ? [...arr].sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor(q * arr.length))] : NaN);
-  console.log("\n— Results —");
+  console.log("\n— Results (simulated ASR: hand-written transcripts, not real recordings) —");
   console.log(`Exact items: ${exactCorrect}/${exactTotal} as expected (${pct(exactCorrect, exactTotal)})`);
   console.log(`  FALSE ✓ on exact items: ${exactFalseTick}   (target 0)  ${exactFalseTick === 0 ? "PASS" : "FAIL"}`);
   console.log(`  Truly-said exact items reaching ✓ or ?: ${exactTrulySaidHit}/${exactTrulySaid} (${pct(exactTrulySaidHit, exactTrulySaid)}, target ≥ 85%)  ${exactTrulySaidHit / Math.max(1, exactTrulySaid) >= 0.85 ? "PASS" : "FAIL"}`);
-  console.log(`Forbidden claims flagged: ${forbFlagged}/${forbTotal} ${forbFlagged === forbTotal ? "PASS" : "FAIL"} · false ⚠: ${forbFalse}`);
+  console.log(`Forbidden claims flagged: ${forbFlagged}/${forbTotal} ${forbFlagged === forbTotal ? "PASS" : "FAIL"}`);
+  console.log(`  FALSE ⚠ on forbidden items: ${forbFalse}   (target 0)  ${forbFalse === 0 ? "PASS" : "FAIL"}`);
+  if (skippedLlmOnly) console.log(`  (${skippedLlmOnly} expectations only the AI can meet were skipped: LLM off)`);
   if (llmOn) {
     console.log(`Semantic items: ${semCorrect}/${semTotal} as expected (${pct(semCorrect, semTotal)})`);
+    console.log(`  FALSE ✓ on semantic items: ${semFalseTick}   (target 0)  ${semFalseTick === 0 ? "PASS" : "FAIL"}`);
     console.log(`Judge latency p50 ${p(latencies, 0.5)} ms · p90 ${p(latencies, 0.9)} ms`);
     console.log(`Semantic tick delay (end of words → ✓) p50 ${p(tickDelays, 0.5)} ms · p90 ${p(tickDelays, 0.9)} ms (target ≈ 4000)`);
   } else console.log("Semantic items: skipped (no ANTHROPIC_API_KEY or --no-llm)");
@@ -268,7 +292,14 @@ async function main() {
   if (realFails.length) console.log(`\nReal-session mismatches:\n${realFails.join("\n")}`);
   if (failures.length) console.log(`\nMismatches:\n${failures.join("\n")}`);
 
-  const hardFail = realFalse > 0 || exactFalseTick > 0 || (!REAL_ONLY && exactTrulySaidHit / Math.max(1, exactTrulySaid) < 0.85) || forbFlagged < forbTotal || !b1Ok;
+  const hardFail =
+    realFalse > 0 ||
+    exactFalseTick > 0 ||
+    semFalseTick > 0 ||
+    forbFalse > 0 ||
+    (!REAL_ONLY && exactTrulySaidHit / Math.max(1, exactTrulySaid) < 0.85) ||
+    forbFlagged < forbTotal ||
+    !b1Ok;
   console.log(`\n${hardFail ? "EVAL FAILED" : "EVAL PASSED"}`);
   process.exit(hardFail ? 1 : 0);
 }
