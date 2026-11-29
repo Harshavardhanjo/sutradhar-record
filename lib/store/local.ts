@@ -317,6 +317,8 @@ export async function putMedia(k: string, blob: Blob) {
     tx.objectStore(STORE).put(blob, k);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // a quota failure usually aborts the transaction (QuotaExceededError) without an error event
+    tx.onabort = () => reject(tx.error ?? new DOMException("IndexedDB write aborted", "AbortError"));
   });
 }
 
