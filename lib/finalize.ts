@@ -12,7 +12,14 @@ import { locateQuote } from "./match/transcript";
  * it only bounds how long "Double-checking…" spins. It was 4.5 s, which an unmeasured Sonnet call on a
  * 3-minute take could miss (S2-3). The server gives up at 20 s.
  */
-export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, takeEndMs?: number) {
+/**
+ * Clocks for the 'end of words → ✓' delay (N6). `stopAt` is performance.now() at the top of stop(), before
+ * the recorders and STT session are awaited; `durationMs` is recStart → stopAt; `offsetMs` is recStart →
+ * the STT session's t=0, which is the clock coverage `endMs` is on.
+ */
+export type FinalTickClock = { stopAt: number; durationMs: number; offsetMs: number };
+
+export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, clock?: FinalTickClock) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   const t0 = performance.now();
@@ -29,11 +36,12 @@ export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, t
     const j = await res.json();
     const before = new Set(Object.values(engine.coverage).filter((c) => c.status === "said").map((c) => c.itemId));
     engine.applyFinal(j.results ?? []);
-    const ms = Math.round(performance.now() - t0);
+    const answerAt = performance.now();
+    const ms = Math.round(answerAt - t0);
     return {
       ok: true as const,
       brandSegment: j.brandSegment as { startQuote: string; endQuote: string } | null,
-      timing: { ms, usage: j.usage as Partial<UsageTally> | undefined, ticks: finalTicks(engine.coverage, before, takeEndMs, ms) },
+      timing: { ms, usage: j.usage as Partial<UsageTally> | undefined, ticks: finalTicks(engine.coverage, before, clock, answerAt) },
     };
   } catch {
     return { ok: false as const, brandSegment: null };
@@ -42,13 +50,17 @@ export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, t
   }
 }
 
-/** Lines the full-take check newly ticked: end of their words → the answer landing, in ms (N6). */
-function finalTicks(cov: Coverage, before: Set<string>, takeEndMs: number | undefined, ms: number) {
-  if (takeEndMs === undefined) return [];
+/**
+ * Lines the full-take check newly ticked: end of their words → the answer landing, in ms (N6).
+ * Two parts, each on one clock: (answerAt − stopAt) covers the stop wait plus the call, and
+ * (durationMs − offsetMs − endMs) is how long before Stop the words ended, both on the STT clock.
+ */
+export function finalTicks(cov: Coverage, before: Set<string>, clock: FinalTickClock | undefined, answerAt: number) {
+  if (!clock) return [];
   const out: TakeTiming["ticks"] = [];
   for (const c of Object.values(cov)) {
     if (c.status !== "said" || c.source !== "final_pass" || before.has(c.itemId) || c.endMs === undefined) continue;
-    const d = Math.round(takeEndMs + ms - c.endMs);
+    const d = Math.round(answerAt - clock.stopAt + (clock.durationMs - clock.offsetMs - c.endMs));
     if (d >= 0 && d < 10 * 60_000) out.push({ itemId: c.itemId, ms: d, via: "final_pass" });
   }
   return out;

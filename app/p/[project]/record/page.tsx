@@ -635,7 +635,8 @@ function Recorder() {
     const e = engine.current;
     if (!e) return;
     setPhase("stopping");
-    const durationMs = performance.now() - recStart.current;
+    const stopAt = performance.now();
+    const durationMs = stopAt - recStart.current;
     const stopRec = (r?: MediaRecorder) =>
       new Promise<void>((res) => {
         if (!r || r.state === "inactive") return res();
@@ -651,7 +652,7 @@ function Recorder() {
 
     // Latency #4 / L1: start the full-take check now, in parallel with saving the media, and save the take
     // right away with the live states. Both results patch the saved take when they land.
-    const finP = runFinalPass(e, undefined, durationMs);
+    const finP = runFinalPass(e, undefined, { stopAt, durationMs, offsetMs });
     const tid = takeId.current;
     const idx = parentTake
       ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1

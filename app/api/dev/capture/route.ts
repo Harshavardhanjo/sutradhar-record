@@ -4,8 +4,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { wavDurationSec } from "@/lib/store/wav";
 import { ClipFile } from "@/lib/dev/clip";
+import { MAX_CLIP_BYTES, MAX_CLIP_MS } from "@/lib/dev/capture";
 
-const MAX_WAV_BYTES = 16_000 * 2 * 6 * 60 + 44; // 6 minutes of 16 kHz mono 16-bit
+const MAX_WAV_BYTES = MAX_CLIP_BYTES + 44; // header + MAX_CLIP_MS of 16 kHz mono 16-bit
 
 export async function POST(req: Request) {
   if (process.env.NODE_ENV === "production") return new Response("Not found", { status: 404 });
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
     if (!(wav instanceof Blob) || typeof meta !== "string") return Response.json({ error: "Need wav and meta." }, { status: 400 });
     if (wav.size > MAX_WAV_BYTES) return Response.json({ error: "Clip is too long." }, { status: 400 });
     const buf = await wav.arrayBuffer();
-    if (wavDurationSec(buf, 6 * 60) === null) return Response.json({ error: "Not a 16-bit PCM WAV." }, { status: 400 });
+    if (wavDurationSec(buf, MAX_CLIP_MS / 1000) === null) return Response.json({ error: "Not a 16-bit PCM WAV." }, { status: 400 });
     const parsed = ClipFile.safeParse(JSON.parse(meta));
     if (!parsed.success) return Response.json({ error: `Bad label file (${parsed.error.issues[0]?.path.join(".") || "body"}).` }, { status: 400 });
     const clip = parsed.data;

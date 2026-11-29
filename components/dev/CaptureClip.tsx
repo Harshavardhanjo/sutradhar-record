@@ -4,7 +4,7 @@
 // Renders nothing in a production build.
 import { useState } from "react";
 import { CLIP_LABELS, type ClipFile } from "@/lib/dev/clip";
-import { CAPTURE_BUILD, capturedMs, capturedWav, captureRequested } from "@/lib/dev/capture";
+import { CAPTURE_BUILD, MAX_CLIP_MS, captureOverLimit, capturedMs, capturedWav, captureRequested } from "@/lib/dev/capture";
 import type { MustSayItem, Project, Take } from "@/lib/types";
 
 type Label = (typeof CLIP_LABELS)[number] | "";
@@ -28,8 +28,9 @@ function Panel({ project, take, items, language }: { project: Project; take: Tak
   const [note, setNote] = useState("");
   const [state, setState] = useState<{ busy?: boolean; msg?: string; err?: string }>({});
   const ms = capturedMs();
+  const tooLong = captureOverLimit() || ms > MAX_CLIP_MS;
   const labelled = Object.values(labels).filter(Boolean).length;
-  const ready = agreed && speaker.trim().length > 0 && labelled > 0 && ms > 0 && !state.busy;
+  const ready = agreed && speaker.trim().length > 0 && labelled > 0 && ms > 0 && !tooLong && !state.busy;
 
   const save = async () => {
     const wav = capturedWav();
@@ -72,6 +73,11 @@ function Panel({ project, take, items, language }: { project: Project; take: Tak
       <p className="text-xs opacity-70">
         {(ms / 1000).toFixed(1)} s of 16 kHz audio. Saved to fixtures/audio/ (gitignored). Label what was really said, not what the app showed.
       </p>
+      {tooLong && (
+        <p className="mt-1 font-bold text-red-700">
+          This take ran past {MAX_CLIP_MS / 60_000} minutes, the clip limit, so only its start was kept and it can&apos;t be saved. Record a shorter take.
+        </p>
+      )}
       <label className="mt-2 flex items-start gap-2">
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
         <span>The speaker agreed to this recording being kept for testing.</span>

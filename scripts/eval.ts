@@ -304,7 +304,10 @@ async function main() {
   if (failures.length) console.log(`\nMismatches:\n${failures.join("\n")}`);
   printRealAudio(ra);
 
+  // G-2: a clip that was found but not scored (Deepgram error or timeout) is a failure, not a silent skip.
+  const unscored = !ra.skipped && ra.ran < ra.clips;
   const hardFail =
+    unscored ||
     ra.falseTick > 0 ||
     ra.falseForb > 0 ||
     realFalse > 0 ||
@@ -346,7 +349,14 @@ function realAudioClips(): { list: RealClip[]; bad: string[] } {
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir).filter((x) => /^rc-.*\.json$/.test(x)).sort()) {
       const base = `${dir}/${f.slice(0, -5)}`;
-      const r = ClipFile.safeParse(JSON.parse(readFileSync(`${dir}/${f}`, "utf8")));
+      let raw: unknown;
+      try {
+        raw = JSON.parse(readFileSync(`${dir}/${f}`, "utf8"));
+      } catch (e) {
+        bad.push(`${base}.json: can't read it (${(e as Error).message.slice(0, 200)})`);
+        continue;
+      }
+      const r = ClipFile.safeParse(raw);
       if (!r.success) {
         bad.push(`${base}.json: bad label file (${r.error.issues[0]?.path.join(".") || "body"})`);
         continue;
@@ -451,7 +461,7 @@ function printRealAudio(ra: RealAudio) {
   if (!ra.clips) console.log("0 real-audio clips (add some: fixtures/audio/README.md)");
   else if (ra.skipped) console.log(`${ra.clips} real-audio clips found, not run: ${ra.skipped}`);
   else {
-    console.log(`${ra.ran} of ${ra.clips} real-audio clips run`);
+    console.log(`${ra.ran} of ${ra.clips} real-audio clips run${ra.ran < ra.clips ? `   FAIL: ${ra.clips - ra.ran} could not be scored (see problems below)` : ""}`);
     for (const r of ra.rows) console.log(r);
     console.log(`Lines as labelled: ${ra.ok}/${ra.total} (${pct(ra.ok, ra.total)})`);
     console.log(`  FALSE ✓ on real audio: ${ra.falseTick}   (target 0)  ${ra.falseTick === 0 ? "PASS" : "FAIL"}`);

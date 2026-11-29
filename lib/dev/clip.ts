@@ -2,6 +2,7 @@
 // Shared by the dev capture route and `npm run eval`. Numbers, item definitions and labels only:
 // no transcript is stored, because the eval transcribes the audio again with Deepgram.
 import { z } from "zod";
+import { MAX_CLIP_MS } from "./capture";
 
 export const CLIP_LABELS = ["said", "maybe", "missing", "forbidden", "said_or_maybe", "missing_or_maybe"] as const;
 
@@ -9,7 +10,7 @@ export const ClipFile = z.object({
   version: z.literal(1),
   id: z.string().regex(/^rc-[a-z0-9-]{6,60}$/),
   capturedAt: z.string().max(40),
-  durationMs: z.number().min(0).max(10 * 60_000),
+  durationMs: z.number().min(0).max(MAX_CLIP_MS),
   sampleRate: z.literal(16_000),
   /** The STT language hint the take was recorded with (lib/stt/server.ts): ta-en, hi-en, en, ta. */
   language: z.string().max(10),
