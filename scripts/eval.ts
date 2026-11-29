@@ -304,8 +304,9 @@ async function main() {
   if (failures.length) console.log(`\nMismatches:\n${failures.join("\n")}`);
   printRealAudio(ra);
 
-  // G-2: a clip that was found but not scored (Deepgram error or timeout) is a failure, not a silent skip.
-  const unscored = !ra.skipped && ra.ran < ra.clips;
+  // G-2: a clip that was found but not fully scored is a failure, not a silent skip: a broken label file,
+  // a missing .wav, a Deepgram error or timeout, or a failed final pass (all land in ra.bad).
+  const unscored = ra.bad.length > 0 || (!ra.skipped && ra.ran < ra.clips);
   const hardFail =
     unscored ||
     ra.falseTick > 0 ||
@@ -458,7 +459,8 @@ async function runRealAudio(
 function printRealAudio(ra: RealAudio) {
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "n/a");
   console.log("\n— Real audio (recorded clips → Deepgram nova-3 → same matcher; measured, not simulated) —");
-  if (!ra.clips) console.log("0 real-audio clips (add some: fixtures/audio/README.md)");
+  if (!ra.clips && !ra.bad.length) console.log("0 real-audio clips (add some: fixtures/audio/README.md)");
+  else if (!ra.clips) console.log("0 usable real-audio clips");
   else if (ra.skipped) console.log(`${ra.clips} real-audio clips found, not run: ${ra.skipped}`);
   else {
     console.log(`${ra.ran} of ${ra.clips} real-audio clips run${ra.ran < ra.clips ? `   FAIL: ${ra.clips - ra.ran} could not be scored (see problems below)` : ""}`);
@@ -470,7 +472,7 @@ function printRealAudio(ra: RealAudio) {
     if (ra.forbTotal) console.log(`  Forbidden claims flagged: ${ra.forbFlagged}/${ra.forbTotal} (reported, not gated)`);
     if (ra.fails.length) console.log(`\nReal-audio mismatches:\n${ra.fails.join("\n")}`);
   }
-  if (ra.bad.length) console.log(`Real-audio clips with problems:\n${ra.bad.map((b) => `  ${b}`).join("\n")}`);
+  if (ra.bad.length) console.log(`FAIL: ${ra.bad.length} real-audio clip problem(s), fix or remove them:\n${ra.bad.map((b) => `  ${b}`).join("\n")}`);
 }
 
 main().catch((e) => {
