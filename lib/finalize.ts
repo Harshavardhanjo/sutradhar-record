@@ -10,7 +10,7 @@ import { locateQuote } from "./match/transcript";
  * The full-take check (Sonnet). The record page starts it the moment STT stops, in parallel with saving the
  * media, and saves the take first (latency #4, L1), so this cap no longer delays anything the creator does:
  * it only bounds how long "Double-checking…" spins. It was 4.5 s, which an unmeasured Sonnet call on a
- * 3-minute take could miss (S2-3). The server gives up at 20 s.
+ * 3-minute take could miss (S2-3). The server gives up at 9.5 s (app/api/final/route.ts), just before this.
  */
 /**
  * Clocks for the 'end of words → ✓' delay (N6). `stopAt` is performance.now() at the top of stop(), before
@@ -109,7 +109,9 @@ export function markUnconfirmed(items: MustSayItem[], beats: Beat[], cov: Covera
     const c = cov[i.id];
     if (!c || c.status !== "said" || i.matchMode === "forbidden" || i.nonSpoken) continue;
     if (c.source !== "live_judge" && c.source !== "script_match") continue;
-    const ownPoint = i.fromScript || /^s\d+-/.test(i.id);
+    // `??`, not `||`: a BRAND bullet parsed from the script has fromScript: false and must stay strict here
+    // too, the same rule as lib/llm/services.ts (a script-id fallback would keep its live-only ✓).
+    const ownPoint = i.fromScript ?? /^s\d+-/.test(i.id);
     if (ownPoint && !(i.segmentId && integration.has(i.segmentId))) continue;
     cov[i.id] = { ...c, status: "maybe", reason: UNCONFIRMED_REASON };
   }

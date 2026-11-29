@@ -1,5 +1,6 @@
 import type { UsageTally } from "./usage";
 import { z } from "zod";
+import type { MatchLang } from "./match/lang";
 
 export const ITEM_KINDS = [
   "promo_code",
@@ -156,7 +157,9 @@ export type Project = {
   idea?: string;
   integrationDraft?: string;
   takes: Take[];
-  confusions: { heard: string; canonical: string }[];
+  confusions: { heard: string; canonical: string; taught?: boolean }[];
+  /** N1: the creator's language pack (en English · ta Tanglish · hi Hinglish). Absent = Tanglish (projects saved before N1). */
+  language?: MatchLang;
   shareSlug?: string;
   isDemo?: boolean;
 };

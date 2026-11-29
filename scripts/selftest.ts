@@ -1,4 +1,6 @@
 // Unit checks for normalisation + exact matcher. Run: npm run selftest
+import type { Coverage, MustSayItem } from "../lib/types";
+import { markUnconfirmed } from "../lib/finalize";
 import { normalizedString } from "../lib/match/normalize";
 import { toLatin, transliterate } from "../lib/match/translit";
 import { CoverageEngine } from "../lib/match/engine";
@@ -17,6 +19,15 @@ import { newChaiProject } from "../lib/store/local";
 import { pct, summarize } from "../lib/ops";
 import { opsKeyOk } from "../lib/opsAuth";
 import { addTally } from "../lib/usage";
+// N4/N5 unit tests (golden strings, nudge timing): they assert and print one ok line each.
+import "../lib/editorExport.test";
+import "../lib/offscript.test";
+import { parseProject } from "../lib/store/schema";
+import { GLOW_ITEMS } from "../lib/glow";
+import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
+import { applyTeach, checkSpokenForm, listeningFor, teachSuggestion } from "../lib/match/teach";
+import { keytermsFor } from "../lib/stt/client";
+import type { Project } from "../lib/types";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -43,7 +54,7 @@ eq(normalizedString("Nimboo two zero"), "nimbu 20", "two zero + fold");
 eq(normalizedString("N I M B U 20"), "nimbu 20", "spelled letters");
 eq(normalizedString("double zero seven"), "007", "double zero");
 eq(normalizedString("one ninety nine"), "199", "one ninety nine");
-eq(normalizedString("ek sau ninyanve rupaye"), "199 rupis", "ek sau ninyanve");
+eq(normalizedString("ek sau ninyanve rupaye", [], "hi"), "199 rupis", "ek sau ninyanve (Hinglish)");
 eq(normalizedString("₹199"), "199 rupis", "rupee sign");
 eq(normalizedString("20% off"), "20 percent of", "percent");
 eq(normalizedString("nineteen ninety nine"), "1999", "1999");
@@ -51,9 +62,9 @@ eq(normalizedString("two thousand twenty five"), "2025", "2025");
 eq(normalizedString("nimbufresh.example/creator"), "nimbufresh . example / creator", "url");
 eq(normalizedString("nimbufresh dot example slash creator"), "nimbufresh . example / creator", "spoken url");
 eq(normalizedString("நிம்பு இருபது"), "nimbu 20", "tamil-script code");
-eq(normalizedString("ek sau saath"), "160", "saath=60 next to another Hindi number");
-eq(normalizedString("NimbuFresh ke saath"), "nimbufresh ke sath", "saath alone is 'with', not 60");
-eq(normalizedString("nimbu saat"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked)");
+eq(normalizedString("ek sau saath", [], "hi"), "160", "saath=60 next to another Hindi number (Hinglish)");
+eq(normalizedString("NimbuFresh ke saath", [], "hi"), "nimbufresh ke sath", "saath alone is 'with', not 60 (Hinglish)");
+eq(normalizedString("nimbu saat", [], "hi"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked) (Hinglish)");
 eq(normalizedString("Chai42"), "chai 42", "chai is the drink, not Hindi 6 (was 642)");
 eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
 {
@@ -289,6 +300,73 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("sugar free", "it is sugar free illa", { textRequired: "sugar-free" }), false, "S2-1 Tamil 'illa' after the quote → rejected");
     eq(isEvidence("link is in the description", "the link is in the description", { textRequired: "Link in description" }), true, "S2-1 good quote → accepted");
     eq(isEvidence("great weather today", "great weather today", { textRequired: "Link in description" }), false, "S2-1 quote with no word of the item → rejected");
+    eq(isEvidence("NimbuFresh is not sugar free", "honestly NimbuFresh is not sugar free at all", { textRequired: "sugar free" }), false, "F2 negator inside the quote → rejected");
+    eq(isEvidence("sugar free illa", "NimbuFresh sugar free illa da", { textRequired: "sugar free" }), false, "F2 Tamil 'illa' inside the quote → rejected");
+    eq(isEvidence("zero sugar with electrolytes", "it has zero sugar with electrolytes", { textRequired: "sugar free with electrolytes" }), true, "F2 'zero sugar' still states the claim → accepted");
+    eq(isEvidence("it is not sticky", "it is not sticky at all", { textRequired: "not sticky" }), true, "F2 negator from the item's own wording → accepted");
+    eq(isEvidence("no electrolytes in it", "honestly there are no electrolytes in it", { textRequired: "with electrolytes" }), false, "R1 'no' inside the quote denies a positive claim → rejected");
+    eq(isEvidence("zero caffeine in this drink", "zero caffeine in this drink", { textRequired: "contains caffeine" }), false, "R1 'zero' denies a positive claim → rejected");
+    eq(isEvidence("never had electrolytes", "it never had electrolytes", { textRequired: "has electrolytes" }), false, "R1 'never' denies a positive claim → rejected");
+    eq(isEvidence("without any electrolytes", "made without any electrolytes", { textRequired: "with electrolytes" }), false, "R1 'without' denies a positive claim → rejected");
+    eq(isEvidence("zero sugar", "it has zero sugar", { textRequired: "sugar-free" }), true, "R1 'zero sugar' for a hyphenated negative claim → accepted");
+    eq(isEvidence("no added sugar here", "no added sugar here", { textRequired: "sugar free" }), true, "R1 'no added sugar' for a negative claim → accepted");
+    eq(isEvidence("no free trial", "sadly there is no free trial", { textRequired: "free trial" }), false, "R2 'no free trial' denies an offer → rejected");
+    eq(isEvidence("no free shipping on this", "there is no free shipping on this", { textRequired: "free shipping" }), false, "R2 'no free shipping' → rejected");
+    eq(isEvidence("never offers free delivery", "it never offers free delivery", { textRequired: "free delivery" }), false, "R2 'never ... free delivery' → rejected");
+    eq(isEvidence("no wireless charging", "sadly no wireless charging", { textRequired: "wireless charging" }), false, "R2 'wireless' is not a negative claim → rejected");
+    eq(isEvidence("no stainless steel body", "it has no stainless steel body", { textRequired: "stainless steel body" }), false, "R2 'stainless' is not a negative claim → rejected");
+    eq(isEvidence("no free trial", "sadly there is no free trial", { textRequired: "30 day trial", spokenForms: ["free trial"] }), false, "R2 phrases read apart: 'trial free trial' is not 'X free' → rejected");
+    eq(isEvidence("zero free shipping", "zero free shipping here", { textRequired: "get free shipping" }), false, "R2 'get free' is an offer → rejected");
+    eq(isEvidence("zero sugar", "it has zero sugar", { textRequired: "sugar free" }), true, "R2 'zero sugar' for 'sugar free' → still accepted");
+    eq(isEvidence("no gluten at all", "there is no gluten at all", { textRequired: "gluten-free" }), true, "R2 'no gluten' for 'gluten-free' → still accepted");
+    eq(isEvidence("zero gluten in it", "zero gluten in it", { textRequired: "gluten free pasta" }), true, "R2 'zero gluten' for 'gluten free pasta' → still accepted");
+    eq(isEvidence("no fragrance added", "no fragrance added", { textRequired: "fragrance-less" }), true, "R2 'fragrance-less' stays a negative claim → accepted");
+    eq(isEvidence("no sugar free version", "sadly there is no sugar free version", { textRequired: "sugar free" }), false, "R3 'no' before the claim's own 'sugar free' → rejected");
+    eq(isEvidence("never sugar free", "honestly it was never sugar free", { textRequired: "sugar free" }), false, "R3 'never sugar free' → rejected");
+    eq(isEvidence("no gluten free option", "we have no gluten free option", { textRequired: "gluten-free" }), false, "R3 'no gluten free option' → rejected");
+    eq(isEvidence("sugar free but no electrolytes", "it is sugar free but no electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'no' on the positive half of a mixed claim → rejected");
+    eq(isEvidence("zero sugar and zero electrolytes", "it has zero sugar and zero electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'zero electrolytes' on a mixed claim → rejected");
+    eq(isEvidence("zero sugar and full of electrolytes", "zero sugar and full of electrolytes", { textRequired: "sugar free with electrolytes" }), true, "R3 'zero sugar' + electrolytes → still accepted");
+    eq(isEvidence("NimbuFresh sugar free", "NimbuFresh sugar free bilkul bhi nahi hai", { textRequired: "sugar free" }), false, "R4 'nahi' 3 words after the quote, same clause → rejected");
+    eq(isEvidence("free trial", "free trial abhi available nahi hai", { textRequired: "free trial" }), false, "R4 'free trial abhi available nahi' → rejected");
+    eq(isEvidence("added sugar", "it has added sugar", { textRequired: "no added sugar" }), false, "R4 quote drops the item's own 'no' → rejected");
+    eq(isEvidence("added sugar and no preservatives", "it has added sugar and no preservatives", { textRequired: "no added sugar" }), false, "R4 'no' aimed at something else → rejected");
+    eq(isEvidence("gluten, free", "it contains gluten, free from preservatives", { textRequired: "gluten-free" }), false, "R4 'free' across a comma → rejected");
+    eq(isEvidence("sugar but free", "full of sugar but free delivery", { textRequired: "sugar free" }), false, "R4 'free' not right after the absent thing → rejected");
+    eq(isEvidence("it is not sticky", "it is sticky", { textRequired: "not sticky" }), false, "R4 sanity: quote must be verbatim");
+    eq(isEvidence("it is sticky", "honestly it is sticky", { textRequired: "not sticky" }), false, "R4 'not sticky' item, quote without 'not' → rejected");
+    eq(isEvidence("sugar free", "idhu sugar free kidaiyaadhu", { textRequired: "sugar free" }), false, "R5 toLatin 'kidaiyaadhu' after the quote → rejected");
+    eq(isEvidence("sugar free", "idhu sugar free illainga", { textRequired: "sugar free" }), false, "R5 'illainga' after the quote → rejected");
+    eq(isEvidence("NimbuFresh is no longer sugar free", "NimbuFresh is no longer sugar free", { textRequired: "Mention it's sugar free" }), false, "R6 'no longer sugar free' → rejected");
+    eq(isEvidence("no way it's sugar free", "no way it's sugar free", { textRequired: "Mention it's sugar free" }), false, "R6 'no way it's sugar free' → rejected");
+    eq(isEvidence("never claimed it's sugar free", "never claimed it's sugar free", { textRequired: "sugar free" }), false, "R6 'never claimed' → rejected");
+    eq(isEvidence("never offered a 30-day free trial", "never offered a 30-day free trial", { textRequired: "30-day free trial" }), false, "R6 'never offered a 30-day free trial' → rejected");
+    eq(isEvidence("no longer has zero sugar", "no longer has zero sugar", { textRequired: "zero sugar" }), false, "R6 'no longer has zero sugar' → rejected");
+    eq(isEvidence("no added preservatives but added sugar", "no added preservatives but added sugar", { textRequired: "No added sugar" }), false, "R6 'no' aimed at preservatives → rejected");
+    eq(isEvidence("zero added sugar", "zero added sugar", { textRequired: "No added sugar" }), true, "R6 'zero added sugar' → accepted");
+    eq(isEvidence("7 days free trial", "7 days free trial", { textRequired: "7-day free trial" }), true, "R6 '7 days free trial' for a time-limited offer → accepted");
+    eq(isEvidence("free trial for 7 days", "free trial for 7 days", { textRequired: "7-day free trial" }), true, "R6 'free trial for 7 days' → accepted");
+    eq(isEvidence("first month is free", "first month is free", { textRequired: "First month free" }), true, "R6 'first month is free' → accepted");
+    eq(isEvidence("there is no free trial for 7 days", "there is no free trial for 7 days", { textRequired: "7-day free trial" }), false, "R6 'no free trial for 7 days' → rejected");
+    {
+      const own = (text: string) => ({ id: "own", kind: "claim", textRequired: text, matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: text, segmentId: "s1", fromScript: true }) as unknown as MustSayItem;
+      const said = (text: string, speech: string) => {
+        const e = new CoverageEngine({ items: [own(text)] });
+        e.addFinal({ id: "a", text: speech, startMs: 0, endMs: 3000, isFinal: true });
+        return e.coverage.own.status;
+      };
+      eq(said("NimbuFresh is sugar free", "NimbuFresh is sugar free nahi hai"), "missing", "R4 local script tick: 'nahi' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illa"), "missing", "R4 local script tick: 'illa' after the line → no ✓");
+      eq(said("No added sugar", "this one has added sugar"), "missing", "R4 local script tick: line's own 'no' dropped → no ✓");
+      eq(said("No added sugar", "this one has no added sugar"), "said", "R4 local script tick: 'no added sugar' said → ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh is sugar free and tasty"), "said", "R4 local script tick: plain line said → ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free kidaiyaadhu"), "missing", "R5 toLatin 'kidaiyaadhu' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illainga"), "missing", "R5 polite 'illainga' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illeenga"), "missing", "R5 'illeenga' after the line → no ✓");
+      eq(said("It is sugar free", "it is not at all sugar free"), "missing", "R5 negator 3+ words before the match → no ✓");
+      eq(said("Refund within 7 days", "you won't get any refund within 7 days"), "missing", "R5 'won't get any refund' → no ✓");
+      eq(said("Works with sensitive skin", "I can't promise it works with sensitive skin"), "missing", "R5 'can't promise it works' → no ✓");
+    }
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);
@@ -391,6 +469,217 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(addTally({ calls: 1, usd: 0.1 }, { calls: -3, usd: Number.NaN, in: 5 } as never), { calls: 1, in: 5, out: 0, cacheRead: 0, cacheWrite: 0, usd: 0.1 }, "usage: bad client numbers dropped");
   const key = "k".repeat(24);
   eq([opsKeyOk(key, key), opsKeyOk("wrong", key), opsKeyOk(undefined, key), opsKeyOk("", ""), opsKeyOk("short", "short"), opsKeyOk(key, undefined)], [true, false, false, false, false, false], "ops: key must match a set, long-enough OPS_SECRET");
+// --- N1: language packs. One pack per project; packs never mix; Tanglish behaves exactly as before ---
+{
+  // a creator's own script line "Paraben free hai", ticked locally (no AI) in a project of `lang`
+  const glowLine = (speech: string, lang: MatchLang) => {
+    const own = { id: "own", kind: "talking_point", textRequired: "Paraben free hai", matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: "Paraben free hai", segmentId: "s1", fromScript: true } as unknown as MustSayItem;
+    const e = new CoverageEngine({ items: [own], lang });
+    e.addFinal({ id: "a", text: speech, startMs: 0, endMs: 3000, isFinal: true });
+    return e.coverage.own?.status ?? "missing";
+  };
+  const glow = (text: string, id: string, lang: MatchLang) => {
+    const e = new CoverageEngine({ items: GLOW_ITEMS, lang });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage[id]?.status ?? "missing";
+  };
+  eq(normalizedString("tera", [], "hi"), "tera", "N1 Hinglish: 'tera' alone is 'your', not 13");
+  eq(normalizedString("glow pandrah", [], "hi"), "glow 15", "N1 Hinglish: pandrah = 15");
+  eq(normalizedString("glow pandrah", [], "ta"), "glow pandrah", "N1 Tanglish: Hindi pandrah is just a word");
+  eq(normalizedString("glow pandrah", [], "en"), "glow pandrah", "N1 English: Hindi pandrah is just a word");
+  eq(normalizedString("nimbu irupathu", [], "hi"), "nimbu irupathu", "N1 Hinglish: Tamil irupathu is just a word");
+  eq(normalizedString("nimbu irupathu"), "nimbu 20", "N1 default (no language) is Tanglish, as before");
+  eq(normalizedString("ek sau", [], "ta"), "ek sau", "N1 Tanglish: Hindi 'ek sau' is not 100");
+  eq(normalizedString("chaar sau ninyanve rupaye", [], "hi"), "499 rupis", "N1 Hinglish price words + rupaye");
+  eq(normalizedString("rupaye", [], "ta"), "rupaye", "N1 Tanglish: Hindi currency word not mapped");
+  eq(glow("code glow pandrah use karo", "promo", "hi"), "said", "N1 Hinglish code ✓");
+  eq(glow("code glow pandrah use pannunga", "promo", "ta"), "missing", "N1 Tanglish project: a Hindi number can't tick the code");
+  eq(glow("code glow pathinanju use karo", "promo", "hi"), "missing", "N1 Hinglish project: a Tamil number can't tick the code");
+  eq(glow("code glow solah use karo", "promo", "hi"), "maybe", "N1 Hinglish wrong digits (16) → ?");
+  eq(glow("price chaar sau ninyanve hai", "price", "hi"), "said", "N1 Hinglish price with 'price' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "hi"), "said", "N1 Hinglish price cue 'keemat' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "en"), "missing", "N1 English pack: Hindi price words aren't numbers");
+  // F1: "do"/"char" are plain words alone, but numbers before sau/hazaar/lakh: ₹299 and ₹499 never tick ₹199
+  eq(normalizedString("price do sau ninyanve", [], "hi"), "price 299", "N1 Hinglish 'do sau ninyanve' = 299");
+  eq(normalizedString("char sau ninyanve", [], "hi"), "499", "N1 Hinglish 'char sau ninyanve' = 499");
+  eq(normalizedString("do lakh", [], "hi"), "200000", "N1 Hinglish 'do lakh' = 200000");
+  eq(normalizedString("main do baar bolunga", [], "hi"), "main do bar bolunga", "N1 Hinglish 'do' alone stays a word");
+  eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 a bare 'sau' after a non-number word starts no number, nor does the rest");
+  eq(normalizedString("do hundred ninety nine rupees", [], "hi"), "299 rupis", "R1 Hinglish 'do hundred ninety nine' = 299");
+  {
+    const p99 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹99", spokenForms: ["ninety nine rupees", "ninyanve rupaye"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p99, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ninety nine rupees"), "said", "R1 Hinglish ₹99 said ✓");
+    eq(price("price do hundred ninety nine rupees") === "said", false, "R1 'do hundred ninety nine rupees' (₹299) never ticks ₹99");
+    eq(price("sirf do hundred ninety nine rupees") === "said", false, "R1 'sirf do hundred ninety nine rupees' never ticks ₹99");
+    eq(price("price so sau ninyanve rupaye") === "said", false, "R1 'so sau ninyanve rupaye' never ticks ₹99");
+    eq(price("price so sau aur ninyanve rupaye") === "said", false, "R1 'so sau aur ninyanve rupaye' never ticks ₹99");
+  }
+  {
+    const p199 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹199", spokenForms: ["ek sau ninyanve"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p199, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ek sau ninyanve") , "said", "N1 Hinglish ₹199 said as 'ek sau ninyanve' ✓");
+    eq(price("price do sau ninyanve") === "said", false, "N1 Hinglish 'do sau ninyanve' (₹299) never ticks ₹199");
+    eq(price("price char sau ninyanve rupaye") === "said", false, "N1 Hinglish 'char sau ninyanve' (₹499) never ticks ₹199");
+  }
+  eq(isEvidence("sugar free", "NimbuFresh sugar free nahi hai", { textRequired: "sugar free" }), false, "N1 Hindi negator 'nahi' after the claim");
+  eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }), false, "N1 Tamil negator 'illa' after the claim");
+  // Negators are shared by every pack (review of #9): a negator can only make a ✓ harder, and a Hindi speaker who
+  // never opens the picker gets the Tanglish pack.
+  eq(glowLine("paraben free nahi hai", "ta"), "missing", "N1 Tanglish project: Hindi 'nahi' still blocks the local tick");
+  eq(glowLine("paraben free illa", "hi"), "missing", "N1 Hinglish project: Tamil 'illa' still blocks the local tick");
+  eq(glowLine("paraben free hai", "ta"), "said", "N1 the same line said plainly still ticks");
+  eq(isEvidence("sugar free", "it is not sugar free", { textRequired: "sugar free" }), false, "N1 English negators in every pack");
+  eq(defaultLang(["ta-IN", "en"]), "ta", "N1 default: Tamil browser → Tanglish");
+  eq(defaultLang(["hi-IN", "en-IN"]), "hi", "N1 default: Hindi browser → Hinglish");
+  eq(defaultLang(["en-IN"]), "ta", "N1 default: anything else stays Tanglish (pre-N1 default)");
+  eq(defaultLang(undefined), "ta", "N1 default: no browser languages → Tanglish");
+  eq(projectLang({}), "ta", "N1 a project saved before N1 stays Tanglish");
+  eq(projectLang({ language: "xx" }), "ta", "N1 an unknown language falls back to Tanglish");
+  eq([sttHint("en"), sttHint("ta"), sttHint("hi")].join(" "), "en ta-en hi-en", "N1 speech-to-text hints");
+}
+
+// --- review of #9: Tanglish prices with "oru" (one) still read; the Hinglish "so sau" guard stays Hinglish-only ---
+eq(normalizedString("oru aayiram rooba", [], "ta"), "oru 1000 rupis", "N1 Tanglish 'oru aayiram rooba' = 1000 (the R1 guard is Hinglish-only)");
+eq(normalizedString("oru lakh", [], "ta"), "oru 100000", "N1 Tanglish 'oru lakh' = 100000");
+eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 Hinglish 'so sau ninyanve' still makes no number");
+eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items: [], beats: [], takes: [], confusions: [{ heard: "glow lap", canonical: "GlowLab", taught: true }] }).confusions[0].taught, true, "N3 the server copy keeps taught on a confusion row");
+
+// --- N2: "What OnCue is listening for" + "add how I say it" (digits must match, digit for digit) ---
+{
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  const promoHi = listeningFor(g("promo"), "hi");
+  eq(promoHi.active.includes("glow pandrah") && promoHi.unused.join() === "glow pathinanju", true, "N2 Hinglish lists glow pandrah; the Tamil form is listed as not used");
+  eq(listeningFor(g("promo"), "ta").unused, ["glow pandrah"], "N2 Tanglish: the Hindi form is not used");
+  eq(listeningFor(g("price"), "hi").unused, [], "N2 Hinglish: every price form is read as 499");
+  eq(checkSpokenForm(g("promo"), "glow fifty", "hi")?.includes("digit for digit"), true, "N2 'glow fifty' can't be added for GLOW15");
+  eq(checkSpokenForm(g("promo"), "glow", "hi") !== null, true, "N2 a code form with no number can't be added");
+  eq(checkSpokenForm(g("promo"), "free fifteen", "hi") !== null, true, "N2 a code form must keep the code's letters");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "hi"), null, "N2 'glo pandrah' (15) can be added");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "ta") !== null, true, "N2 the same form is refused in Tanglish (no 15 in it)");
+  eq(checkSpokenForm(g("price"), "paanch sau", "hi") !== null, true, "N2 wrong price can't be added");
+  eq(checkSpokenForm(g("brand"), "glow lab 2", "hi") !== null, true, "N2 a name form can't add a number");
+  eq(checkSpokenForm(g("brand"), "glo lab", "hi"), null, "N2 a name form can be added");
+  eq(checkSpokenForm(g("brand"), "glossier", "hi") !== null, true, "N2 a name form must still sound like the name (another brand is refused)");
+  eq(checkSpokenForm(g("brand"), "Glow Lab", "hi") !== null, true, "N2 a form OnCue already has is refused");
+  // an added form ticks a later take, still digit for digit
+  const withForm = GLOW_ITEMS.map((i) => (i.id === "promo" ? { ...i, spokenForms: [...i.spokenForms, "glo pandrah"] } : i));
+  const run2 = (text: string) => {
+    const e = new CoverageEngine({ items: withForm, lang: "hi" });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage["promo"].status;
+  };
+  eq(run2("code glo pandrah use karo"), "said", "N2 added form ticks");
+  eq(run2("code glo solah use karo"), "maybe", "N2 added form with other digits stays ?");
+}
+
+// --- N3: "I said it" teaches a mishearing for LATER takes only; never codes, prices, links or numbers ---
+{
+  const take = (items: typeof GLOW_ITEMS, confusions: { heard: string; canonical: string }[], text: string) => {
+    const e = new CoverageEngine({ items, lang: "hi", confusions });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage;
+  };
+  const said = "Is video ko glow lap ne sponsor kiya hai. Code glow solah use karo. Link glow lap dot example slash meeru.";
+  const cov1 = take(GLOW_ITEMS, [], said);
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  eq(cov1["brand"].status, "maybe", "N3 take 1: 'glow lap' → ?");
+  const t = teachSuggestion(g("brand"), cov1["brand"], "hi");
+  eq(t, { heard: "glow lap", canonical: "GlowLab" }, "N3 offers heard: glow lap → GlowLab");
+  eq(teachSuggestion(g("promo"), cov1["promo"], "hi"), null, "N3 never for a code (glow solah)");
+  eq(teachSuggestion(g("url"), cov1["url"], "hi"), null, "N3 never for a link");
+  eq(teachSuggestion(g("price"), { itemId: "price", status: "maybe", heard: "char sau", source: "exact" }, "hi"), null, "N3 never for a price");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow lab 15", source: "exact" }, "hi"), null, "N3 never when a number was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow pandrah", source: "exact" }, "hi"), null, "N3 never when a number word was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "hello there", source: "exact" }, "hi"), null, "N3 never for an unrelated phrase");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [{ heard: "glow lap", canonical: "GlowLab" }]), null, "N3 not offered twice");
+  eq(teachSuggestion(g("disclosure"), { itemId: "disclosure", status: "maybe", heard: "glow lap ne sponsor", source: "live_judge" }, "hi"), null, "N3 never for a meaning line");
+  eq(teachSuggestion(g("brand"), { ...cov1["brand"], status: "said" }, "hi"), null, "N3 only on a ? line");
+  const before: Project = {
+    id: "p", title: "t", createdAt: "", items: GLOW_ITEMS, beats: [], confusions: [], language: "hi",
+    takes: [{ id: "t1", projectId: "p", idx: 1, startedAt: "", segments: [], coverage: cov1 }],
+  };
+  const snapshot = JSON.stringify(before.takes);
+  const after = applyTeach(before, t!);
+  eq(JSON.stringify(after.takes), snapshot, "N3 the take already shot is unchanged (still ?)");
+  eq(after.takes[0].coverage["brand"].status, "maybe", "N3 take 1 keeps its ?");
+  eq(after.confusions, [{ heard: "glow lap", canonical: "GlowLab", taught: true }], "N3 adds one project confusion");
+  eq(applyTeach(after, t!).confusions.length, 1, "N3 confirming twice adds it once");
+  const cov2 = take(GLOW_ITEMS, after.confusions, said);
+  eq(cov2["brand"].status, "said", "N3 take 2: 'glow lap' now → ✓");
+  eq(cov2["brand"].evidenceQuote, "glow lap", "N3 take 2: evidence is still the verbatim words heard");
+  eq(cov2["promo"].status, "maybe", "N3 take 2: the code with wrong digits is still ?");
+  eq(cov2["url"].status, "maybe", "N3 take 2: the link one letter off is still ?");
+  // F2: a taught name never loosens a code or link that contains it
+  const linkOnly = "Link glow lap dot example slash meera.";
+  eq(take(GLOW_ITEMS, [], linkOnly)["url"].status, "maybe", "N3 untaught: link heard as 'glow lap ...' → ?");
+  eq(take(GLOW_ITEMS, after.confusions, linkOnly)["url"].status, "maybe", "N3 taught 'glow lap': the otherwise-right link is still ?");
+  const glowLab15 = [...GLOW_ITEMS.filter((i) => i.id !== "promo"), { ...g("promo"), textRequired: "GLOWLAB15", spokenForms: ["glowlab fifteen", "glow lab fifteen"] }];
+  eq(take(glowLab15, [], "code glow lap fifteen")["promo"].status, "maybe", "N3 untaught: code 'glow lap fifteen' → ?");
+  eq(take(glowLab15, after.confusions, "code glow lap fifteen")["promo"].status, "maybe", "N3 taught 'glow lap': code GLOWLAB15 is still ?");
+  const lapItems = GLOW_ITEMS.map((i) => (i.id === "url" ? { ...i, spokenForms: [...i.spokenForms, "glow lap dot example slash meera"] } : i));
+  eq(teachSuggestion(lapItems.find((i) => i.id === "brand")!, cov1["brand"], "hi", [], lapItems), null, "N3 never teaches words that are part of another line's form");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [], GLOW_ITEMS), t, "N3 still offered when no other line uses the words");
+  const kt = keytermsFor(GLOW_ITEMS, after.confusions);
+  eq(kt.filter((k) => k.toLowerCase() === "glowlab").length, 1, "N3 GlowLab is a keyterm (once)");
+  eq(keytermsFor(DEMO_ITEMS, DEMO_CONFUSIONS), keytermsFor(DEMO_ITEMS), "N3 hand-made rows (demo nimbo → nimbu) add no keyterms");
+  eq(keytermsFor(GLOW_ITEMS, [{ heard: "glo lab", canonical: "Glow Labs Pro", taught: true }]).includes("Glow Labs Pro"), true, "N3 a taught canonical is sent as a keyterm");
+
+}
+
+// --- no full-take check: a live-only ✓ on a BRAND bullet of the script (fromScript: false, script-style id)
+// becomes ?, like any brand line; the creator's own point keeps its ✓ ---
+{
+  const mk = (id: string, fromScript: boolean): MustSayItem =>
+    ({ id, kind: "talking_point", textRequired: id, matchMode: "semantic", required: true, fromScript, spokenForms: [], aliases: [], sourceQuote: id }) as MustSayItem;
+  const items = [mk("s3-p1", false), mk("s1-p1", true)];
+  const said = { status: "said", source: "live_judge", evidenceQuote: "x" } as const;
+  const cov = markUnconfirmed(items, [], { "s3-p1": { ...said }, "s1-p1": { ...said } } as unknown as Coverage);
+  eq([cov["s3-p1"].status, cov["s1-p1"].status], ["maybe", "said"], "unconfirmed: script BRAND bullet → ?, own point keeps ✓");
+}
+
+// --- a judge ✓ whose quote fails only the negation rules → ? with what was heard (never ✓, never a silent ✗) ---
+{
+  const judged = (text: string, itemId: string, quote: string) => {
+    const e = new CoverageEngine({ items: DEMO_ITEMS });
+    e.addFinal({ id: "a", text, startMs: 0, endMs: 3000, isFinal: true });
+    e.applyJudge({ covered: [{ itemId, evidenceQuote: quote, confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+    return e.coverage[itemId] ?? { status: "missing" };
+  };
+  const idiom = judged("don't forget the link in description", "cta", "don't forget the link in description");
+  eq([idiom.status, idiom.heard], ["maybe", "don't forget the link in description"], "negated quote: idiom 'don't forget the link' → ? with what was heard");
+  eq(judged("NimbuFresh is not sugar-free at all", "sugarfree", "NimbuFresh is not sugar-free").status, "maybe", "negated quote: real denial → ?, not ✓");
+  const e = new CoverageEngine({ items: DEMO_ITEMS });
+  e.addFinal({ id: "a", text: "the link in description, don't forget the link in description", startMs: 0, endMs: 3000, isFinal: true });
+  e.applyJudge({ covered: [{ itemId: "cta", evidenceQuote: "the link in description", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+  e.applyJudge({ covered: [{ itemId: "cta", evidenceQuote: "don't forget the link in description", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+  eq(e.coverage["cta"].status, "said", "negated quote: never lowers a ✓ earned with a clean quote");
+  const f = new CoverageEngine({ items: DEMO_ITEMS });
+  f.addFinal({ id: "a", text: "no joke, link in description", startMs: 0, endMs: 3000, isFinal: true });
+  f.applyFinal([{ itemId: "cta", status: "said", evidenceQuote: "no joke, link in description" }]);
+  eq(f.coverage["cta"]?.status, "maybe", "negated quote: final pass ✓ with a negated quote → ?");
+}
+
+// --- Tanglish/Hinglish "there's no X" states an "X-free" claim; "X free illa" still denies it ---
+{
+  const SF = { textRequired: 'NimbuFresh is "sugar-free" and has "electrolytes for summer heat"', short: "Sugar-free + electrolytes" };
+  const ev = (q: string, it: { textRequired: string; short?: string } = SF, t = q) => isEvidence(q, t, it);
+  eq(ev("NimbuFresh la sugar illa, zero sugar, and electrolytes irukku for the summer heat"), true, "post-negator: 'sugar illa' states sugar-free → accepted");
+  eq(ev("konjam kooda sakkarai illa, and sweat la poga koodiya salts"), true, "post-negator: 'konjam kooda sakkarai illa' → accepted");
+  eq(ev("இதுல சக்கரை கொஞ்சம் கூட இல்ல, எலெக்ட்ரோலைட்ஸ் இருக்கு"), true, "post-negator: Tamil script 'சக்கரை கொஞ்சம் கூட இல்ல' → accepted");
+  eq(ev("இதுல சக்கரை ஃப்ரீ இல்ல"), false, "post-negator: Tamil script 'sugar free illa' → rejected");
+  eq(ev("sugar illa but electrolytes illa"), false, "post-negator: 'electrolytes illa' on the positive half → rejected");
+  eq(ev("electrolytes illa", SF, "NimbuFresh electrolytes illa"), false, "post-negator: 'electrolytes illa' alone → rejected");
+  const W = { textRequired: "My coach said water alone isn't enough, you need salts too", short: "My coach said water" };
+  eq(ev("my coach told me drink water. Or water is not enough.", W), true, "not-family: 'is not enough' restates the line's own 'isn't enough' → accepted");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

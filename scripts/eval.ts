@@ -17,6 +17,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { CoverageEngine, type JudgeRequest } from "../lib/match/engine";
 import { DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_SCRIPT } from "../lib/demo";
 import { CHAI_ITEMS } from "../lib/chai";
+import { GLOW_ITEMS } from "../lib/glow";
+import type { MatchLang } from "../lib/match/lang";
 import { parseScript } from "../lib/script/parse";
 import type { MustSayItem } from "../lib/types";
 import { isVerbatim } from "../lib/match/transcript";
@@ -30,7 +32,8 @@ const args = new Set(process.argv.slice(2));
 const NO_LLM = args.has("--no-llm");
 const REAL_ONLY = args.has("--real-only");
 
-type Clip = { id: string; title: string; segments: string[]; brief?: "chai" };
+/** brief: which checklist (default NimbuFresh). lang: the project's language pack (N1; default Tanglish, as before N1). */
+type Clip = { id: string; title: string; segments: string[]; brief?: "chai" | "glow"; lang?: MatchLang };
 const clips: Clip[] = JSON.parse(readFileSync("fixtures/clips.json", "utf8")).clips;
 const expected = JSON.parse(readFileSync("fixtures/expected.json", "utf8")) as {
   clips: Record<string, Record<string, string>>;
@@ -157,8 +160,8 @@ async function main() {
     const segs = simulatedSegments(clip.segments);
     const src = "sim";
 
-    const clipItems = clip.brief === "chai" ? CHAI_ITEMS : DEMO_ITEMS;
-    const engine = new CoverageEngine({ items: clipItems, judge, confusions: clip.brief === "chai" ? [] : DEMO_CONFUSIONS });
+    const clipItems = clip.brief === "chai" ? CHAI_ITEMS : clip.brief === "glow" ? GLOW_ITEMS : DEMO_ITEMS;
+    const engine = new CoverageEngine({ items: clipItems, judge, confusions: clip.brief ? [] : DEMO_CONFUSIONS, lang: clip.lang ?? "ta" });
     // Simulated streaming: finals arrive at their end time; judge runs on each final
     // when ≥ 4 s since the last call (same cadence rule as the app, in audio time).
     let lastJudgeAudioMs = -Infinity;
@@ -234,7 +237,7 @@ async function main() {
         failures.push(`  ${clip.id} ${item.id}: got ${got}, want ${want}${c?.evidenceQuote ? ` — "${c.evidenceQuote}"` : ""}${c?.reason ? ` [${c.reason}]` : ""}`);
       }
     }
-    console.log(`${clip.id} [${src}] ${clip.title}\n     ${row.join("  ")}`);
+    console.log(`${clip.id} [${src}${clip.lang && clip.lang !== "ta" ? ` ${clip.lang}` : ""}] ${clip.title}\n     ${row.join("  ")}`);
   }
 
   // ---------- Real recorded sessions, script mode (fixtures/real) ----------

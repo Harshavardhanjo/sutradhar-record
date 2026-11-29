@@ -49,7 +49,12 @@ Rules:
 - category: the brand's category. videoLengthMinutes: from the brief if stated. asksSpokenDisclosure: true if the brief asks the creator to SAY a sponsorship disclosure.
 ${DATA_RULE}`;
 
-export const briefUser = (brief: string) => `Brand brief:\n<brief>\n${esc(brief)}\n</brief>`;
+/** N1: the creator's language goes in the user message (the cached system prompt stays the same). Tanglish adds nothing. */
+const BRIEF_LANG_NOTE: Record<string, string> = {
+  hi: "\n\nThis creator speaks Hinglish (Hindi + English), not Tamil. Write spokenForms with English or Hindi number words in Latin script (e.g. \"pandrah\" = 15, \"ek sau ninyanve\" = 199), never Tamil number words.",
+  en: "\n\nThis creator speaks English. Write spokenForms with English number words only, never Tamil or Hindi number words.",
+};
+export const briefUser = (brief: string, lang?: string) => `Brand brief:\n<brief>\n${esc(brief)}\n</brief>${BRIEF_LANG_NOTE[lang ?? ""] ?? ""}`;
 
 // ---------- Live semantic judge (SPEC §5.5) ----------
 

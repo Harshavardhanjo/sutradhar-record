@@ -353,3 +353,124 @@ User: "homepage is shit. so is the color pallete… make the overall ui/ux bette
 - **The judge's own shoot:** `/try` (the funny brief, their plan as cue cards, a dare to fumble the code once) → the record screen opens straight on part 1 (`?part=`) → part takes with verdicts → after the last part, **"See how your shoot went"** → `/p/[id]/report`: points said in their own words, brand lines exact, slips caught before they packed up, typical time to a tick; "How the AI helped you" (cues/openers written beforehand, live ticks on device vs AI with quotes, each slip and how it was fixed, overruns); each part's kept take with its video, timestamps and their exact words. "Try it with your voice" everywhere now goes to `/try`.
 - **Ops issue found while testing:** the Anthropic account ran out of credit ("Your credit balance is too low"), so every AI call fails, on the live site too. The record screen now says so when it happens ("The AI check is offline… codes, links, names and close matches still tick"). Needs a top-up by the account owner.
 - **Display font changed to Bricolage Grotesque (29 Nov 2026).** User: "the letter spacing is so weird". Lexend Mega (the skill's neubrutalist pick) is an extra-wide face with very loose built-in spacing; headings broke into short stacked lines and read badly. Bricolage Grotesque keeps the chunky, quirky feel with normal spacing (weight 800, -0.02em). Hero headline re-sized for it (one line per sentence from 375 px to wide desktop).
+
+## Editor markers: footage frame rate (29 Nov 2026, review finding F1 on PR #7)
+The Resolve EDL and Premiere XML markers were always timed at 30 fps non-drop-frame. Phone video is often 29.97, so a marker at 10 min would land about 18 frames (0.6 s) late, and 24/25/60 fps footage would drift more.
+- **Picker:** the marker download now has a frame-rate select (24 / 25 / 29.97 / 30 / 60, default 30). It isn't remembered between visits; the default stays 30 so the golden files don't change.
+- **29.97 = NTSC drop-frame.** Frames run at 30000/1001 a second. Timecode is SMPTE drop-frame: labels ;00 and ;01 are skipped at each minute except every tenth (1 h = 107,892 frames). The EDL says `FCM: DROP FRAME` and uses `;` before the frames (`01:00:59;28`); the Resolve timeline start is read as 01:00:00;00. The xmeml uses `<timebase>30</timebase><ntsc>TRUE</ntsc>` and a `DF` timecode display, per the FCP7 XML format (timebase is the whole-number rate, ntsc marks the 1000/1001 rates). Marker `<in>/<out>` are real frame counts.
+- **24 and 60 are true 24/60**, not 23.976/59.94 (the code would handle those, with no drop-frame for 23.976, but the picker doesn't offer them).
+- **Not verified:** no real import into Resolve or Premiere was possible here; the strings are unit-tested against hand-worked SMPTE values (`lib/editorExport.test.ts`). Variable-frame-rate phone video still drifts a little whatever is picked.
+
+## Review fixes and team product calls (29 Nov 2026)
+Teammate Divyansh (GitHub DB00708) had four read-only reviews done of `main` at 389db4d: accuracy, latency, cost and all issues. They found 26 issues plus the accuracy, latency and cost findings. The fixes land as four PRs into `neubrutal`. Each PR owns a separate set of files, so they don't conflict:
+- **PR A #2:** spend caps and API hardening (cost F1–F11, L4, L7, L9).
+- **PR B:** matcher accuracy and eval (accuracy S1–S3, M1, L5, L6, M9).
+- **PR C:** recording reliability and latency (H3, latency 1–9, M3, M7, L1, L10–L12).
+- **PR D #1:** data, privacy and docs (H1, H2, M3 copy, M5, M6, M8, L2, L3, L8, L13, L14).
+
+Divyansh asked us to make the product calls instead of leaving them as questions, so Harsha only has to review. Each call, and why:
+- **H2, transcript sync:** sync stays on by default, because share pages and `scripts/recent-takes.ts` need it. The privacy copy now says what leaves the device. Each project has a "Keep this project on this device only" switch on the Checklist page.
+- **M7, ticks from interim text:** provisional ticks get an outline "hearing" style, and the prompter moves on only after confirmed ticks. A solid ✓ that can disappear breaks "never falsely say done". The fast feel stays.
+- **M4, judges sharing one venue IP:** per-IP limits raised (llm 60/min, stt 120/h, final 6/min in its own bucket). The daily budget is the real spend cap now.
+- **M5, anyone with a project id could overwrite it:** a per-browser write key, enforced once the migration runs. The app works before and after.
+- **M6, forgeable proof page:** it's labelled "Self-reported by the creator" now. Server-signed proof is parked (see `docs/NEXT_FEATURES.md`).
+- **M2, language:** a language picker gets built (feature N1) instead of asking. Tamil browsers still default to Tanglish, so the demo doesn't change.
+
+**Left for Harsha:** run `npm run db:migrate` once after merging. It applies `0002_daily_spend.sql` (the global budget counter) and `0003_write_key.sql` (the write key). Both are idempotent, and both features fail open without them. Also set provider spend caps in the Anthropic, Deepgram, Vercel and Supabase dashboards (`docs/HACKATHON.md`).
+
+**What's next:** seven features in three PRs (E, F, G), built on top of the fix PRs. What and why: `docs/NEXT_FEATURES.md`.
+
+
+## Spend caps and API hardening (29 Nov 2026, PR A #2)
+Paid routes validate their bodies with zod and cap each free-text field: oversized → 413, malformed → 400. Display text is clipped rather than rejected, so a live take never fails on a long heading.
+- `max_tokens`: brief 3000, plan 2000, final `min(3000, 1000 + 50 × items)`.
+- `final` has its own 6/min/IP bucket. `llm` is 60/min and `stt` 120/h per IP (M4).
+- **Daily budget** (`lib/budget.ts`, `DAILY_BUDGET_USD`, default $25): counts estimated $ per LLM call and per STT mint, and returns "Demo is busy" when it's over. It's per-instance, plus a global Supabase counter (`0002_daily_spend.sql`) that fails open until the migration runs.
+- Each LLM call logs one JSON line: route, model, tokens including cache, IP hash, ms, estimated $.
+- The judge's system prompt is a cache breakpoint. Measured in the eval run: 77 of 78 judge calls hit the cache (prefix ≈ 1,149 tokens; Haiku 5.5's minimum is 512).
+- The final pass skips items already said live, but still asks for the brand segment.
+- `req.signal` cancels the provider call when the browser aborts. Server timeouts: judge 3.5 s, final 6 s, no SDK retries.
+- Deepgram's temp-key fallback is off unless `DEEPGRAM_KEY_FALLBACK=1` (the bearer grant is verified, 28 Nov).
+- VoiceInput stops after 2 minutes. The SEBI helper item is semantic.
+
+
+## Data, privacy and docs fixes (29 Nov 2026, PR D #1)
+- **Delete take deletes the server copies too.** `DELETE /api/takes/[id]` removes the take, its pickups, the reports made from it and their snippet files. Reports now store `takeId`; older ones are matched on take number + duration. A sync also purges server takes missing from the client snapshot, because the device holds the primary copy.
+- **Safer sync:** child rows use stable ids (a UUID-v5 layout over sha1 of project id, kind and item id). They're upserted, then the project's other rows are deleted. There's no transaction or RPC, because that would need a migration. The client runs one sync at a time.
+- `/api/share` saves only the projects row (needed for the foreign key), never the part-filtered project.
+- Snippets must be RIFF/WAVE PCM with only fmt and data chunks, ≤ 5.5 s.
+- **Share page cache:** the share page reads the DB through `unstable_cache`, tagged `share:<slug>`, with `revalidateTag` on delete. This follows the Next 16 docs; Cache Components stay off.
+- **Sync stays on by default.** The "Keep this project on this device only" switch stops sync and deletes the synced copy. Proof pages already shared stay live. The privacy copy says the brief and transcripts are saved on the server and checked by Anthropic.
+- **Per-browser write key:** sent as `x-oncue-write-key`, stored as a SHA-256 in `projects.write_key_hash` (`0003_write_key.sql`). The first writer claims the project; others get a 403. It's enforced only when the column exists.
+- The proof page is labelled "Self-reported by the creator".
+
+## Matcher accuracy fixes (29 Nov 2026, PR B #5)
+
+A ✓ now needs more than the right characters. Fixes accuracy review items S1-1 to S3-5.
+
+1. Bullets under BRAND are strict brand lines (`fromScript: false`). They never get a local word-overlap ✓.
+2. Your own points refuse a local ✓ when a negator (not, no, never, illa, nahi, without, zero…) is in or just before the matched words.
+3. A line that names a code, link or price stays ? until that item is ✓.
+4. A word + number code needs a cue word (code, coupon, promo, use, apply; Tamil kodu, yoos) within ±4 tokens. The exception: the ASR wrote it as one word or spelled it. Otherwise ?.
+5. Link domain and path parts must match exactly.
+6. Digits split by a pause are ?.
+7. Every judge and final-pass ✓/⚠ goes through `isEvidence`: word-bounded verbatim; ≥2 content words for brand lines (1 for own points and forbidden phrases); overlap with the item; no negator before it (or a Tamil/Hindi negator right after).
+8. The final pass can move a deterministic ⚠ to ?, never to ✗.
+9. Ambiguous number words (ek, tera, saath, onnu, das…) count only next to a same-language number. No cross-language merges. "paathu" is not 10.
+10. Bare prices need a price word.
+11. No global confusion table. Brand rows live in the brand's project.
+12. Prompt text is escaped and marked as data.
+
+The eval gained 16 near-miss and negative clips. Semantic false ✓ and forbidden false ⚠ are hard targets. Every number from the eval is simulated ASR, not real audio.
+
+**Taken by us, open to Harsha's veto:** strict BRAND bullets; the code cue trade-off (a few true codes become ? instead of ✓); seeding `DEMO_CONFUSIONS` in the demo projects; showing negated forbidden phrases live; dropping das/saath as bare numbers. **Still open:** S2-5, S2-3, M9.
+
+**Cross-PR follow-ups (land in the combined branch):** `services.ts` uses `own: i.fromScript ?? /^s\d+-/.test(i.id)` (not `!!i.fromScript ||`), so an explicit `fromScript: false` stays strict; `local.ts` seeds `confusions: DEMO_CONFUSIONS.map((c) => ({ ...c }))` in `newDemoProject` and `newDemoScriptProject`.
+
+## Recording reliability and latency (29 Nov 2026, PR C #3)
+
+- **STT pre-connects on the setup screen:** token plus Deepgram socket, KeepAlive every 3.5 s, re-opened every 50 s or when the tab becomes visible if it died.
+- **Record starts at once:** the PCM worklet starts and queues up to 60 s of audio until the socket opens. Each socket's times are offset by its first chunk index.
+- **Fallbacks:** token or socket failure → Web Speech. An abnormal close → one re-mint and reconnect, then Web Speech.
+- **Keyterms** = every spoken exact item in the project (all parts).
+- **Final pass** starts when STT stops, in parallel with the media save. The take is saved at Stop and patched afterwards. Client cap 10 s. If the final pass fails, a brand ✓ from `live_judge` or `script_match` becomes ? "Heard live, but the full-take check didn't finish" (we chose ? over an "unconfirmed" badge: never falsely say done).
+- **Provisional ✓** is drawn as a dashed "hearing ✓". The prompter auto-advances only on confirmed ticks (M7).
+- Client judge abort: 4 s.
+- **MediaPipe** (Apache-2.0) loads after the STT pre-connect and runs at 1 Hz while live. The wasm binaries (~15 MB) are not committed: a pre-build script copies them from `node_modules/@mediapipe/tasks-vision/wasm`. Only the small BlazeFace model is committed. The CDN stays as fallback.
+- **Warm-up:** OPTIONS requests to `/api/stt-token`, `/api/judge` and `/api/final` on mount.
+- **Storage:** warn under 100 MB free. A failed media save sets `hasVideo`/`hasAudio` to false and shows a message.
+- **Low-power devices (L10):** keep the video, drop live ticks.
+
+## 29 Nov 2026: PR E, works for any creator (N1–N3) (#9)
+- **Language packs (N1).** A project has one language: English, Tanglish (default) or Hinglish (`lib/match/lang.ts`). It sets the Deepgram hints (`en`, `ta-en` → `language=multi&language_hint=ta&language_hint=en`, `hi-en` → `language_hint=hi&language_hint=en`; the hi/en hints were verified to return 101 on 28 Nov) and loads only that language's number words, negators, code/price cue words and currency words. English is in every pack; Tamil and Hindi never load together. No language = Tanglish, so old projects and demos are unchanged (no-LLM eval output for clips 01–26 byte-identical, measured).
+- New projects default from the browser: Tamil → Tanglish, Hindi → Hinglish, else Tanglish. Stored on the device only (no DB column yet).
+- Brief extraction: the language goes in the user message (system prompt and cache unchanged); spoken forms are digit-checked in the project's pack.
+- **Listening-for (N2).** The checklist shows the forms the matcher uses in this language and the ones it can't. An added form must say the line's digits exactly in that language; code/link forms must keep their letters; names can't gain a number.
+- **I said it (N3).** On a ? brand/product line from the word matcher, the creator can confirm "heard: X → Y". It adds a `taught` row to the project's confusions (and its canonical to the keyterms). The take already shot never changes. Never for codes, prices, links, meaning lines, or any heard number.
+- Eval: 10 Hinglish clips (27–36, GlowLab, simulated ASR). Known gap, not fixed here: the word matcher's forbidden check ignores negators (clip 36 is LLM-only).
+
+## 29 Nov 2026: PR F (N4 kept take + editor markers, N5 part-mode nudge) (#7)
+- Keep this take: the take log sets `keep` on one main take per part (lib/takes.ts keepTake). Same field the record screen writes; it syncs with the take.
+- Editor markers per part, timed on the kept take (latest take when none is kept): Resolve marker EDL (`|C:ResolveColorX |M:name — note |D:frames`, start 01:00:00:00) and Premiere FCP7 XML (xmeml v4 sequence markers, point markers out=-1). 30 fps non-drop. Built in lib/editorExport.ts, golden-tested in lib/editorExport.test.ts.
+- Verified: Resolve's import path (Timelines → Import → Timeline Markers from EDL) and the marker line shape, from third-party examples (chapterize README, solace gist), not from Blackmagic's manual (PDF too large to fetch). Premiere sequence-marker import from FCP XML: Adobe staff answer, Oct 2024. Not yet tested by importing into either app.
+- Markers never upgrade a status: ? stays CHECK, lines with no time (missing, or pickup only) go into the PART marker's note.
+- Part-mode off-script nudge: 15 s without a new ✓ in the part (and points left) → amber strip "Back to: <next point>". Whole-video mode keeps 20 s. Both use lib/offscript.ts.
+
+## 29 Nov 2026: PR G, measure it (N6 /ops, N7 real-audio clips) (#8)
+- **Tokens per take ride in `take.timing`** (`judgeUsage`, `finalUsage`, `finalMs`, final-pass ticks). `/api/judge` and `/api/final` return the `logCall` tally as `usage`, and the record page sums it. Why: production only logged tokens to stdout, and a new table needs a migration. Client-reported, so bad values are dropped. The `daily_spend` counter stays the server-side truth.
+- **`/ops?key=<OPS_SECRET>`.** Constant-time check, at least 16 characters, 404 on a missing or wrong key. Numbers only, takes numbered 1..N. It selects `started_at, coverage->timing` and never the transcript. Newest 500 takes, `unstable_cache` for 60 s. Ticks: local = exact/script_match/pickup/provisional, AI = live_judge, final = final_pass. Taps are left out.
+- **Final-pass words→✓** = take end + final round trip − end of the words.
+- **Real-audio clips:** `?capture=1` in `next dev` saves the live 16 kHz PCM as WAV plus a label JSON (consent, speaker alias, human label per line, no transcript) under `fixtures/audio/`. This is gitignored except `consented/`, which a person moves files into by hand. Compiled out of production builds, and `/api/dev/capture` 404s there.
+- **`npm run eval`** reports real audio (captured takes and SPEC §10 recordings) in its own section, through Deepgram nova-3 pre-recorded (`language=multi`, no `language_hint` because it isn't verified for pre-recorded). A false ✓ or false ⚠ on real audio fails the eval; recall is reported only. The simulated section no longer swaps in audio.
+
+## Feature PRs: merge order (29 Nov 2026)
+
+E (#9), F (#7) and G (#8) were built in parallel, each on top of #6. Each one passes its checks alone. Together they conflict in a few shared files: `scripts/selftest.ts` (each appends checks), `app/p/[project]/takes/[take]/page.tsx` (E and F) and `app/p/[project]/record/page.tsx` (small hunks in all three). Merge them in the order E, F, G, and rebase each later PR after the one before it merges. The conflicts are appends, so they're kept side by side.
+
+## 30 Nov 2026: review fixes merged with #6 (owner: "merge those instead of holding 3 and 6… you make the fixes and merge")
+- **Stop saves the cautious take first.** The take saved at Stop has placement and `markUnconfirmed` applied, as if the full-take check failed; the check's result upgrades it. Why: a tab closed or killed in the ~10 s before the check lands left a live-only brand ✓ saved for good (CLAUDE.md: never falsely say done). The screen still shows the live states with "Double-checking…", and the leave-page warning stays on until the check lands.
+- **`markUnconfirmed` uses `fromScript ??`,** the same rule as `services.ts`: a BRAND bullet parsed from the script keeps no live-only ✓ when the check fails.
+- **No STT left open after Stop:** a Deepgram socket that opens or reconnects after `stop()` is closed; a delegate that finishes starting after stop is stopped; the pre-connect is disposed if mic capture fails.
+- **Idle pre-connect closes after 2 minutes untouched** (any tap or key re-opens it). Verified on 30 Nov in Deepgram's docs: a socket with no audio or KeepAlive closes after 10 s (docs/audio-keep-alive), and pay-as-you-go streaming is up to 150 concurrent requests per project (reference/api-rate-limits). The docs don't say whether idle KeepAlive time is billed, so an abandoned setup tab shouldn't hold a stream.
+- **A judge quote that fails only a negation rule shows ?, not ✗,** with the quote and "there's a 'not' or 'no' near it. Check it." Idioms like "don't forget to check the link", "not gonna lie", "no joke", "bhoolna nahi" were silently dropped, so good lines stayed ✗. `isEvidence` is unchanged, so nothing new reaches ✓; a ✓ already earned is never lowered; forbidden items keep the strict rule.
+- Left as follow-ups (posted on the PRs): `DAILY_CALL_CAP` gating the free webspeech path, judge per-IP limit for venue Wi-Fi, SEBI helper digits, bare Hindi/Tamil number words in codes, write-key claim race.

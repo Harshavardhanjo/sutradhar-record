@@ -253,13 +253,24 @@ export class SttPrewarm {
     return out;
   }
 
+  /**
+   * Close the idle socket but stay usable: the next prepare() opens a fresh one. The record page calls this
+   * when the setup screen has sat untouched for a while, so an abandoned tab doesn't hold a Deepgram stream
+   * open (Deepgram's docs don't say whether idle KeepAlive time is billed; streams count toward the
+   * project's concurrency limit either way).
+   */
+  idle() {
+    clearInterval(this.ka);
+    const ws = this.ws;
+    this.ws = undefined;
+    try {
+      ws?.close(1000);
+    } catch {}
+  }
+
   dispose() {
     this.disposed = true;
-    clearInterval(this.ka);
-    try {
-      this.ws?.close(1000);
-    } catch {}
-    this.ws = undefined;
+    this.idle();
   }
 }
 
@@ -281,6 +292,8 @@ class LiveSession extends Base implements SttSession {
   private connecting?: Promise<void>;
   private reconnected = false;
   private stopping = false;
+  /** stop() has returned: nothing may open a socket or start a delegate after this */
+  private stopped = false;
   private delegate?: SttSession;
   private delegateOffset = 0;
   private stream?: MediaStream;
@@ -304,16 +317,23 @@ class LiveSession extends Base implements SttSession {
     // L11: a real t=0 even if no audio chunk ever arrives; refined on the first chunk.
     this.startedAt = performance.now();
     if (process.env.NODE_ENV !== "production") captureReset(); // N7: dev-only clip capture, compiled out of production builds
-    await this.cap.start(stream, (pcm, level) => {
-      if (process.env.NODE_ENV !== "production") capturePush(pcm);
-      if (!this.gotChunk) {
-        this.gotChunk = true;
-        // Deepgram's t=0 is the first sample of the first chunk, captured one chunk before it arrives.
-        this.startedAt = performance.now() - CHUNK_MS;
-      }
-      this.emitLevel(level);
-      this.push(pcm);
-    });
+    try {
+      await this.cap.start(stream, (pcm, level) => {
+        if (process.env.NODE_ENV !== "production") capturePush(pcm);
+        if (!this.gotChunk) {
+          this.gotChunk = true;
+          // Deepgram's t=0 is the first sample of the first chunk, captured one chunk before it arrives.
+          this.startedAt = performance.now() - CHUNK_MS;
+        }
+        this.emitLevel(level);
+        this.push(pcm);
+      });
+    } catch (e) {
+      // The record page handed us the pre-connect; nobody else will close its socket now.
+      this.warm?.dispose();
+      this.warm = undefined;
+      throw e;
+    }
     this.connecting = this.connect().finally(() => (this.connecting = undefined));
   }
 
@@ -351,6 +371,8 @@ class LiveSession extends Base implements SttSession {
         }
         return this.attach(ws);
       }
+      // Review F3: stop() may have run while the token was in flight; don't start a session nobody will stop.
+      if (this.stopping) return;
       if (r.provider === "elevenlabs" && r.url) return this.useDelegate(new ElevenLabsSession({ url: r.url }), null);
       return this.useDelegate(new WebSpeechSession(), null);
     } catch (e) {
@@ -370,6 +392,13 @@ class LiveSession extends Base implements SttSession {
   }
 
   private attach(ws: WebSocket) {
+    // A socket that opened (or reconnected) after stop() returned would stay open with KeepAlive forever.
+    if (this.stopped) {
+      try {
+        ws.close(1000);
+      } catch {}
+      return;
+    }
     this.current = "deepgram";
     this.ws = ws;
     // Deepgram times are measured from the first audio byte this socket receives.
@@ -407,6 +436,7 @@ class LiveSession extends Base implements SttSession {
   }
 
   private async useDelegate(d: SttSession, notice: string | null) {
+    if (this.stopped) return;
     this.delegate = d;
     this.current = d.provider;
     this.queue = [];
@@ -420,6 +450,12 @@ class LiveSession extends Base implements SttSession {
     try {
       if (!this.stream) throw new Error("No microphone");
       await d.start(this.stream, { languageHint: this.languageHint });
+      // stop() ran while the delegate was starting and may have stopped it too early: stop it again so it
+      // can't keep the mic.
+      if (this.stopped) {
+        await d.stop();
+        return;
+      }
       this.delegateOffset = Math.round(d.startedAt - this.startedAt);
       if (notice) this.emitNotice(notice);
     } catch (e) {
@@ -470,6 +506,14 @@ class LiveSession extends Base implements SttSession {
   }
 
   async stop() {
+    try {
+      return await this.stopNow();
+    } finally {
+      this.stopped = true;
+    }
+  }
+
+  private async stopNow() {
     this.stopping = true;
     await this.cap.stop();
     if (this.delegate) {
@@ -478,6 +522,12 @@ class LiveSession extends Base implements SttSession {
     }
     // A very short take: give a socket that is still opening a moment, so the queued words are heard.
     if (this.connecting && this.queue.length) await Promise.race([this.connecting, new Promise((r) => setTimeout(r, 2500))]);
+    // connect() may have set a delegate while we waited (TS narrowed it to undefined above).
+    const late = this.delegate as SttSession | undefined;
+    if (late) {
+      await late.stop();
+      return this.finals;
+    }
     clearInterval(this.ka);
     const ws = this.ws;
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -789,12 +839,21 @@ export function createSttSession(opts: { provider?: SttProvider; keyterms: strin
   return new LiveSession(opts.keyterms, opts.warm, opts.provider);
 }
 
-/** Keyterms for STT boosting from a checklist. */
-export function keytermsFor(items: { matchMode: string; textRequired: string; aliases: string[] }[]) {
+/**
+ * Keyterms for STT boosting from a checklist, plus the right-hand side of mishearings the creator taught with
+ * "I said it" (N3: "glow lap" → GlowLab boosts "GlowLab"). Hand-made rows (the demo's nimbo → nimbu) are not
+ * sent, so existing projects get exactly the keyterms they got before. Deduplicated; the server caps at 40.
+ */
+export function keytermsFor(
+  items: { matchMode: string; textRequired: string; aliases: string[] }[],
+  confusions: { heard?: string; canonical: string; taught?: boolean }[] = [],
+) {
   const out: string[] = [];
+  const add = (t: string) => t.length <= 40 && !out.some((x) => x.toLowerCase() === t.toLowerCase()) && out.push(t);
   for (const i of items) {
     if (i.matchMode !== "exact") continue;
-    for (const t of [i.textRequired, ...i.aliases]) if (t.length <= 40) out.push(t);
+    for (const t of [i.textRequired, ...i.aliases]) add(t);
   }
+  for (const c of confusions) if (c.taught) add(c.canonical.trim());
   return out;
 }
