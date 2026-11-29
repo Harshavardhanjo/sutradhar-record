@@ -8,7 +8,7 @@ Record on a mid-range Android phone. Any voice recorder app works, or use the **
 - **Format:** `.wav`, `.webm`, `.m4a`, `.mp3` or `.ogg`.
 - **Where to put them:** `fixtures/audio/` with the names below.
 
-`npm run eval` uses a real clip automatically whenever the file exists and `DEEPGRAM_API_KEY` is set. Otherwise it falls back to the simulated transcript in `fixtures/clips.json`.
+`npm run eval` replays each recorded clip through Deepgram (when `DEEPGRAM_API_KEY` is set) and reports it in its own **Real audio** section, scored against `fixtures/expected.json`. The simulated transcripts in `fixtures/clips.json` are always run too, and reported apart. Clips are gitignored; see `fixtures/audio/README.md` for consent and for capturing takes from the app.
 
 Talk naturally. The lines below are what each clip must contain, not a script to read word for word. Pad each clip with normal vlog chatter before and after.
 
