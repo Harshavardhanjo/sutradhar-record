@@ -88,12 +88,19 @@ function negatedAround(t: string, at: number, end: number, before = 3, after = 2
   return false;
 }
 
+/**
+ * Negators that flip a claim even when they sit inside a judge's quote. Leaves out words that often state a
+ * claim rather than deny one ("zero sugar", "no added sugar", "without preservatives", "nothing artificial",
+ * "never sticky", "bina cheeni").
+ */
+const CLAIM_NEGATORS = new Set([...NEGATORS].filter((w) => !["no", "zero", "without", "none", "nothing", "never", "bina"].includes(w)));
+
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
-export function hasNewNegator(words: string[], itemText: string): boolean {
+export function hasNewNegator(words: string[], itemText: string, negators: Set<string> = NEGATORS): boolean {
   const own = new Set(itemText.split(/\s+/).map(bareWord));
   return words.some((w) => {
     const b = bareWord(w);
-    return NEGATORS.has(b) && !own.has(b);
+    return negators.has(b) && !own.has(b);
   });
 }
 
@@ -132,7 +139,9 @@ export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short
  * - at least `minWords` content words (a 1-letter quote like "a" proves nothing);
  * - at least one content word overlaps the item's own words or spoken forms (fuzzy, for misheard words);
  * - at least one occurrence with no negator in the 3 words before it ("is not sugar free" cropped to "sugar free"),
- *   or a Tamil/Hindi negator right after it ("sugar free illa").
+ *   or a Tamil/Hindi negator right after it ("sugar free illa");
+ * - no claim-flipping negator inside the quote itself ("is not sugar free", "sugar free illa") unless the
+ *   item's own wording has it (CLAIM_NEGATORS leaves out "zero sugar"-style words). For forbidden items this is the same rule: a negated claim is not an assertion.
  */
 export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
   if (!quote) return false;
@@ -145,6 +154,7 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   if (qt.length < Math.min(minWords, Math.max(1, it.size))) return false;
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
   if (!overlaps) return false;
+  if (hasNewNegator(q.split(" "), [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""].join(" "), CLAIM_NEGATORS)) return false;
   return hits.some((at) => !negatedAround(t, at, at + q.length));
 }
 

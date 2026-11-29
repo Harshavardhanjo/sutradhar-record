@@ -286,6 +286,10 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("sugar free", "it is sugar free illa", { textRequired: "sugar-free" }), false, "S2-1 Tamil 'illa' after the quote → rejected");
     eq(isEvidence("link is in the description", "the link is in the description", { textRequired: "Link in description" }), true, "S2-1 good quote → accepted");
     eq(isEvidence("great weather today", "great weather today", { textRequired: "Link in description" }), false, "S2-1 quote with no word of the item → rejected");
+    eq(isEvidence("NimbuFresh is not sugar free", "honestly NimbuFresh is not sugar free at all", { textRequired: "sugar free" }), false, "F2 negator inside the quote → rejected");
+    eq(isEvidence("sugar free illa", "NimbuFresh sugar free illa da", { textRequired: "sugar free" }), false, "F2 Tamil 'illa' inside the quote → rejected");
+    eq(isEvidence("zero sugar with electrolytes", "it has zero sugar with electrolytes", { textRequired: "sugar free with electrolytes" }), true, "F2 'zero sugar' still states the claim → accepted");
+    eq(isEvidence("it is not sticky", "it is not sticky at all", { textRequired: "not sticky" }), true, "F2 negator from the item's own wording → accepted");
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);

@@ -188,14 +188,17 @@ export async function finalPass(
   const t0 = Date.now();
   const spoken = opts.items.filter((i) => i.matchMode !== "exact" && !i.nonSpoken);
   if (!spoken.length || !opts.transcript.trim()) return { results: [], brandSegment: null, ms: 0 };
-  // Cost review F10: items already ticked live are never downgraded (finalSystem), so don't pay Sonnet to
-  // re-check them. The call still runs with an empty checklist when everything is said, for brandSegment.
-  const sem = spoken.filter((i) => opts.live[i.id] !== "said");
+  // Cost review F10: YOUR SCRIPT items already ticked live are never downgraded (finalSystem), so don't pay
+  // Sonnet to re-check them. BRAND items ticked live are still sent: the prompt is strict on them and can turn a
+  // wrong Haiku ✓ into ? (review F1), and markUnconfirmed treats a finished pass as having checked them.
+  // The call still runs with an empty checklist when everything is skipped, for brandSegment.
+  const own = (i: MustSayItem) => i.fromScript ?? /^s\d+-/.test(i.id);
+  const sem = spoken.filter((i) => opts.live[i.id] !== "said" || !own(i));
   const out = await structured({
     model: MODEL_SMART,
     system: finalSystem,
     user: finalUser({
-      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: i.fromScript ?? /^s\d+-/.test(i.id) })),
+      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: own(i) })),
       transcript: opts.transcript,
     }),
     schema: FinalOut,

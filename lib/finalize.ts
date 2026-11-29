@@ -9,7 +9,7 @@ import { locateQuote } from "./match/transcript";
  * The full-take check (Sonnet). The record page starts it the moment STT stops, in parallel with saving the
  * media, and saves the take first (latency #4, L1), so this cap no longer delays anything the creator does:
  * it only bounds how long "Double-checking…" spins. It was 4.5 s, which an unmeasured Sonnet call on a
- * 3-minute take could miss (S2-3). The server gives up at 20 s.
+ * 3-minute take could miss (S2-3). The server gives up at 9.5 s (app/api/final/route.ts), just before this.
  */
 export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000) {
   const ctrl = new AbortController();

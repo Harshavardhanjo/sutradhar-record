@@ -348,6 +348,8 @@ class LiveSession extends Base implements SttSession {
         }
         return this.attach(ws);
       }
+      // Review F3: stop() may have run while the token was in flight; don't start a session nobody will stop.
+      if (this.stopping) return;
       if (r.provider === "elevenlabs" && r.url) return this.useDelegate(new ElevenLabsSession({ url: r.url }), null);
       return this.useDelegate(new WebSpeechSession(), null);
     } catch (e) {
@@ -475,6 +477,12 @@ class LiveSession extends Base implements SttSession {
     }
     // A very short take: give a socket that is still opening a moment, so the queued words are heard.
     if (this.connecting && this.queue.length) await Promise.race([this.connecting, new Promise((r) => setTimeout(r, 2500))]);
+    // connect() may have set a delegate while we waited (TS narrowed it to undefined above).
+    const late = this.delegate as SttSession | undefined;
+    if (late) {
+      await late.stop();
+      return this.finals;
+    }
     clearInterval(this.ka);
     const ws = this.ws;
     if (ws && ws.readyState === WebSocket.OPEN) {

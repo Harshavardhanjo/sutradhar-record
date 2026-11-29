@@ -9,8 +9,9 @@ export const LIMITS = {
   // (lib/budget.ts) is the real spend cap (M4 decision, 29 Nov).
   llm: { max: 60, windowMs: 60_000 }, // brief, brief-parse, plan, script, prep
   // Final pass (Sonnet, once per stopped take or pickup). Own bucket so setup calls can't starve it, and so
-  // it can't be looped at the shared limit (cost review F1).
-  final: { max: 6, windowMs: 60_000 },
+  // it can't be looped at the shared limit (cost review F1). 30/min so several takes stopped behind one venue
+  // NAT aren't refused (review F4); the daily budget is the spend cap.
+  final: { max: 30, windowMs: 60_000 },
   judge: { max: 120, windowMs: 60_000 }, // live judge: per sentence + on in-progress speech (~40–60/min per recording)
   stt: { max: 120, windowMs: 60 * 60_000 }, // recording / voice-input sessions per hour
   share: { max: 10, windowMs: 60 * 60_000 },

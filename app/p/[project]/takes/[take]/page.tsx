@@ -87,6 +87,7 @@ export default function TakePage() {
       const fd = new FormData();
       fd.append("project", JSON.stringify(project));
       fd.append("takeId", main.id);
+      if (localOnly) fd.append("localOnly", "1");
       if (consent) {
         // decode each recording once, then cut all clips from it
         const decoded = new Map<string, AudioBuffer | null>();
