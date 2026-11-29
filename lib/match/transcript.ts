@@ -119,7 +119,8 @@ const SOLID_NEG_COMPOUNDS = new Set(["sugarfree", "glutenfree", "sugarless", "fr
 const FREE_OFFER_LEADS = new Set(
   ("a an the and or but to of in on for with is are was be it its this that as at by from so you your our " +
     "get gets getting got enjoy enjoys offer offers offering try claim grab avail include includes including " +
-    "totally completely absolutely entirely always now all also ship ships deliver delivers delivered shipping delivery").split(" "),
+    "totally completely absolutely entirely always now all also ship ships deliver delivers delivered shipping delivery " +
+    "day days week weeks month months year years trial").split(" "),
 );
 
 /**
@@ -141,7 +142,7 @@ function isNegativeClaim(phrases: string[]): boolean {
       if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) return true;
       // "sugar free", "gluten free drink": a lone "free" after a content word, never first ("free trial").
       if (w === "free" && i > 0) {
-        const prev = bareWord(toks[i - 1]);
+        const prev = bareWord(toks[i - 1].split("-").pop() ?? ""); // "7-day free trial" → day
         return !!prev && !/^[0-9%]+$/.test(prev) && !FREE_OFFER_LEADS.has(prev) && !NEG_CLAIM_WORD.test(prev);
       }
       return false;
@@ -179,29 +180,44 @@ function absentWords(phrases: string[]): Set<string> {
 
 /**
  * For a negative-claim item: does a soft negator in the quote (one the item's own text lacks) deny the claim
- * instead of restating it? It does when its head word (first content word within 3) is, or is followed by,
- * the claim's own "free"/"less" marker ("no sugar free version", "never sugar free"), or is a word of the item
- * that is not among the absent things ("sugar free but no electrolytes" for "sugar free with electrolytes").
+ * instead of restating it? It does unless its head word (first content word after any modifier like "added") is
+ * one of the absent things and is not followed by the claim's own "free"/"less" marker: "no sugar free version",
+ * "no longer sugar free", "no way it's sugar free" and, for a mixed item, "no electrolytes" all deny ("sugar free but no electrolytes" for "sugar free with electrolytes").
  */
 function softNegatorDenies(quoteWords: string[], phrases: string[]): boolean {
   const own = new Set(phrases.join(" ").split(/\s+/).map(negKey));
   const absent = absentWords(phrases);
-  const present = new Set(phrases.flatMap((p) => contentTokens(p)).filter((x) => !absent.has(x) && !/^(free|less)$/.test(x)));
+  const isAbsent = (w: string) => contentTokens(bareWord(w)).some((x) => [...absent].some((y) => y === x || sameStem(x, y)));
   return quoteWords.some((qw, k) => {
     const b = negKey(qw);
     if (!NEGATORS.has(b) || CLAIM_NEGATORS.has(b) || own.has(b)) return false;
-    // The negator governs its head: the first content word within 3 words ("no added sugar" → added).
-    const after = quoteWords.slice(k + 1, k + 4);
-    const h = after.findIndex((nx) => isFreeMarker(nx) || contentTokens(bareWord(nx)).length > 0);
+    // Allow-list: the negator's head must be an absent thing ("zero sugar", "no added sugar" → sugar). Anything
+    // else denies: "no longer sugar free", "no way it's sugar free", "never claimed", "no sugar free version".
+    const after = quoteWords.slice(k + 1, k + 5);
+    const h = negHead(after);
     if (h < 0) return false;
-    if (isFreeMarker(after[h]) || (h + 1 < after.length && !endsClause(after[h]) && isFreeMarker(after[h + 1]))) return true; // "no sugar free"
-    return contentTokens(bareWord(after[h])).some((x) => !absent.has(x) && [...present].some((y) => y === x || sameStem(x, y)));
+    if (isFreeMarker(after[h]) || (h + 1 < after.length && !endsClause(after[h]) && isFreeMarker(after[h + 1]))) return true;
+    return !isAbsent(after[h]);
   });
 }
 
+/** Modifiers between a negator and its noun: "no ADDED sugar", "zero ARTIFICIAL colours". */
+const NEG_MODIFIERS = new Set(["added", "artificial", "extra", "refined", "any", "real", "harmful", "hidden", "synthetic", "harsh"]);
+/** Index in `after` of a negator's head: the first content word (or free/less marker), skipping modifiers, same clause. */
+function negHead(after: string[]): number {
+  for (let i = 0; i < after.length; i++) {
+    const w = after[i];
+    if (isFreeMarker(w)) return i;
+    const ct = contentTokens(bareWord(w));
+    if (ct.length && !NEG_MODIFIERS.has(bareWord(w))) return i;
+    if (endsClause(w)) return -1;
+  }
+  return -1;
+}
+
 /**
- * Does the quote itself say the item's thing is absent? A negator whose head (one of the first two content words
- * within 3, same clause) is an absent thing ("zero sugar", "no added sugar", "not sticky"), a compound on one
+ * Does the quote itself say the item's thing is absent? A negator whose head (first content word after any modifier
+ * like "added", same clause) is an absent thing ("zero sugar", "no added sugar", "not sticky"), a compound on one
  * ("sugar-free", "sugarless"), or a lone "free"/"less" right after one ("sugar free"; not "gluten, free from ...",
  * not "sugar but free delivery").
  */
@@ -211,12 +227,9 @@ function statesAbsence(qw: string[], phrases: string[]): boolean {
   return qw.some((w, k) => {
     const b = bareWord(w);
     if (NEGATORS.has(negKey(w))) {
-      const heads: string[] = [];
-      for (const nx of qw.slice(k + 1, k + 4)) {
-        if (contentTokens(bareWord(nx)).length) heads.push(nx);
-        if (heads.length >= 2 || endsClause(nx)) break;
-      }
-      return heads.some(isAbsent);
+      const after = qw.slice(k + 1, k + 5);
+      const h = negHead(after);
+      return h >= 0 && !isFreeMarker(after[h]) && isAbsent(after[h]);
     }
     const parts = w.toLowerCase().split("-").map(bareWord).filter(Boolean);
     if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) return parts.slice(0, -1).some(isAbsent);

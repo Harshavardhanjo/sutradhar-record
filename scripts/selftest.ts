@@ -324,6 +324,17 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("it is sticky", "honestly it is sticky", { textRequired: "not sticky" }), false, "R4 'not sticky' item, quote without 'not' → rejected");
     eq(isEvidence("sugar free", "idhu sugar free kidaiyaadhu", { textRequired: "sugar free" }), false, "R5 toLatin 'kidaiyaadhu' after the quote → rejected");
     eq(isEvidence("sugar free", "idhu sugar free illainga", { textRequired: "sugar free" }), false, "R5 'illainga' after the quote → rejected");
+    eq(isEvidence("NimbuFresh is no longer sugar free", "NimbuFresh is no longer sugar free", { textRequired: "Mention it's sugar free" }), false, "R6 'no longer sugar free' → rejected");
+    eq(isEvidence("no way it's sugar free", "no way it's sugar free", { textRequired: "Mention it's sugar free" }), false, "R6 'no way it's sugar free' → rejected");
+    eq(isEvidence("never claimed it's sugar free", "never claimed it's sugar free", { textRequired: "sugar free" }), false, "R6 'never claimed' → rejected");
+    eq(isEvidence("never offered a 30-day free trial", "never offered a 30-day free trial", { textRequired: "30-day free trial" }), false, "R6 'never offered a 30-day free trial' → rejected");
+    eq(isEvidence("no longer has zero sugar", "no longer has zero sugar", { textRequired: "zero sugar" }), false, "R6 'no longer has zero sugar' → rejected");
+    eq(isEvidence("no added preservatives but added sugar", "no added preservatives but added sugar", { textRequired: "No added sugar" }), false, "R6 'no' aimed at preservatives → rejected");
+    eq(isEvidence("zero added sugar", "zero added sugar", { textRequired: "No added sugar" }), true, "R6 'zero added sugar' → accepted");
+    eq(isEvidence("7 days free trial", "7 days free trial", { textRequired: "7-day free trial" }), true, "R6 '7 days free trial' for a time-limited offer → accepted");
+    eq(isEvidence("free trial for 7 days", "free trial for 7 days", { textRequired: "7-day free trial" }), true, "R6 'free trial for 7 days' → accepted");
+    eq(isEvidence("first month is free", "first month is free", { textRequired: "First month free" }), true, "R6 'first month is free' → accepted");
+    eq(isEvidence("there is no free trial for 7 days", "there is no free trial for 7 days", { textRequired: "7-day free trial" }), false, "R6 'no free trial for 7 days' → rejected");
     {
       const own = (text: string) => ({ id: "own", kind: "claim", textRequired: text, matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: text, segmentId: "s1", fromScript: true }) as unknown as MustSayItem;
       const said = (text: string, speech: string) => {
