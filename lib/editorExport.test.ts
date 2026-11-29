@@ -214,4 +214,25 @@ assert.equal(partEditorFiles(P2, t2, { fps: 30 })[0].content, EDL_GOLDEN);
 
 assert.match(premiereXml("<t>", [], 0), /<name>&lt;t&gt;<\/name>\n {4}<duration>1<\/duration>/);
 
+// ---- review of #7: one marker per frame in the EDL; a ruled-out line said only in a pickup is still flagged ----
+{
+  const edl = resolveEdl("t", [
+    { atMs: 0, durMs: 0, name: "PART 1", note: "", color: "blue" },
+    { atMs: 0, durMs: 5_000, name: "BRAND SECTION", note: "", color: "purple" },
+    { atMs: 0, durMs: 0, name: "SAID: x", note: "", color: "green" },
+  ]);
+  const tcs = [...edl.matchAll(/^\d{3} +001 +V +C +(\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual(tcs, ["01:00:00:00", "01:00:00:01", "01:00:00:02"], "markers on one frame move on by a frame each");
+  // take 2 without the ruled-out line; its pickup says it instead
+  const t2 = P.takes.find((t) => t.id === "t2")!;
+  const t2x = { ...t2, coverage: Object.fromEntries(Object.entries(t2.coverage).filter(([k]) => k !== "no-cure")) } as Take;
+  const pick = take({ id: "t2p1", idx: 1, parentTakeId: "t2", coverage: { "no-cure": { itemId: "no-cure", status: "forbidden", evidenceQuote: "it cures acne", startMs: 500, endMs: 900 } } });
+  const PP = { ...P, takes: [...P.takes.filter((t) => t.id !== "t2" && t.id !== "t2p1"), t2x, pick] } as Project;
+  const t1m = partMarkers(PP, t2x);
+  assert.equal(t1m.some((m) => m.name.startsWith("CUT")), false, "no timed CUT marker for a line said only in a pickup");
+  assert.match(t1m[0].note, /CUT, ruled out: cures acne \(in pickup clip\)/, "a ruled-out line said only in a pickup is listed on the PART marker");
+  const t2u = { ...t2, coverage: { ...t2.coverage, spf: { itemId: "spf", status: "said", evidenceQuote: "has spf 30" } } } as Take;
+  const un = partMarkers({ ...P, takes: P.takes.map((t) => (t.id === "t2" ? t2u : t)) } as Project, t2u);
+  assert.match(un[0].note, /heard, no time: SPF \| 30/, "a line heard in the take but with no time is not called a pickup");
+}
 console.log("ok   editorExport + takes: golden strings match");

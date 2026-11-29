@@ -4,6 +4,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
 import { OFF_SCRIPT_MS, PART_OFF_SCRIPT_MS, isOffScript, newlySaid, partOffScript } from "@/lib/offscript";
+import { keepTake } from "@/lib/takes";
 import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
@@ -418,7 +419,7 @@ function Recorder() {
       if (e.wantsJudge(Date.now(), 2500)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
       if (project?.beats.length) setDrifting(now - (e.lastBeatMatchMs || 0) > DRIFT_MS && now > DRIFT_MS);
       // off-script nudge: whole-video mode from the segment tracker; part mode (N5) from the last ✓ in this part
-      const partLeft = partMode ? items.filter((i) => i.segmentId === partId && i.required && i.matchMode !== "forbidden" && e.coverage[i.id]?.status !== "said").length : 0;
+      const partLeft = partMode ? items.filter((i) => i.segmentId === partId && i.required && i.matchMode !== "forbidden" && e.coverage[i.id]?.status !== "said" && !e.provisional.has(i.id)).length : 0; // provisional ✓ counts, as on the prompter strip
       if (tracker.current || partMode) {
         const off = tracker.current
           ? isOffScript(now, performance.now() - lastOnScript.current, OFF_SCRIPT_MS)
@@ -772,10 +773,20 @@ function Recorder() {
         brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
         finalPassDone: fin.ok,
       };
-      // part takes: keep the first complete take of a part automatically (the creator can change it)
-      const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
-      if (baseTake.partId && partDone && !project.takes.some((t) => t.partId === baseTake.partId && t.keep)) update2.keep = true;
       patch(update2);
+      // part takes: keep the first complete take of a part automatically (the creator can change it). Decided on
+      // the stored project, not the one captured at Stop: the creator may have kept another take of this part in
+      // the take log while the check ran, and a part must never end up with two kept takes.
+      const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
+      if (baseTake.partId && partDone) {
+        let kept = false;
+        update((pr: Project) => {
+          if (pr.takes.some((t) => t.partId === baseTake.partId && !t.parentTakeId && t.keep)) return pr;
+          kept = true;
+          return keepTake(pr, tid);
+        });
+        if (kept) setSavedTake((t) => (t && t.id === tid ? { ...t, keep: true } : t));
+      }
     } finally {
       finalPending.current = false;
     }

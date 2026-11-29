@@ -51,13 +51,19 @@ export function partMarkers(project: Project, take: Take): Marker[] {
   const items = project.items.filter((i) => !i.nonSpoken && (i.matchMode === "forbidden" || i.segmentId === partId));
   const timed: Marker[] = [];
   const inPickup: string[] = [];
+  const untimed: string[] = [];
+  const cutElsewhere: string[] = [];
   const missing: string[] = [];
   for (const i of items) {
     const c = comb[i.id];
     if (!c) continue;
     if (i.matchMode === "forbidden") {
-      if (c.status === "forbidden" && !c.fromPickup && c.startMs !== undefined) {
+      if (c.status !== "forbidden") continue;
+      if (!c.fromPickup && c.startMs !== undefined) {
         timed.push({ atMs: c.startMs, durMs: Math.max(0, (c.endMs ?? c.startMs) - c.startMs), name: `CUT: ${label(i)}`, note: quoteNote(c.evidenceQuote, "A ruled-out line was spoken. Cut it."), color: "red" });
+      } else {
+        // spoken in a pickup clip (or with no time): the editor still has to cut it, so say so on the part marker
+        cutElsewhere.push(`${label(i)}${c.fromPickup ? " (in pickup clip)" : ""}`);
       }
       continue;
     }
@@ -66,7 +72,7 @@ export function partMarkers(project: Project, take: Take): Marker[] {
       continue;
     }
     if (c.fromPickup || c.startMs === undefined) {
-      inPickup.push(`${c.status === "said" ? "" : "check "}${label(i)}`);
+      (c.fromPickup ? inPickup : untimed).push(`${c.status === "said" ? "" : "check "}${label(i)}`);
       continue;
     }
     const said = c.status === "said";
@@ -85,7 +91,9 @@ export function partMarkers(project: Project, take: Take): Marker[] {
   const notes = [
     `take ${take.idx}${take.keep ? " (kept)" : ""}`,
     missing.length ? `missing: ${missing.join("; ")}` : "",
+    cutElsewhere.length ? `CUT, ruled out: ${cutElsewhere.join("; ")}` : "",
     inPickup.length ? `in pickup clip: ${inPickup.join("; ")}` : "",
+    untimed.length ? `heard, no time: ${untimed.join("; ")}` : "",
     ps.length ? `${ps.length} pickup clip${ps.length > 1 ? "s" : ""} recorded separately` : "",
   ].filter(Boolean);
   const head: Marker = { atMs: 0, durMs: 0, name: `PART ${partNo}: ${part?.title ?? "Part"}`, note: notes.join(" · "), color: "blue" };
@@ -163,8 +171,13 @@ export function resolveEdl(title: string, markers: Marker[], opts: ExportOpts = 
   const fps = opts.fps ?? DEFAULT_FPS;
   const base = tcToFrames(opts.edlStartTc ?? DEFAULT_EDL_START, fps);
   const lines = [`TITLE: ${edlText(title)}`, `FCM: ${frameRate(fps).dropFrame ? "DROP FRAME" : "NON-DROP FRAME"}`, ""];
+  // Resolve keeps one marker per frame, so a marker on an occupied frame moves on by one (PART and a
+  // BRAND SECTION clamped to 0, or two lines that start together).
+  const used = new Set<number>();
   markers.forEach((m, k) => {
-    const at = base + msToFrames(m.atMs, fps);
+    let at = base + msToFrames(m.atMs, fps);
+    while (used.has(at)) at++;
+    used.add(at);
     const dur = Math.max(1, msToFrames(m.durMs, fps));
     const a = framesToTc(at, fps);
     const b = framesToTc(at + 1, fps);
