@@ -319,26 +319,39 @@ export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short
  *   item's own wording has it ("zero sugar"-style words pass only when the item is itself a negative claim). For forbidden items this is the same rule: a negated claim is not an assertion.
  */
 export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
-  if (!quote) return false;
+  return evidenceCheck(quote, text, item, minWords) === "ok";
+}
+
+/**
+ * The quote is verbatim, long enough and about the item, and failed only a negation rule. That can be a
+ * real denial ("is not sugar free") or an idiom ("don't forget to check the link", "no joke", "bhoolna nahi"),
+ * so the caller shows ? with what was heard instead of ✗: unsure, never ✓.
+ */
+export function negatedEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
+  return evidenceCheck(quote, text, item, minWords) === "negated";
+}
+
+function evidenceCheck(quote: string | undefined | null, text: string, item: EvidenceItem, minWords: number): "ok" | "negated" | "no" {
+  if (!quote) return "no";
   const q = wsNorm(quote);
   const t = wsNorm(text);
   const hits = boundedHits(q, t);
-  if (!hits.length) return false;
+  if (!hits.length) return "no";
   const qt = contentTokens(q);
   const it = new Set([item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""].flatMap((s) => contentTokens(s)));
-  if (qt.length < Math.min(minWords, Math.max(1, it.size))) return false;
+  if (qt.length < Math.min(minWords, Math.max(1, it.size))) return "no";
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
-  if (!overlaps) return false;
+  if (!overlaps) return "no";
   const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
   const itemText = phrases.join(" ");
   const negativeClaim = isNegativeClaim(phrases);
-  if (hasNewNegator(q.split(" "), itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return false;
-  if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return false;
+  if (hasNewNegator(q.split(" "), itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return "negated";
+  if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return "negated";
   // A negative claim ("no added sugar", "not sticky", "gluten-free") needs its absence in the quote: "added sugar"
   // alone states the opposite. A "free" after a clause break ("gluten, free from preservatives") doesn't count.
   const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(negKey(w)));
-  if ((negativeClaim || ownNeg) && !statesAbsence(q.split(" "), phrases)) return false;
-  return hits.some((at) => !negatedAround(t, at, at + q.length));
+  if ((negativeClaim || ownNeg) && !statesAbsence(q.split(" "), phrases)) return "negated";
+  return hits.some((at) => !negatedAround(t, at, at + q.length)) ? "ok" : "negated";
 }
 
 /**

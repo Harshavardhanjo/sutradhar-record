@@ -4,7 +4,10 @@
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
-import { clauseBefore, finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { clauseBefore, finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, negatedEvidence, transcriptText } from "./transcript";
+
+/** A judge ✓ whose quote failed only the negation rules: ? with what was heard, never ✓ and never a silent ✗. */
+const negatedReason = (q: string) => `Heard "${q}", but there's a "not" or "no" near it. Check it.`;
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
 
@@ -418,6 +421,21 @@ export class CoverageEngine {
         // quote is in the in-progress words only: show it now, confirm when the finished text arrives
         if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords) && this.coverage[c.itemId]?.status !== "said")
           this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
+        else if (negatedEvidence(c.evidenceQuote, transcript, item, minWords)) {
+          const span = locateQuote(c.evidenceQuote, this.words, prefer);
+          // set() never lowers a ✓ already earned elsewhere
+          this.set({
+            itemId: c.itemId,
+            status: "maybe",
+            evidenceQuote: c.evidenceQuote,
+            heard: c.evidenceQuote,
+            reason: negatedReason(c.evidenceQuote),
+            startMs: span?.startMs,
+            endMs: span?.endMs,
+            confidence: "medium",
+            source: "live_judge",
+          });
+        }
         continue;
       }
       const span = locateQuote(c.evidenceQuote, this.words, prefer);
@@ -474,6 +492,23 @@ export class CoverageEngine {
           reason: `Heard "${cur.evidenceQuote}" — the final check thinks it wasn't a claim${r.reason ? ` (${r.reason})` : ""}. Check it.`,
           source: "final_pass",
         };
+        continue;
+      }
+      if (r.status === "said" && cur?.status !== "said" && item.matchMode === "semantic" && !isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
+        if (negatedEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
+          const span = locateQuote(r.evidenceQuote!, this.words);
+          this.coverage[r.itemId] = this.capEmbedded({
+            itemId: r.itemId,
+            status: "maybe",
+            evidenceQuote: r.evidenceQuote,
+            heard: r.evidenceQuote,
+            reason: negatedReason(r.evidenceQuote!),
+            startMs: span?.startMs,
+            endMs: span?.endMs,
+            confidence: "medium",
+            source: "final_pass",
+          });
+        }
         continue;
       }
       if (r.status === "said" || r.status === "forbidden") {

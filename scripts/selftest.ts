@@ -1,5 +1,6 @@
 // Unit checks for normalisation + exact matcher. Run: npm run selftest
-import type { MustSayItem } from "../lib/types";
+import type { Coverage, MustSayItem } from "../lib/types";
+import { markUnconfirmed } from "../lib/finalize";
 import { normalizedString } from "../lib/match/normalize";
 import { toLatin, transliterate } from "../lib/match/translit";
 import { CoverageEngine } from "../lib/match/engine";
@@ -438,6 +439,39 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
   eq(REAL.takes.every((t, i) => i === 0 || t.start > REAL.takes[i - 1].stop), true, "real sample: takes are in order on the clock");
   eq(r.project.items.filter((i) => i.matchMode === "semantic").every((i) => !!i.short), true, "real sample: every point has a prompter cue");
+}
+
+// --- no full-take check: a live-only ✓ on a BRAND bullet of the script (fromScript: false, script-style id)
+// becomes ?, like any brand line; the creator's own point keeps its ✓ ---
+{
+  const mk = (id: string, fromScript: boolean): MustSayItem =>
+    ({ id, kind: "talking_point", textRequired: id, matchMode: "semantic", required: true, fromScript, spokenForms: [], aliases: [], sourceQuote: id }) as MustSayItem;
+  const items = [mk("s3-p1", false), mk("s1-p1", true)];
+  const said = { status: "said", source: "live_judge", evidenceQuote: "x" } as const;
+  const cov = markUnconfirmed(items, [], { "s3-p1": { ...said }, "s1-p1": { ...said } } as unknown as Coverage);
+  eq([cov["s3-p1"].status, cov["s1-p1"].status], ["maybe", "said"], "unconfirmed: script BRAND bullet → ?, own point keeps ✓");
+}
+
+// --- a judge ✓ whose quote fails only the negation rules → ? with what was heard (never ✓, never a silent ✗) ---
+{
+  const judged = (text: string, itemId: string, quote: string) => {
+    const e = new CoverageEngine({ items: DEMO_ITEMS });
+    e.addFinal({ id: "a", text, startMs: 0, endMs: 3000, isFinal: true });
+    e.applyJudge({ covered: [{ itemId, evidenceQuote: quote, confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+    return e.coverage[itemId] ?? { status: "missing" };
+  };
+  const idiom = judged("don't forget the link in description", "cta", "don't forget the link in description");
+  eq([idiom.status, idiom.heard], ["maybe", "don't forget the link in description"], "negated quote: idiom 'don't forget the link' → ? with what was heard");
+  eq(judged("NimbuFresh is not sugar-free at all", "sugarfree", "NimbuFresh is not sugar-free").status, "maybe", "negated quote: real denial → ?, not ✓");
+  const e = new CoverageEngine({ items: DEMO_ITEMS });
+  e.addFinal({ id: "a", text: "the link in description, don't forget the link in description", startMs: 0, endMs: 3000, isFinal: true });
+  e.applyJudge({ covered: [{ itemId: "cta", evidenceQuote: "the link in description", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+  e.applyJudge({ covered: [{ itemId: "cta", evidenceQuote: "don't forget the link in description", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, e.text);
+  eq(e.coverage["cta"].status, "said", "negated quote: never lowers a ✓ earned with a clean quote");
+  const f = new CoverageEngine({ items: DEMO_ITEMS });
+  f.addFinal({ id: "a", text: "no joke, link in description", startMs: 0, endMs: 3000, isFinal: true });
+  f.applyFinal([{ itemId: "cta", status: "said", evidenceQuote: "no joke, link in description" }]);
+  eq(f.coverage["cta"]?.status, "maybe", "negated quote: final pass ✓ with a negated quote → ?");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
