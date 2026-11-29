@@ -12,6 +12,7 @@ import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirme
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
+import { projectLang, sttHint } from "@/lib/match/lang";
 import { FramingCoach, type FramingCue } from "@/lib/framing";
 import { detectFace, loadFaceDetector } from "@/lib/faceDetect";
 import { lightingCheck, measureLuma, MicMeter, soundCheck, type CheckRow } from "@/lib/shootcheck";
@@ -32,7 +33,6 @@ const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
 const nowMs = () => performance.now();
 const OFF_SCRIPT_MS = 20_000; // improvising this long -> gentle "back to script" cue
 const MEDIA_OK = "sr:media-ok";
-const LANG = "ta-en";
 /** While on the setup screen: check the pre-connected STT socket this often; re-mint only if it died. */
 const PREWARM_EVERY_MS = 50_000;
 /** A 5-minute take: ~56 MB of 1.5 Mbps video plus the audio copy. Warn below this much free space (M3). */
@@ -161,7 +161,11 @@ function Recorder() {
   const hudItems = items.filter((i) => i.matchMode !== "forbidden");
   // STT boosting uses every code/link/name in the project, not just this part's, so one pre-connected
   // socket serves any part (switching parts costs no extra token).
-  const keyterms = useMemo(() => (project ? keytermsFor(project.items.filter((i) => !i.nonSpoken)) : []), [project]);
+  // N3: words the creator taught with "I said it" (project confusions) are boosted too.
+  const keyterms = useMemo(() => (project ? keytermsFor(project.items.filter((i) => !i.nonSpoken), project.confusions) : []), [project]);
+  // N1: the project's language pack sets the speech-to-text hints and the matcher's words.
+  const lang = projectLang(project);
+  const LANG = sttHint(lang);
   const keytermKey = keyterms.join("\n");
   const scriptMode = !!project && project.mode === "script" && project.beats.length > 0 && !parentTake;
   const forbiddenItems = items.filter((i) => i.matchMode === "forbidden");
@@ -325,7 +329,7 @@ function Recorder() {
     if (sim) return warmGate.open();
     if (phase !== "setup" || !permReady || !streamGen) return;
     let w = prewarm.current;
-    if (!w || w.keyterms.join("\n") !== keytermKey) {
+    if (!w || w.keyterms.join("\n") !== keytermKey || w.languageHint !== LANG) {
       w?.dispose();
       w = prewarm.current = new SttPrewarm(keyterms, LANG);
     }
@@ -344,7 +348,7 @@ function Recorder() {
     };
     // keyterms is derived from keytermKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sim, phase, permReady, streamGen, keytermKey, warmGate]);
+  }, [sim, phase, permReady, streamGen, keytermKey, LANG, warmGate]);
 
   // M3: a long take may not fit on a nearly full phone (or in incognito). Check before recording.
   useEffect(() => {
@@ -482,7 +486,7 @@ function Recorder() {
     recStart.current = performance.now(); // provisional; reset when the recorder starts
     tickDelays.current = []; // per take (was carrying ticks over from earlier takes)
     setLastTick(null);
-    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
+    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode, lang });
     tracker.current = scriptMode && !partMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
     setSegId(null);

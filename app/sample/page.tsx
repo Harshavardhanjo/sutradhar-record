@@ -19,6 +19,7 @@ import { REAL } from "@/lib/samples/real";
 import { BRAND } from "@/lib/samples/brand";
 import { fmtMs } from "@/lib/match/transcript";
 import { newProject, saveProject } from "@/lib/store/local";
+import { browserDefaultLang } from "@/lib/match/lang";
 
 const SAMPLES = [REAL, BRAND];
 const BRIEFED = "oncue:briefed";
@@ -30,7 +31,7 @@ export default function SamplePage() {
   useEffect(() => setBriefed(sessionStorage.getItem(BRIEFED) === "1"), []);
   const tryVoice = () => router.push("/try");
   const ownScript = () => {
-    const p = newProject({ mode: "script", title: "My video" });
+    const p = newProject({ mode: "script", title: "My video", language: browserDefaultLang() });
     saveProject(p, { sync: false });
     router.push(`/p/${p.id}/script`);
   };

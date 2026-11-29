@@ -4,6 +4,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox, KIND_LABEL, MicIcon, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { projectLang, sttHint } from "@/lib/match/lang";
 import { IconX } from "@/components/Icons";
 import { useProject } from "@/lib/store/local";
 import { exactItemsIn, parseScript } from "@/lib/script/parse";
@@ -157,6 +159,8 @@ export default function ScriptPage() {
         </p>
       </div>
 
+      {project && <LanguagePicker project={project} onChange={(language) => update((p) => ({ ...p, language }))} />}
+
       {editing ? (
         <>
           <textarea
@@ -168,6 +172,7 @@ export default function ScriptPage() {
           <VoiceInput
             compact
             label="Speak your script"
+            languageHint={sttHint(projectLang(project))}
             hint="Say the part names (hook, story, brand) as you go. You can fix the text afterwards."
             onText={(t) => {
               setText((x) => (x ? `${x}\n${t}` : t));
