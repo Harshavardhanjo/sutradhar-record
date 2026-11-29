@@ -521,7 +521,9 @@ function Recorder() {
         const order = project.beats.map((b) => b.id);
         const nextId = cur ? order[order.indexOf(cur) + 1] : undefined;
         const req = items.filter((i) => i.segmentId === cur && i.required && i.matchMode !== "forbidden");
-        if (cur && nextId && req.length && req.every((i) => c[i.id]?.status === "said") && !advancing.current) {
+        // M7: move on only on CONFIRMED ticks (finished text). A provisional ✓ from interim text can still
+        // vanish, and advancing on it would tell the creator a segment is done when it may not be.
+        if (cur && nextId && req.length && req.every((i) => confirmed[i.id]?.status === "said") && !advancing.current) {
           advancing.current = true;
           setTimeout(() => {
             advancing.current = false;
