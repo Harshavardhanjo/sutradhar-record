@@ -5,8 +5,11 @@
 import type { FaceBox } from "./framing";
 import { largest } from "./framing";
 
-const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm";
+// L12: self-hosted first (public/mediapipe, see NOTICE.txt there), so a blocked CDN doesn't remove framing
+// tips; the public CDNs stay as a fallback. Keep the wasm in step with the @mediapipe/tasks-vision version.
+const WASMS = ["/mediapipe/wasm", "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm"];
 const MODELS = [
+  "/mediapipe/blaze_face_short_range.tflite",
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
   "https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range/resolve/main/blaze_face_short_range.tflite",
 ];
@@ -20,17 +23,19 @@ export function loadFaceDetector(): Promise<Detector | null> {
   loading = (async () => {
     try {
       const { FilesetResolver, FaceDetector } = await import("@mediapipe/tasks-vision");
-      const vision = await FilesetResolver.forVisionTasks(WASM);
-      for (const modelAssetPath of MODELS) {
-        for (const delegate of ["GPU", "CPU"] as const) {
-          try {
-            return (await FaceDetector.createFromOptions(vision, {
-              baseOptions: { modelAssetPath, delegate },
-              runningMode: "VIDEO",
-              minDetectionConfidence: 0.5,
-            })) as unknown as Detector;
-          } catch {
-            /* try the next option */
+      for (const wasm of WASMS) {
+        const vision = await FilesetResolver.forVisionTasks(wasm);
+        for (const modelAssetPath of MODELS) {
+          for (const delegate of ["GPU", "CPU"] as const) {
+            try {
+              return (await FaceDetector.createFromOptions(vision, {
+                baseOptions: { modelAssetPath, delegate },
+                runningMode: "VIDEO",
+                minDetectionConfidence: 0.5,
+              })) as unknown as Detector;
+            } catch {
+              /* try the next option */
+            }
           }
         }
       }

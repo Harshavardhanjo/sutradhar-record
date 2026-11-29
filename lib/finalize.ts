@@ -1,11 +1,17 @@
 "use client";
 // Stop-time processing shared by record + pickup: final pass, brand span, placement.
-import type { Coverage, MustSayItem } from "./types";
+import type { Beat, Coverage, MustSayItem } from "./types";
 import type { CoverageEngine } from "./match/engine";
 import { computeBrandSpan } from "./report";
 import { locateQuote } from "./match/transcript";
 
-export async function runFinalPass(engine: CoverageEngine, timeoutMs = 4500) {
+/**
+ * The full-take check (Sonnet). The record page starts it the moment STT stops, in parallel with saving the
+ * media, and saves the take first (latency #4, L1), so this cap no longer delays anything the creator does:
+ * it only bounds how long "Double-checking…" spins. It was 4.5 s, which an unmeasured Sonnet call on a
+ * 3-minute take could miss (S2-3). The server gives up at 20 s.
+ */
+export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -44,6 +50,26 @@ export function brandSpanFor(
     }
   }
   return heuristic;
+}
+
+export const UNCONFIRMED_REASON = "Heard live, but the full-take check didn't finish. Play it back to confirm.";
+
+/**
+ * S2-3: when the full-take check fails or times out, a brand line ticked only by the live judge or by a
+ * script match is not confirmed, so it becomes ? with a reason instead of staying ✓. Exact matches (codes,
+ * links, names; digits checked) and the creator's own story points keep their ✓.
+ */
+export function markUnconfirmed(items: MustSayItem[], beats: Beat[], cov: Coverage) {
+  const integration = new Set(beats.filter((b) => b.isIntegration).map((b) => b.id));
+  for (const i of items) {
+    const c = cov[i.id];
+    if (!c || c.status !== "said" || i.matchMode === "forbidden" || i.nonSpoken) continue;
+    if (c.source !== "live_judge" && c.source !== "script_match") continue;
+    const ownPoint = i.fromScript || /^s\d+-/.test(i.id);
+    if (ownPoint && !(i.segmentId && integration.has(i.segmentId))) continue;
+    cov[i.id] = { ...c, status: "maybe", reason: UNCONFIRMED_REASON };
+  }
+  return cov;
 }
 
 /** SPEC §5.8: placement violations become ? with a reason. */

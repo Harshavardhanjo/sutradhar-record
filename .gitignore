@@ -45,3 +45,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# MediaPipe wasm + loader, copied from node_modules by scripts/copy-mediapipe.mjs (predev/prebuild)
+/public/mediapipe/wasm/

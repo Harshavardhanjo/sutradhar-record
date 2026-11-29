@@ -1,0 +1,16 @@
+Self-hosted MediaPipe assets for on-device face framing (lib/faceDetect.ts), so the framing tips work
+when a CDN is blocked (school or office networks, ad-blockers).
+
+wasm/vision_wasm_internal.js, wasm/vision_wasm_internal.wasm
+  Not in git: scripts/copy-mediapipe.mjs copies them from the npm package @mediapipe/tasks-vision
+  (node_modules/@mediapipe/tasks-vision/wasm) before `npm run dev` and `npm run build`, unchanged except a
+  leading /* eslint-disable */ line on the .js so the repo lint skips vendored code.
+  Licence: Apache License 2.0 (package.json "license": "Apache-2.0"). https://github.com/google-ai-edge/mediapipe
+
+blaze_face_short_range.tflite
+  BlazeFace short-range, float16, version 1, from
+  https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+  sha256 b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f, 229,746 bytes.
+  Licence: Apache License 2.0 (MediaPipe face detector model card).
+
+Copyright Google LLC. Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0

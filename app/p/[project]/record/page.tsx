@@ -5,10 +5,10 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
 import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
-import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, type SttSession } from "@/lib/stt/client";
+import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
-import { applyIntegrationPlacement, applyPlacement, brandSpanFor, runFinalPass } from "@/lib/finalize";
+import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirmed, runFinalPass } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
@@ -32,10 +32,19 @@ const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
 const nowMs = () => performance.now();
 const OFF_SCRIPT_MS = 20_000; // improvising this long -> gentle "back to script" cue
 const MEDIA_OK = "sr:media-ok";
+const LANG = "ta-en";
+/** While on the setup screen: check the pre-connected STT socket this often; re-mint only if it died. */
+const PREWARM_EVERY_MS = 50_000;
+/** A 5-minute take: ~56 MB of 1.5 Mbps video plus the audio copy. Warn below this much free space (M3). */
+const LOW_STORAGE_BYTES = 100 * 1024 * 1024;
+/** An IndexedDB write that fails on quota can abort without an error event; don't wait on it forever. */
+const MEDIA_SAVE_TIMEOUT_MS = 30_000;
 
 async function judgeFetch(req: JudgeRequest) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 7000);
+  // Latency #3: a late live tick is worth little and the final pass catches the item anyway. The server
+  // gives up at ~3.5 s with no retry (PR A); 4 s here covers that plus the network hop.
+  const t = setTimeout(() => ctrl.abort(), 4000);
   try {
     const res = await fetch("/api/judge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req), signal: ctrl.signal });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "judge failed");
@@ -60,6 +69,9 @@ function Recorder() {
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [sttError, setSttError] = useState<string | null>(null);
+  const [sttNotice, setSttNotice] = useState<string | null>(null);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [freeBytes, setFreeBytes] = useState<number | null>(null);
   const [coverage, setCoverage] = useState<Coverage>({});
   const [partial, setPartial] = useState("");
   const [lastFinal, setLastFinal] = useState("");
@@ -68,7 +80,8 @@ function Recorder() {
   const [partId, setPartId] = useState<string | null>(search.get("part")); // ?part=s1 opens straight on that part
   const [oneTake, setOneTake] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [level, setLevel] = useState(0);
+  // the sound-only level ring is moved through a ref, not state: no re-render per 100 ms chunk (latency #9)
+  const levelEl = useRef<HTMLDivElement>(null);
   const [beatId, setBeatId] = useState<string | null>(null);
   const [drifting, setDrifting] = useState(false);
   const [savedTake, setSavedTake] = useState<Take | null>(null);
@@ -122,6 +135,14 @@ function Recorder() {
   const recStart = useRef(0);
   const takeId = useRef<string>("");
   const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
+  const prewarm = useRef<SttPrewarm | null>(null);
+  /** opens once the first STT pre-connect attempt is done; MediaPipe loads after it (latency #5) */
+  const [warmGate] = useState(() => {
+    let open = () => {};
+    const promise = new Promise<void>((r) => (open = r));
+    return { promise, open };
+  });
+  const savingMedia = useRef(0);
 
   const parentTake = useMemo(() => (pickupOf && project ? project.takes.find((t) => t.id === pickupOf) : undefined), [pickupOf, project]);
   const canShootParts = !!project && project.mode === "script" && project.beats.length > 1 && !parentTake;
@@ -138,6 +159,10 @@ function Recorder() {
   }, [project, parentTake, partMode, partId]);
 
   const hudItems = items.filter((i) => i.matchMode !== "forbidden");
+  // STT boosting uses every code/link/name in the project, not just this part's, so one pre-connected
+  // socket serves any part (switching parts costs no extra token).
+  const keyterms = useMemo(() => (project ? keytermsFor(project.items.filter((i) => !i.nonSpoken)) : []), [project]);
+  const keytermKey = keyterms.join("\n");
   const scriptMode = !!project && project.mode === "script" && project.beats.length > 0 && !parentTake;
   const forbiddenItems = items.filter((i) => i.matchMode === "forbidden");
 
@@ -160,7 +185,7 @@ function Recorder() {
       videoEl.current.srcObject = m.video ? m.stream : null;
       if (m.video) videoEl.current.play().catch(() => {});
     }
-  }, [audioOnly, facing, devices.videoId, devices.audioId]);
+  }, [sim, audioOnly, facing, devices.videoId, devices.audioId]);
 
   useEffect(() => {
     if (sim || localStorage.getItem(MEDIA_OK)) return setPermReady(true);
@@ -215,12 +240,18 @@ function Recorder() {
     const lumaCanvas = document.createElement("canvas");
     let lastLight = 0;
     let lightCand = { text: "", since: 0 };
-    loadFaceDetector().then((det) => {
+    // Latency #5: the 14.7 MB wasm compiles on the main thread, so let STT pre-connect first (or 4 s pass).
+    // During the take, detection drops to 1 Hz: framing advice matters before you shoot, and the main thread
+    // is needed for the socket, the matcher and the HUD.
+    Promise.race([warmGate.promise, new Promise((r) => setTimeout(r, 4000))])
+      .then(() => (stop ? null : loadFaceDetector()))
+      .then((det) => {
       if (!det || stop) return;
       const tick = (t: number) => {
         if (stop) return;
         const v = videoEl.current;
-        if (v && t - last >= 100) {
+        const every = phaseRef.current === "live" ? 1000 : 100;
+        if (v && t - last >= every) {
           last = t;
           try {
             const { face, ok } = detectFace(det, v, t);
@@ -243,12 +274,12 @@ function Recorder() {
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
-    });
+      });
     return () => {
       stop = true;
       cancelAnimationFrame(raf);
     };
-  }, [framingOn, audioOnly, sim, framingTest, phase, devices.videoId]);
+  }, [framingOn, audioOnly, sim, framingTest, phase, devices.videoId, warmGate]);
 
   useEffect(() => {
     if (phase !== "setup" || !project || !permReady) return;
@@ -282,11 +313,68 @@ function Recorder() {
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => {});
+    // Latency #6: boot the once-per-take functions while the creator sets up. Next answers OPTIONS itself for
+    // a route handler that doesn't define it (docs: guides/backend-for-frontend.md), so this starts the
+    // function without calling any provider, touching the rate limits, or logging a 405 in the console.
+    for (const r of ["/api/stt-token", "/api/judge", "/api/final"]) fetch(r, { method: "OPTIONS", cache: "no-store" }).catch(() => {});
+  }, []);
+
+  // Latency #1: on the setup screen, mint the STT token and open the socket (kept alive), so Record streams
+  // at once. Every 50 s, re-open (with a fresh token) only if the socket died; hidden tabs let it go.
+  useEffect(() => {
+    if (sim) return warmGate.open();
+    if (phase !== "setup" || !permReady || !streamGen) return;
+    let w = prewarm.current;
+    if (!w || w.keyterms.join("\n") !== keytermKey) {
+      w?.dispose();
+      w = prewarm.current = new SttPrewarm(keyterms, LANG);
+    }
+    const warm = w;
+    warm.prepare().finally(warmGate.open);
+    const iv = setInterval(() => {
+      if (document.visibilityState === "visible") void warm.prepare();
+    }, PREWARM_EVERY_MS);
+    const onVis = () => {
+      if (document.visibilityState === "visible") void warm.prepare();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+    // keyterms is derived from keytermKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sim, phase, permReady, streamGen, keytermKey, warmGate]);
+
+  // M3: a long take may not fit on a nearly full phone (or in incognito). Check before recording.
+  useEffect(() => {
+    if (phase !== "setup") return;
+    navigator.storage
+      ?.estimate?.()
+      .then(({ quota, usage }) => setFreeBytes(quota !== undefined ? Math.max(0, quota - (usage ?? 0)) : null))
+      .catch(() => {});
+  }, [phase]);
+
+  // L1: closing the tab mid-take (or while the video is still being saved) loses it, so ask first.
+  useEffect(() => {
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+      if (phaseRef.current !== "live" && phaseRef.current !== "stopping" && !savingMedia.current) return;
+      ev.preventDefault();
+      ev.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
   useEffect(
     () => () => {
       stt.current?.stop();
+      prewarm.current?.dispose();
+      // L1: leaving mid-take also stops the recorders (they kept the camera and mic busy)
+      for (const r of [recorders.current.main, recorders.current.audio])
+        try {
+          if (r && r.state !== "inactive") r.stop();
+        } catch {}
       stopStream(stream.current);
       wakeLock.current?.release().catch(() => {});
     },
@@ -433,7 +521,9 @@ function Recorder() {
         const order = project.beats.map((b) => b.id);
         const nextId = cur ? order[order.indexOf(cur) + 1] : undefined;
         const req = items.filter((i) => i.segmentId === cur && i.required && i.matchMode !== "forbidden");
-        if (cur && nextId && req.length && req.every((i) => c[i.id]?.status === "said") && !advancing.current) {
+        // M7: move on only on CONFIRMED ticks (finished text). A provisional ✓ from interim text can still
+        // vanish, and advancing on it would tell the creator a segment is done when it may not be.
+        if (cur && nextId && req.length && req.every((i) => confirmed[i.id]?.status === "said") && !advancing.current) {
           advancing.current = true;
           setTimeout(() => {
             advancing.current = false;
@@ -459,6 +549,57 @@ function Recorder() {
       tracker.current.hint(project.beats[0].id, 0);
       changeSeg(e, project.beats[0].id, "auto");
     }
+
+    // STT first (latency #1): the mic → PCM worklet starts now and queues audio until the socket is open,
+    // using the socket pre-connected on the setup screen when there is one. Nothing said after the tap is lost.
+    const warm = prewarm.current;
+    prewarm.current = null;
+    setSttNotice(null);
+    setSaveNote(null);
+    const sess: SttSession = sim
+      ? new SimSession(
+          parentTake
+            ? SIM_PICKUP
+            : partMode && partId && SIM_PARTS[partId]
+              ? SIM_PARTS[partId][Math.min(SIM_PARTS[partId].length - 1, project.takes.filter((t) => t.partId === partId).length)]
+              : scriptMode
+                ? SIM_SCRIPT_TAKE
+                : SIM_TAKE,
+        )
+      : createSttSession({ keyterms, languageHint: LANG, warm: warm ?? undefined });
+    sess.onPartial((seg) => {
+      setPartial(seg.text);
+      lastPartialEnd.current = seg.endMs + (sess.startedAt - recStart.current);
+      setHearing(e.updatePartial(seg.text)); // clear matches tick right away (provisional)
+      track(e, seg.text);
+      if (e.partialWorthJudging()) e.requestJudge(Date.now()); // AI check on in-progress words too
+    });
+    sess.onFinal((seg) => {
+      const off = sess.startedAt - recStart.current;
+      const shifted: TranscriptSegment = {
+        ...seg,
+        startMs: seg.startMs + off,
+        endMs: seg.endMs + off,
+        words: seg.words?.map((w) => ({ ...w, startMs: w.startMs + off, endMs: w.endMs + off })),
+      };
+      e.addFinal(shifted);
+      setPartial("");
+      setHearing(new Set());
+      setLastFinal(seg.text);
+      track(e, "");
+      e.requestJudge(Date.now());
+    });
+    sess.onLevel((l) => {
+      const el = levelEl.current;
+      if (el) el.style.transform = `scale(${1 + Math.min(l * 3, 1.2)})`;
+    });
+    sess.onError((m) => setSttError(m));
+    sess.onNotice((m) => setSttNotice(m));
+    stt.current = sess;
+    const sttStarted = sess
+      .start(s, { languageHint: LANG })
+      .then(() => setProvider(sess.provider))
+      .catch((err) => setSttError(`${(err as Error).message}. Recording continues, but lines can't be ticked live.`));
 
     // recorders
     chunks.current = { main: [], audio: [] };
@@ -486,50 +627,7 @@ function Recorder() {
     try {
       wakeLock.current = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen") ?? null;
     } catch {}
-
-    // STT
-    try {
-      const sess = sim
-        ? new SimSession(
-            parentTake
-              ? SIM_PICKUP
-              : partMode && partId && SIM_PARTS[partId]
-                ? SIM_PARTS[partId][Math.min(SIM_PARTS[partId].length - 1, project.takes.filter((t) => t.partId === partId).length)]
-                : scriptMode
-                  ? SIM_SCRIPT_TAKE
-                  : SIM_TAKE,
-          )
-        : await createSttSession({ keyterms: keytermsFor(items), languageHint: "ta-en" });
-      setProvider(sess.provider);
-      sess.onPartial((seg) => {
-        setPartial(seg.text);
-        lastPartialEnd.current = seg.endMs + (sess.startedAt - recStart.current);
-        setHearing(e.updatePartial(seg.text)); // clear matches tick right away (provisional)
-        track(e, seg.text);
-        if (e.partialWorthJudging()) e.requestJudge(Date.now()); // AI check on in-progress words too
-      });
-      sess.onFinal((seg) => {
-        const off = sess.startedAt - recStart.current;
-        const shifted: TranscriptSegment = {
-          ...seg,
-          startMs: seg.startMs + off,
-          endMs: seg.endMs + off,
-          words: seg.words?.map((w) => ({ ...w, startMs: w.startMs + off, endMs: w.endMs + off })),
-        };
-        e.addFinal(shifted);
-        setPartial("");
-        setHearing(new Set());
-        setLastFinal(seg.text);
-        track(e, "");
-        e.requestJudge(Date.now());
-      });
-      sess.onLevel((l) => setLevel(l));
-      sess.onError((m) => setSttError(m));
-      await sess.start(s, { languageHint: "ta-en" });
-      stt.current = sess;
-    } catch (err) {
-      setSttError(`${(err as Error).message}. Recording continues, but lines can't be ticked live.`);
-    }
+    await sttStarted;
   };
 
   const stop = async () => {
@@ -544,18 +642,22 @@ function Recorder() {
         r.stop();
       });
     const sess = stt.current;
-    const offsetMs = sess ? Math.round(sess.startedAt - recStart.current) : 0;
     await Promise.all([stopRec(recorders.current.main), stopRec(recorders.current.audio), sess?.stop()]);
+    // read after stop(): the provider can change mid-take (fallback), and t=0 is refined on the first chunk
+    const offsetMs = sess ? Math.round(sess.startedAt - recStart.current) : 0;
     stt.current = null;
     wakeLock.current?.release().catch(() => {});
 
-    // show stop card immediately with live states, refine with final pass
+    // Latency #4 / L1: start the full-take check now, in parallel with saving the media, and save the take
+    // right away with the live states. Both results patch the saved take when they land.
+    const finP = runFinalPass(e);
     const tid = takeId.current;
     const idx = parentTake
       ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1
       : partMode
         ? project.takes.filter((t) => t.partId === partId && !t.parentTakeId).length + 1
         : project.takes.filter((t) => !t.parentTakeId && !t.partId).length + 1;
+    const hasVideo = !!recorders.current.main && (stream.current?.getVideoTracks().length ?? 0) > 0;
     const baseTake: Take = {
       id: tid,
       projectId: project.id,
@@ -566,47 +668,74 @@ function Recorder() {
       durationMs: Math.round(durationMs),
       segments: e.segments,
       coverage: { ...e.coverage },
-      hasVideo: !!recorders.current.main && (stream.current?.getVideoTracks().length ?? 0) > 0,
+      hasVideo,
       hasAudio: !!recorders.current.main,
       sttProvider: sess?.provider ?? provider,
       offsetMs,
       beatEvents: e.beatEvents,
       timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies] },
       partId: partMode && partId ? partId : undefined,
+      finalPassDone: false,
+    };
+    const patch = (p: Partial<Take>) => {
+      update((pr: Project) => ({ ...pr, takes: pr.takes.map((t) => (t.id === tid ? { ...t, ...p } : t)) }));
+      setSavedTake((t) => (t && t.id === tid ? { ...t, ...p } : t));
     };
     setSavedTake(baseTake);
+    update((p: Project) => ({ ...p, takes: [...p.takes.filter((t) => t.id !== tid), baseTake] }));
     setPhase("done");
     setFinalChecking(true);
 
-    // media → IndexedDB (local only)
+    // media → IndexedDB (local only). M3: on failure the take says it has no video/audio, and the creator is told.
     const mainBlob = chunks.current.main.length ? new Blob(chunks.current.main, { type: recorders.current.main?.mimeType || "video/webm" }) : null;
     const audioBlob = chunks.current.audio.length ? new Blob(chunks.current.audio, { type: recorders.current.audio?.mimeType || "audio/webm" }) : null;
-    try {
-      if (mainBlob) await putMedia(baseTake.hasVideo ? videoKey(tid) : audioKey(tid), mainBlob);
-      if (audioBlob) await putMedia(audioKey(tid), audioBlob);
-    } catch (err) {
-      console.warn("IndexedDB save failed", err);
-    }
+    const save = (k: string, b: Blob) =>
+      Promise.race([
+        putMedia(k, b).then(() => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), MEDIA_SAVE_TIMEOUT_MS)),
+      ]).catch((err) => {
+        console.warn("IndexedDB save failed", err);
+        return false;
+      });
+    savingMedia.current++;
+    const mediaP = (async () => {
+      const mainOk = mainBlob ? await save(hasVideo ? videoKey(tid) : audioKey(tid), mainBlob) : false;
+      const audioOk = audioBlob ? await save(audioKey(tid), audioBlob) : false;
+      const videoSaved = hasVideo && mainOk;
+      const audioSaved = audioOk || mainOk;
+      if ((mainBlob && !mainOk) || (audioBlob && !audioOk)) {
+        patch({ hasVideo: videoSaved, hasAudio: audioSaved });
+        if (takeId.current === tid)
+          setSaveNote(
+            audioSaved
+              ? "Couldn't save the video on this device (storage may be full). The audio, ticks and transcript are saved."
+              : "Couldn't save the recording on this device (storage may be full). The ticks and transcript are saved, but there's nothing to play back.",
+          );
+      }
+    })().finally(() => savingMedia.current--);
 
-    const fin = await runFinalPass(e);
+    const fin = await finP;
     const cov = applyPlacement(project.items, { ...e.coverage });
     const integId = project.beats.find((b) => b.isIntegration)?.id;
     applyIntegrationPlacement(project.items, cov, e.beatEvents, integId);
-    const take: Take = {
-      ...baseTake,
+    // S2-3: no full-take check → brand lines ticked only live stay unconfirmed (?), not ✓
+    if (!fin.ok) markUnconfirmed(project.items, project.beats, cov);
+    const update2: Partial<Take> = {
       coverage: cov,
       segments: e.segments,
       brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
       finalPassDone: fin.ok,
     };
     // part takes: keep the first complete take of a part automatically (the creator can change it)
-    const partDone = !!take.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
-    if (take.partId && partDone && !project.takes.some((t) => t.partId === take.partId && t.keep)) take.keep = true;
-    setCoverage(cov);
-    setSavedTake(take);
-    setFinalChecking(false);
-    update((p: Project) => ({ ...p, takes: [...p.takes.filter((t) => t.id !== take.id), take] }));
+    const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
+    if (baseTake.partId && partDone && !project.takes.some((t) => t.partId === baseTake.partId && t.keep)) update2.keep = true;
+    patch(update2);
+    if (takeId.current === tid) {
+      setCoverage(cov);
+      setFinalChecking(false);
+    }
     if (vibeOn && missingAtStop(project.items, cov).missing.length) vibrate(200);
+    await mediaP;
   };
 
   stopRef.current = () => {
@@ -694,10 +823,7 @@ function Recorder() {
         <video ref={videoEl} muted playsInline className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
-          <div
-            className="h-28 w-28 rounded-full border-2 border-zinc-600 transition-transform"
-            style={{ transform: `scale(${1 + Math.min(level * 3, 1.2)})` }}
-          />
+          <div ref={levelEl} className="h-28 w-28 rounded-full border-2 border-zinc-600 transition-transform" />
           {phase !== "setup" && <p className="absolute bottom-1/3 text-sm text-zinc-500">Recording sound only</p>}
         </div>
       )}
@@ -729,9 +855,9 @@ function Recorder() {
           </span>
         </div>
         {partMode && partId ? (
-          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} partId={partId} live={isLive} elapsedMs={elapsed} />
+          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} partId={partId} live={isLive} elapsedMs={elapsed} />
         ) : scriptMode && (!canShootParts || oneTake) ? (
-          <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} offScript={isLive && offScript} />
+          <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
           hudBody("compact")
         )}
@@ -742,6 +868,7 @@ function Recorder() {
           </p>
         )}
         {sttError && <p className="mt-2 rounded-lg bg-red-900/70 px-2 py-1 text-xs text-red-100">{sttError}</p>}
+        {sttNotice && !sttError && isLive && <p className="mt-2 rounded-lg bg-zinc-900/80 px-2 py-1 text-xs text-zinc-200" role="status">{sttNotice}</p>}
         {isLive && (engine.current?.judgeFailures ?? 0) >= 2 && (
           <p className="mx-auto mt-2 max-w-xl rounded-lg bg-amber-400/90 px-3 py-1.5 text-center text-sm font-semibold text-zinc-950">
             The AI check is offline right now. Codes, links, names and close matches still tick; points said in very different words may not.
@@ -813,6 +940,11 @@ function Recorder() {
             sound={sound}
             micAsleep={micAsleep}
             onWakeMic={() => meterRef.current?.resume()?.then(() => setMicAsleep(false))}
+            storageNote={
+              freeBytes !== null && freeBytes < LOW_STORAGE_BYTES
+                ? `Only about ${Math.round(freeBytes / (1024 * 1024))} MB free on this device. A 5-minute take needs about 60 MB, so a long take may not save. Free up space, keep the take short, or use Sound only.`
+                : undefined
+            }
           />
         )}
         <div className="flex items-center justify-center pb-2">
@@ -833,7 +965,7 @@ function Recorder() {
         </div>
         {phase === "setup" && (
           <p className="pb-1 text-center text-xs text-zinc-400">
-            Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
+            Video stays on this device. Your voice goes to Deepgram to be transcribed; the brief and transcript are saved on our server and checked by AI (Anthropic&apos;s Claude). {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
           </p>
         )}
         {phase === "setup" && (
@@ -937,6 +1069,7 @@ function Recorder() {
           items={hudItems}
           coverage={liveCoverage}
           hearing={hearing}
+          provisional={provisional}
           partId={partId}
           live={isLive}
           elapsedMs={elapsed}
@@ -944,7 +1077,7 @@ function Recorder() {
           onPick={phase === "setup" ? setPartId : undefined}
         />
       ) : (
-        scriptMode && (!canShootParts || oneTake) && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} segId={segId} live={isLive} onJump={jumpTo} />
+        scriptMode && (!canShootParts || oneTake) && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} onJump={jumpTo} />
       )}
 
       {canShootParts && !partId && !oneTake && phase === "setup" && permReady !== false && (
@@ -969,7 +1102,7 @@ function Recorder() {
           <div className="paper w-full space-y-4 rounded-t-lg bg-zinc-900 p-6 text-zinc-100 safe-bottom lg:max-w-lg lg:rounded-sm" style={{ borderTop: "3px solid var(--color-rule)" }}>
             <p className="text-xl font-bold">Mic &amp; camera needed</p>
             <ul className="space-y-2 text-sm text-zinc-300">
-              <li><b>Microphone</b>, so OnCue can hear you and tick off each point as you say it. Only audio is sent, for transcription.</li>
+              <li><b>Microphone</b>, so OnCue can hear you and tick off each point as you say it. Your voice goes to a speech-to-text service (Deepgram) to be transcribed. Your brief and transcript are saved on our server and checked by AI (Anthropic&apos;s Claude), unless you keep the project on this device only.</li>
               <li><b>Camera</b>: your webcam, capture card or phone camera. The video stays on this device and is never uploaded.</li>
               <li>No camera? Use audio-only mode — ticking works the same.</li>
             </ul>
@@ -998,6 +1131,7 @@ function Recorder() {
           take={savedTake}
           items={hudItems}
           checking={finalChecking}
+          saveNote={saveNote}
           onNext={(nid) => {
             setSavedTake(null);
             setPartId(nid);
@@ -1033,6 +1167,7 @@ function Recorder() {
           take={savedTake}
           parent={parentTake}
           checking={finalChecking}
+          saveNote={saveNote}
           onPickup={() => {
             const parentId = parentTake?.id ?? savedTake.id;
             setPhase("setup");
@@ -1065,6 +1200,7 @@ function StopCard({
   take,
   parent,
   checking,
+  saveNote,
   onPickup,
   onDoneAnyway,
   onOpenLog,
@@ -1074,6 +1210,7 @@ function StopCard({
   take: Take;
   parent?: Take;
   checking: boolean;
+  saveNote: string | null;
   onPickup: () => void;
   onDoneAnyway: () => void;
   onOpenLog: () => void;
@@ -1124,6 +1261,7 @@ function StopCard({
             {checking && <Spinner label="Double-checking the full take…" />}
           </div>
         )}
+        {saveNote && <p className="rounded-lg bg-red-900/70 px-3 py-2 text-sm text-red-100">{saveNote}</p>}
         {forbidden.length > 0 && (
           <div className="rounded-xl border border-red-500/60 bg-red-500/10 p-3 text-sm">
             <p className="font-semibold text-red-300">You said a line the brand ruled out</p>
@@ -1252,6 +1390,7 @@ function PartVerdict({
   take,
   items,
   checking,
+  saveNote,
   onNext,
   onRetake,
   onKeep,
@@ -1263,6 +1402,7 @@ function PartVerdict({
   take: Take;
   items: MustSayItem[];
   checking: boolean;
+  saveNote: string | null;
   onNext: (id: string) => void;
   onRetake: () => void;
   onKeep: () => void;
@@ -1321,6 +1461,7 @@ function PartVerdict({
           </div>
         )}
         {checking && <Spinner label="Double-checking the take…" />}
+        {saveNote && <p className="rounded-lg bg-red-900/70 px-3 py-2 text-sm text-red-100">{saveNote}</p>}
         <div className="flex flex-col gap-2">
           {ok ? (
             next ? (
@@ -1375,6 +1516,7 @@ function PreShootCheck({
   sound,
   micAsleep,
   onWakeMic,
+  storageNote,
 }: {
   project: Project;
   partId: string | null;
@@ -1383,6 +1525,7 @@ function PreShootCheck({
   sound: CheckRow;
   micAsleep: boolean;
   onWakeMic: () => void;
+  storageNote?: string;
 }) {
   const rows: [string, CheckRow][] = [
     ["Framing", framing],
@@ -1483,6 +1626,7 @@ function PreShootCheck({
             {warns.map(([k, r]) => `${k}: ${r.text}`).join(" · ")}
           </p>
         )}
+        {storageNote && <p className="basis-full text-sm text-amber-200">Storage: {storageNote}</p>}
       </footer>
     </section>
   );
