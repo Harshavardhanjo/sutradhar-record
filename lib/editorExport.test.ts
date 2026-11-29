@@ -2,7 +2,7 @@
 // Run: npx tsx lib/editorExport.test.ts (also run by `npm run selftest`).
 import assert from "node:assert/strict";
 import type { MustSayItem, Project, Take } from "./types";
-import { framesToTc, msToFrames, partEditorFiles, partMarkers, premiereXml, resolveEdl, tcToFrames } from "./editorExport";
+import { frameRate, framesToTc, msToFrames, partEditorFiles, partMarkers, premiereXml, resolveEdl, tcToFrames } from "./editorExport";
 import { keepTake, keptTake, partTakes } from "./takes";
 
 const item = (o: Partial<MustSayItem> & Pick<MustSayItem, "id" | "textRequired" | "matchMode">): MustSayItem => ({
@@ -141,6 +141,77 @@ assert.equal(
   resolveEdl("x", [{ atMs: 1000, durMs: 0, name: "a\nb", note: "", color: "blue" }], { fps: 25, edlStartTc: "00:00:00:00" }),
   ["TITLE: x", "FCM: NON-DROP FRAME", "", "001  001      V     C        00:00:01:00 00:00:01:01 00:00:01:00 00:00:01:01  ", " |C:ResolveColorBlue |M:a b |D:1", ""].join("\r\n"),
 );
+
+// ---- F1: footage frame rate (25 fps and 29.97 drop-frame), about 1 and 10 minutes in ----
+// 25 fps: 1 min = 1500 frames, 10 min = 15000; non-drop-frame, ":" before the frames.
+assert.equal(msToFrames(60_000, 25), 1500);
+assert.equal(msToFrames(600_040, 25), 15_001, "10 min + 40 ms = one 25 fps frame");
+assert.equal(framesToTc(1500, 25), "00:01:00:00");
+assert.equal(framesToTc(15_001, 25), "00:10:00:01");
+assert.equal(tcToFrames("01:00:00:00", 25), 90_000);
+const edl25 = resolveEdl("x", [{ atMs: 60_000, durMs: 2000, name: "m1", note: "", color: "green" }, { atMs: 600_040, durMs: 0, name: "m10", note: "", color: "red" }], { fps: 25 });
+assert.equal(
+  edl25,
+  [
+    "TITLE: x",
+    "FCM: NON-DROP FRAME",
+    "",
+    "001  001      V     C        01:01:00:00 01:01:00:01 01:01:00:00 01:01:00:01  ",
+    " |C:ResolveColorGreen |M:m1 |D:50",
+    "",
+    "002  001      V     C        01:10:00:01 01:10:00:02 01:10:00:01 01:10:00:02  ",
+    " |C:ResolveColorRed |M:m10 |D:1",
+    "",
+  ].join("\r\n"),
+);
+const xml25 = premiereXml("x", [{ atMs: 600_040, durMs: 1000, name: "m10", note: "", color: "red" }], 0, { fps: 25 });
+assert.match(xml25, /<rate><timebase>25<\/timebase><ntsc>FALSE<\/ntsc><\/rate>/);
+assert.match(xml25, /<string>00:00:00:00<\/string><frame>0<\/frame><displayformat>NDF<\/displayformat>/);
+assert.match(xml25, /<in>15001<\/in><out>15026<\/out>/);
+
+// 29.97: NTSC, 30000/1001 frames a second, drop-frame timecode with ";" before the frames.
+assert.deepEqual(frameRate(29.97), { nominal: 30, ntsc: true, rate: 30_000 / 1001, dropPerMin: 2, dropFrame: true });
+assert.equal(frameRate(30).dropFrame, false);
+assert.equal(msToFrames(60_000, 29.97), 1798, "1 min of 29.97 video is 1798.2 frames");
+assert.equal(msToFrames(600_000, 29.97), 17_982, "10 min is exactly 17982 frames");
+// The labels ;00 and ;01 are skipped at each minute except every tenth.
+assert.equal(framesToTc(1798, 29.97), "00:00:59;28", "1 min of real time: DF is 2 frames behind until minute 10");
+assert.equal(framesToTc(1799, 29.97), "00:00:59;29");
+assert.equal(framesToTc(1800, 29.97), "00:01:00;02", "00:01:00;00 and ;01 don't exist");
+assert.equal(framesToTc(17_981, 29.97), "00:09:59;29");
+assert.equal(framesToTc(17_982, 29.97), "00:10:00;00", "minute 10 keeps ;00 and DF matches the clock again");
+assert.equal(framesToTc(17_984, 29.97), "00:10:00;02");
+assert.equal(framesToTc(17_982 + 1798, 29.97), "00:10:59;28", "minute 10 drops nothing, so it has 1800 labels");
+assert.equal(framesToTc(17_982 + 1800, 29.97), "00:11:00;02");
+assert.equal(tcToFrames("00:01:00;02", 29.97), 1800);
+assert.equal(tcToFrames("00:10:00;00", 29.97), 17_982);
+assert.equal(tcToFrames("01:00:00;00", 29.97), 107_892, "1 hour = 108000 labels - 108 dropped");
+for (const n of [0, 1, 1799, 1800, 17_981, 17_982, 17_983, 107_891, 107_892, 123_456, 2_589_407]) assert.equal(tcToFrames(framesToTc(n, 29.97), 29.97), n, `DF round trip ${n}`);
+const edlDf = resolveEdl("x", [{ atMs: 60_000, durMs: 1000, name: "m1", note: "", color: "green" }, { atMs: 600_000, durMs: 0, name: "m10", note: "", color: "red" }], { fps: 29.97 });
+assert.equal(
+  edlDf,
+  [
+    "TITLE: x",
+    "FCM: DROP FRAME",
+    "",
+    "001  001      V     C        01:00:59;28 01:00:59;29 01:00:59;28 01:00:59;29  ",
+    " |C:ResolveColorGreen |M:m1 |D:30",
+    "",
+    "002  001      V     C        01:10:00;00 01:10:00;01 01:10:00;00 01:10:00;01  ",
+    " |C:ResolveColorRed |M:m10 |D:1",
+    "",
+  ].join("\r\n"),
+);
+const xmlDf = premiereXml("x", [{ atMs: 600_000, durMs: 1000, name: "m10", note: "", color: "red" }], 660_000, { fps: 29.97 });
+assert.match(xmlDf, /<duration>19780<\/duration>/, "11 min of 29.97 video = 19780 frames");
+assert.match(xmlDf, /<rate><timebase>30<\/timebase><ntsc>TRUE<\/ntsc><\/rate>/);
+assert.match(xmlDf, /<string>00:00:00;00<\/string><frame>0<\/frame><displayformat>DF<\/displayformat>/);
+assert.match(xmlDf, /<in>17982<\/in><out>18012<\/out>/);
+assert.throws(() => frameRate(0));
+assert.throws(() => frameRate(27.5), /unsupported fps/);
+// default stays 30 fps non-drop-frame (the golden files above)
+assert.equal(partEditorFiles(P2, t2, { fps: 30 })[0].content, EDL_GOLDEN);
+
 assert.match(premiereXml("<t>", [], 0), /<name>&lt;t&gt;<\/name>\n {4}<duration>1<\/duration>/);
 
 console.log("ok   editorExport + takes: golden strings match");

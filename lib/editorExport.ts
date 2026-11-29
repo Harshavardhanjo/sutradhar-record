@@ -21,13 +21,18 @@ export type Marker = {
 };
 
 export type ExportOpts = {
-  /** Frames per second of the footage. Phone video is ~30 fps. */
+  /**
+   * Frame rate of the footage: 24, 25, 29.97, 30 or 60. 29.97 means NTSC (30000/1001 frames a second) with
+   * drop-frame timecode (HH:MM:SS;FF); the whole-number rates use non-drop-frame timecode.
+   */
   fps?: number;
   /** Record timecode of frame 0 in the Resolve EDL. Resolve timelines start at 01:00:00:00 by default. */
   edlStartTc?: string;
 };
 
 export const DEFAULT_FPS = 30;
+/** The frame rates the export offers. Phone video is often 29.97 (NTSC) or 30; 24, 25 and 60 also occur. */
+export const FPS_OPTIONS = [24, 25, 29.97, 30, 60] as const;
 export const DEFAULT_EDL_START = "01:00:00:00";
 
 /** Exact lines (codes, prices) keep their full text so the digits are in the marker; points use the short cue. */
@@ -94,20 +99,51 @@ function quoteNote(q?: string, extra?: string) {
 
 // ---- timecode ----
 
-export const msToFrames = (ms: number, fps = DEFAULT_FPS) => Math.max(0, Math.round((ms * fps) / 1000));
+/**
+ * How a frame rate is counted. `nominal` is the whole-number frames per timecode second (the xmeml timebase).
+ * A fractional rate (29.97) is NTSC: frames really run at nominal × 1000/1001 a second. NTSC 29.97 uses
+ * drop-frame timecode: frame numbers 00 and 01 are skipped at the start of every minute except each tenth
+ * minute, so the timecode keeps up with the clock. Frames themselves are never dropped, only their labels.
+ */
+export function frameRate(fps = DEFAULT_FPS) {
+  if (!(fps > 0) || !Number.isFinite(fps)) throw new Error(`bad fps ${fps}`);
+  const nominal = Math.round(fps);
+  const ntsc = Math.abs(fps - nominal) > 1e-6;
+  if (ntsc && Math.abs(fps - (nominal * 1000) / 1001) > 0.01) throw new Error(`unsupported fps ${fps}`);
+  const rate = ntsc ? (nominal * 1000) / 1001 : fps;
+  // Drop-frame exists for 29.97 (2 labels a minute) and 59.94 (4); 23.976 has none.
+  const dropPerMin = ntsc && nominal % 30 === 0 ? nominal / 15 : 0;
+  return { nominal, ntsc, rate, dropPerMin, dropFrame: dropPerMin > 0 };
+}
 
-/** Non-drop-frame timecode HH:MM:SS:FF for a frame count. */
+export const msToFrames = (ms: number, fps = DEFAULT_FPS) => Math.max(0, Math.round((ms * frameRate(fps).rate) / 1000));
+
+/** Timecode for a frame count: HH:MM:SS:FF, or HH:MM:SS;FF (drop-frame) at 29.97. */
 export function framesToTc(frames: number, fps = DEFAULT_FPS) {
-  const f = Math.max(0, Math.round(frames));
+  const { nominal, dropPerMin } = frameRate(fps);
+  let f = Math.max(0, Math.round(frames));
+  if (dropPerMin) {
+    // Turn the real frame count into the timecode's frame label by adding back the skipped labels.
+    const perMin = nominal * 60 - dropPerMin;
+    const per10Min = nominal * 600 - 9 * dropPerMin;
+    const tens = Math.floor(f / per10Min);
+    const rem = f % per10Min;
+    f += 9 * dropPerMin * tens + (rem > dropPerMin ? dropPerMin * Math.floor((rem - dropPerMin) / perMin) : 0);
+  }
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(Math.floor(f / (fps * 3600)))}:${p(Math.floor(f / (fps * 60)) % 60)}:${p(Math.floor(f / fps) % 60)}:${p(f % fps)}`;
+  const sep = dropPerMin ? ";" : ":";
+  return `${p(Math.floor(f / (nominal * 3600)))}:${p(Math.floor(f / (nominal * 60)) % 60)}:${p(Math.floor(f / nominal) % 60)}${sep}${p(f % nominal)}`;
 }
 
 export function tcToFrames(tc: string, fps = DEFAULT_FPS) {
+  const { nominal, dropPerMin } = frameRate(fps);
   const m = /^(\d{2}):(\d{2}):(\d{2})[:;](\d{2})$/.exec(tc.trim());
   if (!m) throw new Error(`bad timecode ${tc}`);
   const [h, mi, s, f] = m.slice(1).map(Number);
-  return ((h * 60 + mi) * 60 + s) * fps + f;
+  const labels = ((h * 60 + mi) * 60 + s) * nominal + f;
+  if (!dropPerMin) return labels;
+  const minutes = h * 60 + mi;
+  return labels - dropPerMin * (minutes - Math.floor(minutes / 10));
 }
 
 // ---- DaVinci Resolve marker EDL ----
@@ -126,7 +162,7 @@ const edlText = (s: string) => s.replace(/[\r\n|]+/g, " ").replace(/\s+/g, " ").
 export function resolveEdl(title: string, markers: Marker[], opts: ExportOpts = {}): string {
   const fps = opts.fps ?? DEFAULT_FPS;
   const base = tcToFrames(opts.edlStartTc ?? DEFAULT_EDL_START, fps);
-  const lines = [`TITLE: ${edlText(title)}`, "FCM: NON-DROP FRAME", ""];
+  const lines = [`TITLE: ${edlText(title)}`, `FCM: ${frameRate(fps).dropFrame ? "DROP FRAME" : "NON-DROP FRAME"}`, ""];
   markers.forEach((m, k) => {
     const at = base + msToFrames(m.atMs, fps);
     const dur = Math.max(1, msToFrames(m.durMs, fps));
@@ -146,7 +182,9 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 export function premiereXml(title: string, markers: Marker[], durationMs: number, opts: ExportOpts = {}): string {
   const fps = opts.fps ?? DEFAULT_FPS;
-  const rate = `<rate><timebase>${fps}</timebase><ntsc>FALSE</ntsc></rate>`;
+  const fr = frameRate(fps);
+  // xmeml: timebase is the whole-number rate and ntsc=TRUE marks the 1000/1001 rates (29.97 = timebase 30, NTSC).
+  const rate = `<rate><timebase>${fr.nominal}</timebase><ntsc>${fr.ntsc ? "TRUE" : "FALSE"}</ntsc></rate>`;
   const dur = Math.max(1, msToFrames(durationMs, fps), ...markers.map((m) => msToFrames(m.atMs + m.durMs, fps) + 1));
   const out: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -156,7 +194,7 @@ export function premiereXml(title: string, markers: Marker[], durationMs: number
     `    <name>${xml(title)}</name>`,
     `    <duration>${dur}</duration>`,
     `    ${rate}`,
-    `    <timecode>${rate}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>`,
+    `    <timecode>${rate}<string>${framesToTc(0, fps)}</string><frame>0</frame><displayformat>${fr.dropFrame ? "DF" : "NDF"}</displayformat></timecode>`,
   ];
   for (const m of markers) {
     const inF = msToFrames(m.atMs, fps);
