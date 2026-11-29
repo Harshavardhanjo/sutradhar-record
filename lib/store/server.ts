@@ -217,7 +217,7 @@ export async function removeSnippets(slug: string) {
 
 // ---------------- per-browser write key (M5) ----------------
 // Each browser keeps a random key in localStorage and sends it as a header. The server stores only its
-// SHA-256 in projects.write_key_hash (migration 0002). The first write claims a project; after that, a
+// SHA-256 in projects.write_key_hash (migration 0003). The first write claims a project; after that, a
 // write with another key (or none) gets a 403. Until the migration is applied the column doesn't exist,
 // and nothing is enforced, so the live site keeps working either way.
 

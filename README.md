@@ -51,7 +51,7 @@ The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
   - **Video:** never. It stays in the browser (IndexedDB).
   - **Audio:** streamed to the speech-to-text provider (Deepgram; ElevenLabs if configured) to be transcribed. 5-second audio clips are uploaded only when the creator taps **Share proof** and ticks the box.
   - **Brief, script, checklist and every take's transcript and coverage:** saved on our server (Supabase) automatically, about 1.5 s after each change, and sent to Anthropic's Claude to be checked (to Cerebras or Groq instead for the live judge, only if `JUDGE_PROVIDER` is set; production uses Claude). To stop this for one project, tick **Keep this project on this device only** on its Checklist page: the synced copy is deleted and nothing more is sent, except a take's results when you tap **Share proof**. Live checking still sends the transcript to Claude while you record.
-  - **Write key:** each browser sends a random key (kept in localStorage) with every write; once migration `0002_write_key.sql` is applied, only the browser that created a project can change or delete its server copy.
+  - **Write key:** each browser sends a random key (kept in localStorage) with every write; once migration `0003_write_key.sql` is applied, only the browser that created a project can change or delete its server copy.
   - **Delete this take** removes the take from the device and from the server, with its pickups, any proof page shared from it and that page's audio clips.
 - **Stack:** Next.js 16 + Tailwind on Vercel, Supabase (Postgres + Storage), Anthropic Claude, Deepgram / ElevenLabs.
 
