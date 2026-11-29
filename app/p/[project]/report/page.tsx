@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cueOf, pointerText } from "@/components/hud";
 import { IconArrowRight, IconCheck, IconPlay } from "@/components/Icons";
+import { EditorMarkerButtons } from "@/components/PartTakeExport";
 import { Spinner } from "@/components/ui";
 import { fmtMs } from "@/lib/match/transcript";
 import { audioKey, getMedia, useProject, videoKey } from "@/lib/store/local";
@@ -168,7 +169,8 @@ function Report({ project }: { project: Project }) {
                   })}
                 </ul>
               </div>
-              <div className="border-t-[3px] border-zinc-800 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-zinc-800 px-5 py-3">
+                <EditorMarkerButtons project={project} fallback={t} compact />
                 <Link href={`/p/${id}/takes/${t.id}`} className="inline-flex items-center gap-1 font-bold underline decoration-[3px] underline-offset-4">
                   Full take log <IconArrowRight />
                 </Link>

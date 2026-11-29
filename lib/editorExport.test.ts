@@ -23,7 +23,7 @@ const P: Project = {
   items: [
     item({ id: "hook", textRequired: "My skin was a mess last winter", matchMode: "semantic", segmentId: "b1", short: "Winter skin" }),
     item({ id: "code", kind: "promo_code", textRequired: "Use code GLOW15", matchMode: "exact", segmentId: "b2", short: "Code" }),
-    item({ id: "price", kind: "price", textRequired: "₹499", matchMode: "exact", segmentId: "b2" }),
+    item({ id: "price", kind: "price_offer", textRequired: "₹499", matchMode: "exact", segmentId: "b2" }),
     item({ id: "spf", textRequired: "Has SPF 30", matchMode: "semantic", segmentId: "b2", short: "SPF | 30" }),
     item({ id: "label", kind: "disclosure", textRequired: "Paid partnership label", matchMode: "semantic", segmentId: "b2", nonSpoken: true }),
     item({ id: "no-cure", kind: "forbidden_claim", textRequired: "cures acne", matchMode: "forbidden" }),
