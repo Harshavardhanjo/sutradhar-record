@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
+import { logCall, type CallCtx } from "../budget";
 
 export const MODEL_SMART = "claude-sonnet-5-5"; // brief extraction, final pass, plan
 export const MODEL_FAST = "claude-haiku-5-5"; // live judging
@@ -19,6 +20,10 @@ export class LlmError extends Error {}
 /**
  * Structured call validated with zod. On validation failure, retries once with the
  * error appended (FOUNDATION §7); then throws LlmError.
+ *
+ * Every call logs one JSON line (route, model, tokens incl. cache, ip hash, ms, est. $) and counts
+ * toward the daily budget (lib/budget.ts). `ctx.signal` (the route's req.signal) cancels the upstream
+ * request when the browser gives up, so an aborted call stops generating (cost review F11).
  */
 export async function structured<T extends z.ZodType>(opts: {
   model: string;
@@ -31,30 +36,37 @@ export async function structured<T extends z.ZodType>(opts: {
   noThinking?: boolean;
   label: string;
   timeoutMs?: number;
+  /** SDK retries on 429/5xx/timeouts. Live calls pass 0: a late answer is useless to the client. */
+  maxRetries?: number;
+  /** Mark the system prompt as a prompt-cache breakpoint (ephemeral, 5 min). */
+  cacheSystem?: boolean;
+  ctx?: CallCtx;
 }): Promise<z.infer<T>> {
   if (!llmAvailable()) throw new LlmError("ANTHROPIC_API_KEY is not set");
   const c = getClient();
+  const route = opts.ctx?.route ?? opts.label;
   let userMsg = opts.user;
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (opts.ctx?.signal?.aborted) throw new LlmError("Request was cancelled.");
     const t0 = Date.now();
     const res = await c.messages.parse(
       {
         model: opts.model,
         max_tokens: opts.maxTokens ?? 8000,
-        system: opts.system,
+        system: opts.cacheSystem ? [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }] : opts.system,
         messages: [{ role: "user", content: userMsg }],
         output_config: { format: zodOutputFormat(opts.schema), effort: opts.effort ?? "low" },
         ...(opts.noThinking ? { thinking: { type: "disabled" as const } } : {}),
       },
-      { timeout: opts.timeoutMs ?? 60_000 },
+      {
+        timeout: opts.timeoutMs ?? 60_000,
+        ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}),
+        ...(opts.ctx?.signal ? { signal: opts.ctx.signal } : {}),
+      },
     );
-    if (process.env.NODE_ENV !== "production" || process.env.LLM_LOG) {
-      console.log(
-        `[llm] ${opts.label} model=${opts.model} ms=${Date.now() - t0} in=${res.usage.input_tokens} out=${res.usage.output_tokens} stop=${res.stop_reason}`,
-      );
-    }
-    if (res.stop_reason === "refusal") throw new LlmError("The model declined this request.");
     const parsed = opts.schema.safeParse(res.parsed_output);
+    logCall({ route, model: opts.model, usage: res.usage, ms: Date.now() - t0, ip: opts.ctx?.ip, stop: res.stop_reason, ok: parsed.success });
+    if (res.stop_reason === "refusal") throw new LlmError("The model declined this request.");
     if (parsed.success) return parsed.data;
     userMsg = `${opts.user}\n\nYour previous output failed validation: ${parsed.error.message.slice(0, 800)}. Return valid output.`;
   }
