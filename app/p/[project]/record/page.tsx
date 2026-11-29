@@ -965,7 +965,7 @@ function Recorder() {
         </div>
         {phase === "setup" && (
           <p className="pb-1 text-center text-xs text-zinc-400">
-            Video stays on this device. Audio is sent for transcription. {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
+            Video stays on this device. Your voice goes to Deepgram to be transcribed; the brief and transcript are saved on our server and checked by AI (Anthropic&apos;s Claude). {parentTake ? "Say just the missing lines." : "Talk naturally — cues are silent."}
           </p>
         )}
         {phase === "setup" && (
@@ -1102,7 +1102,7 @@ function Recorder() {
           <div className="paper w-full space-y-4 rounded-t-lg bg-zinc-900 p-6 text-zinc-100 safe-bottom lg:max-w-lg lg:rounded-sm" style={{ borderTop: "3px solid var(--color-rule)" }}>
             <p className="text-xl font-bold">Mic &amp; camera needed</p>
             <ul className="space-y-2 text-sm text-zinc-300">
-              <li><b>Microphone</b>, so OnCue can hear you and tick off each point as you say it. Only audio is sent, for transcription.</li>
+              <li><b>Microphone</b>, so OnCue can hear you and tick off each point as you say it. Your voice goes to a speech-to-text service (Deepgram) to be transcribed. Your brief and transcript are saved on our server and checked by AI (Anthropic&apos;s Claude), unless you keep the project on this device only.</li>
               <li><b>Camera</b>: your webcam, capture card or phone camera. The video stays on this device and is never uploaded.</li>
               <li>No camera? Use audio-only mode — ticking works the same.</li>
             </ul>
