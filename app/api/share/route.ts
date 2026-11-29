@@ -1,8 +1,9 @@
 import { limit } from "@/lib/ratelimit";
 import { customAlphabet } from "nanoid";
-import { db, dbAvailable, isUuid, saveProject } from "@/lib/store/server";
+import { db, dbAvailable, ensureProjectRow } from "@/lib/store/server";
+import { parseProject, StoreError } from "@/lib/store/schema";
+import { wavDurationSec } from "@/lib/store/wav";
 import { buildReport, verifyReport } from "@/lib/report";
-import type { Project } from "@/lib/types";
 import { handleError, jsonError } from "../_util";
 
 export const maxDuration = 30;
@@ -15,25 +16,34 @@ export async function POST(req: Request) {
   try {
     if (!dbAvailable()) return jsonError("Sharing needs the database, which isn't configured on this deployment.", 503);
     const form = await req.formData();
-    const project = JSON.parse(String(form.get("project") ?? "{}")) as Project;
+    const raw = String(form.get("project") ?? "{}");
+    if (raw.length > 2_000_000) return jsonError("Request too large.", 413);
+    const project = parseProject(JSON.parse(raw));
     const takeId = String(form.get("takeId") ?? "");
-    const take = project.takes?.find((t) => t.id === takeId);
-    if (!isUuid(project.id) || !take) return jsonError("Unknown take.");
-    await saveProject(project);
+    const take = project.takes.find((t) => t.id === takeId);
+    if (!take) return jsonError("Unknown take.");
+    // Only the project row is needed for the report's foreign key. The full sync is /api/projects:
+    // a part take sends a part-filtered project here, and saving that would drop the other parts' items (L2).
+    await ensureProjectRow(project);
     const report = verifyReport(buildReport(project, take), project, take);
     const slug = slugId();
     const c = db();
     for (const it of report.items) {
       const f = form.get(`snippet_${it.id}`);
       if (!(f instanceof File) || f.size > 600_000 || !it.evidenceQuote) continue;
-      const path = `${slug}/${it.id}.wav`;
-      const { error } = await c.storage.from("snippets").upload(path, f, { contentType: "audio/wav", upsert: true });
+      const bytes = await f.arrayBuffer();
+      if (wavDurationSec(bytes) === null) continue; // not a short PCM WAV (L8)
+      const path = `${slug}/${it.id.replace(/[^\w-]/g, "_")}.wav`;
+      const { error } = await c.storage.from("snippets").upload(path, bytes, { contentType: "audio/wav", upsert: true });
       if (!error) it.snippetUrl = c.storage.from("snippets").getPublicUrl(path).data.publicUrl;
     }
-    const { error } = await c.from("reports").insert({ project_id: project.id, json: report, share_slug: slug });
+    // takeId lets "Delete this take" find and remove this page later (H1).
+    const { error } = await c.from("reports").insert({ project_id: project.id, json: { ...report, takeId: take.id }, share_slug: slug });
     if (error) throw error;
     return Response.json({ slug });
   } catch (e) {
+    if (e instanceof StoreError) return jsonError(e.message, e.status);
+    if (e instanceof SyntaxError) return jsonError("Invalid project JSON.");
     return handleError(e);
   }
 }

@@ -1,5 +1,7 @@
 # Sutradhar Record: Foundation (read this first)
 
+> **Language: English + Tanglish** (changed 28 Nov 2026, see `docs/DECISIONS.md`, "Language switch to English + Tanglish"). Where this doc says Hinglish or Hindi, read Tanglish: the code, prompts and STT hint target Tamil-English, always shown in Latin script. Hindi number words remain in the normaliser.
+
 > **For Claude Code:** this project is **separate** from Sutradhar Director (the AI assistant director project). They live in separate repos with separate deployments and separate databases, and share no code. Read this file, then `docs/SPEC.md`.
 
 ---

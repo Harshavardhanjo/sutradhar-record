@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } from "@/components/ui";
 import { Timeline } from "@/components/Timeline";
-import { audioKey, deleteMedia, getMedia, useProject, videoKey } from "@/lib/store/local";
+import { audioKey, deleteMedia, deleteTakeOnServer, getMedia, useProject, useSaveError, videoKey } from "@/lib/store/local";
 import { combinedCoverage, pickupsOf } from "@/lib/report";
 import { cutList, decodeBlob, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
 import { fmtMs, segmentText } from "@/lib/match/transcript";
@@ -23,33 +23,39 @@ export default function TakePage() {
     if (!fullProject || !pid) return fullProject;
     return { ...fullProject, items: fullProject.items.filter((i) => i.segmentId === pid || i.matchMode === "forbidden") };
   }, [fullProject, takeId]);
-  const [mediaUrl, setMediaUrl] = useState<{ url: string; video: boolean } | null>(null);
+  // undefined while loading, null when this device has no recording for the take
+  const [mediaUrl, setMediaUrl] = useState<{ url: string; video: boolean } | null | undefined>(undefined);
   const [sharing, setSharing] = useState(false);
   const [shareErr, setShareErr] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [askShare, setAskShare] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState(false);
+  const saveError = useSaveError();
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null);
 
   const take = project?.takes.find((t) => t.id === takeId);
   const main: Take | undefined = take?.parentTakeId ? project?.takes.find((t) => t.id === take.parentTakeId) : take;
 
+  const mainId = main?.id;
+  const mainHasVideo = main?.hasVideo;
   useEffect(() => {
-    if (!main) return;
+    if (!mainId) return;
     let url: string | null = null;
     (async () => {
-      const v = main.hasVideo ? await getMedia(videoKey(main.id)) : null;
-      const a = v ? null : await getMedia(audioKey(main.id));
+      const v = mainHasVideo ? await getMedia(videoKey(mainId)) : null;
+      const a = v ? null : await getMedia(audioKey(mainId));
       const b = v ?? a;
       if (b) {
         url = URL.createObjectURL(b);
         setMediaUrl({ url, video: !!v });
       } else setMediaUrl(null);
-    })().catch(() => {});
+    })().catch(() => setMediaUrl(null));
     return () => {
       if (url) URL.revokeObjectURL(url);
     };
-  }, [main?.id, main?.hasVideo]);
+  }, [mainId, mainHasVideo]);
 
   const comb = useMemo(() => (project && main ? combinedCoverage(project, main) : {}), [project, main]);
 
@@ -106,7 +112,15 @@ export default function TakePage() {
     }
   };
 
-  const deleteTake = async (t: Take) => {
+  // Server copy first (take, pickups, proof pages, snippets: H1), then this device.
+  // `localOnly` is the fallback when the server can't be reached; the next sync deletes the server copy.
+  const deleteTake = async (t: Take, localOnly = false) => {
+    setDeleting(true);
+    if (!localOnly && !(await deleteTakeOnServer(project.id, t.id))) {
+      setDeleting(false);
+      setDeleteErr(true);
+      return;
+    }
     await deleteMedia(videoKey(t.id));
     await deleteMedia(audioKey(t.id));
     for (const p of pickupsOf(project, t.id)) {
@@ -150,15 +164,20 @@ export default function TakePage() {
       </div>
       {main.markedDoneAnyway && missing.length > 0 && <p className="text-xs text-amber-300">Marked done anyway by you.</p>}
 
+      {saveError && <ErrorBox>{saveError}</ErrorBox>}
       {mediaUrl ? (
         mediaUrl.video ? (
           <video ref={player} src={mediaUrl.url} controls playsInline className="w-full rounded-xl bg-black" />
         ) : (
           <audio ref={player} src={mediaUrl.url} controls className="w-full" />
         )
-      ) : (
-        <p className="text-xs text-zinc-500">Media isn&apos;t on this device (it never leaves the device it was recorded on).</p>
-      )}
+      ) : mediaUrl === null ? (
+        <p className="text-xs text-zinc-500">
+          {main.hasVideo || main.hasAudio
+            ? "The recording isn't on this device. Video and audio are kept only on the device the take was recorded on."
+            : "The recording was not saved on this device (the browser's storage may have been full). The transcript and checks below are still here."}
+        </p>
+      ) : null}
 
       <Timeline
         durationMs={main.durationMs ?? 0}
@@ -279,9 +298,9 @@ export default function TakePage() {
       <div className="flex items-center justify-between pt-2">
         {confirmDelete ? (
           <div className="flex items-center gap-2 text-sm">
-            <span>Delete take {main.idx} and its media?</span>
-            <Button variant="danger" className="min-h-9 px-3" onClick={() => deleteTake(main)}>
-              Delete
+            <span>Delete take {main.idx}, its media and any proof page shared from it?</span>
+            <Button variant="danger" className="min-h-9 px-3" onClick={() => deleteTake(main)} disabled={deleting}>
+              {deleting ? "Deleting…" : "Delete"}
             </Button>
             <Button variant="ghost" className="min-h-9 px-3" onClick={() => setConfirmDelete(false)}>
               No
@@ -296,6 +315,15 @@ export default function TakePage() {
           New take
         </Link>
       </div>
+      {deleteErr && (
+        <ErrorBox>
+          Couldn&apos;t delete the copy on our server (no connection?). Try again, or{" "}
+          <button className="underline" onClick={() => deleteTake(main, true)}>
+            delete it on this device now
+          </button>
+          ; the server copy is then removed the next time this project syncs.
+        </ErrorBox>
+      )}
       <Disclaimer />
     </div>
   );

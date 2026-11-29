@@ -188,7 +188,10 @@ export default function Home() {
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-zinc-100 py-6 text-sm font-semibold text-zinc-500">
           <span>OnCue · works best on a laptop with your camera plugged in; phones work too.</span>
-          <span>Your video never leaves your device.</span>
+          <span className="max-w-xl">
+            Your video stays on your device. Your voice goes to a speech-to-text service (Deepgram) to be transcribed. Your brief, script and transcripts
+            are saved on our server and checked by AI (Anthropic&apos;s Claude).
+          </span>
         </footer>
       </div>
     </main>

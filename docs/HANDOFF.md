@@ -53,7 +53,7 @@ The keys are **shared with the live site**. AI calls cost the owner money, and S
 
 ```bash
 npm run selftest     # matcher/normaliser/engine unit checks
-npm run eval         # 10-clip test set; add --no-llm to skip Claude
+npm run eval         # 10-clip test set on simulated ASR transcripts; add --no-llm to skip Claude
 npm run typecheck
 npm run lint
 ```
@@ -73,7 +73,7 @@ npm run lint
   - Anthropic: Claude Haiku 5.5 for the live judge; Claude Sonnet 5.5 for prep, brief and the final pass.
   - Deepgram nova-3 streaming STT: endpointing 150 ms, utterance end 1000 ms, multi-language with Tamil/English hints.
   - Hosted on Vercel.
-- **Data lives on the device first** (`lib/store/local.ts`, localStorage + IndexedDB for video). Projects and takes sync to Supabase via `/api/projects`. **Video never leaves the device.** Audio goes only to the STT provider. 5-second proof clips are uploaded only when the creator taps Share proof.
+- **Data lives on the device first** (`lib/store/local.ts`, localStorage + IndexedDB for video). Projects and takes sync to Supabase via `/api/projects` automatically (the brief, script, checklist and every take's transcript and coverage), and transcripts go to Anthropic for checking. **Video never leaves the device.** Audio goes only to the STT provider. 5-second proof clips are uploaded only when the creator taps Share proof. The sync sends the whole project; a take missing from it is deleted on the server with its pickups, proof pages and clips (`lib/store/server.ts`).
 - **Voice pipeline:**
   - Mic → AudioWorklet (16 kHz PCM) → Deepgram websocket straight from the browser (`lib/stt/client.ts`).
   - Interim and final transcripts are fed to the engine.
