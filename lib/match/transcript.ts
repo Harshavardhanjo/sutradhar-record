@@ -135,6 +135,56 @@ function isNegativeClaim(phrases: string[]): boolean {
   });
 }
 
+/** "free"/"less" markers of a negative claim: "free", "sugar-free", "fragrance-less", "sugarfree". */
+function isFreeMarker(word: string): boolean {
+  const w = bareWord(word);
+  return w === "free" || w === "less" || /-(free|less)$/.test(word.toLowerCase().replace(/[^\p{L}\p{N}-]/gu, "")) || SOLID_NEG_COMPOUNDS.has(w);
+}
+
+/**
+ * The things a negative-claim item says are absent: "sugar" in "sugar free" / "sugar-free" / "sugarless",
+ * "added", "sugar" in "no added sugar". A soft negator ("zero", "no") may only point at these.
+ */
+function absentWords(phrases: string[]): Set<string> {
+  const out = new Set<string>();
+  const add = (w: string) => contentTokens(w).forEach((x) => out.add(x));
+  for (const phrase of phrases) {
+    const toks = phrase.split(/\s+/).filter(Boolean);
+    toks.forEach((tok, i) => {
+      const parts = tok.split("-").map(bareWord).filter(Boolean);
+      const w = bareWord(tok);
+      if (NEG_CLAIM_WORD.test(parts[0] ?? "")) parts.slice(1).forEach(add);
+      if (NEG_CLAIM_WORD.test(w)) toks.slice(i + 1, i + 3).forEach((x) => add(bareWord(x)));
+      if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) parts.slice(0, -1).forEach(add);
+      if (SOLID_NEG_COMPOUNDS.has(w)) add(w.replace(/(free|less)$/, ""));
+      if (w === "free" && i > 0) add(bareWord(toks[i - 1]));
+    });
+  }
+  return out;
+}
+
+/**
+ * For a negative-claim item: does a soft negator in the quote (one the item's own text lacks) deny the claim
+ * instead of restating it? It does when its head word (first content word within 3) is, or is followed by,
+ * the claim's own "free"/"less" marker ("no sugar free version", "never sugar free"), or is a word of the item
+ * that is not among the absent things ("sugar free but no electrolytes" for "sugar free with electrolytes").
+ */
+function softNegatorDenies(quoteWords: string[], phrases: string[]): boolean {
+  const own = new Set(phrases.join(" ").split(/\s+/).map(bareWord));
+  const absent = absentWords(phrases);
+  const present = new Set(phrases.flatMap((p) => contentTokens(p)).filter((x) => !absent.has(x) && !/^(free|less)$/.test(x)));
+  return quoteWords.some((qw, k) => {
+    const b = bareWord(qw);
+    if (!NEGATORS.has(b) || CLAIM_NEGATORS.has(b) || own.has(b)) return false;
+    // The negator governs its head: the first content word within 3 words ("no added sugar" → added).
+    const after = quoteWords.slice(k + 1, k + 4);
+    const h = after.findIndex((nx) => isFreeMarker(nx) || contentTokens(bareWord(nx)).length > 0);
+    if (h < 0) return false;
+    if (isFreeMarker(after[h]) || (h + 1 < after.length && isFreeMarker(after[h + 1]))) return true; // "no sugar free"
+    return contentTokens(bareWord(after[h])).some((x) => !absent.has(x) && [...present].some((y) => y === x || sameStem(x, y)));
+  });
+}
+
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
 export function hasNewNegator(words: string[], itemText: string, negators: Set<string> = NEGATORS): boolean {
   const own = new Set(itemText.split(/\s+/).map(bareWord));
@@ -196,7 +246,9 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   if (!overlaps) return false;
   const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
   const itemText = phrases.join(" ");
-  if (hasNewNegator(q.split(" "), itemText, isNegativeClaim(phrases) ? CLAIM_NEGATORS : NEGATORS)) return false;
+  const negativeClaim = isNegativeClaim(phrases);
+  if (hasNewNegator(q.split(" "), itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return false;
+  if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return false;
   return hits.some((at) => !negatedAround(t, at, at + q.length));
 }
 

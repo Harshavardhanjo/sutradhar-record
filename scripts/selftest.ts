@@ -307,6 +307,12 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("no gluten at all", "there is no gluten at all", { textRequired: "gluten-free" }), true, "R2 'no gluten' for 'gluten-free' → still accepted");
     eq(isEvidence("zero gluten in it", "zero gluten in it", { textRequired: "gluten free pasta" }), true, "R2 'zero gluten' for 'gluten free pasta' → still accepted");
     eq(isEvidence("no fragrance added", "no fragrance added", { textRequired: "fragrance-less" }), true, "R2 'fragrance-less' stays a negative claim → accepted");
+    eq(isEvidence("no sugar free version", "sadly there is no sugar free version", { textRequired: "sugar free" }), false, "R3 'no' before the claim's own 'sugar free' → rejected");
+    eq(isEvidence("never sugar free", "honestly it was never sugar free", { textRequired: "sugar free" }), false, "R3 'never sugar free' → rejected");
+    eq(isEvidence("no gluten free option", "we have no gluten free option", { textRequired: "gluten-free" }), false, "R3 'no gluten free option' → rejected");
+    eq(isEvidence("sugar free but no electrolytes", "it is sugar free but no electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'no' on the positive half of a mixed claim → rejected");
+    eq(isEvidence("zero sugar and zero electrolytes", "it has zero sugar and zero electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'zero electrolytes' on a mixed claim → rejected");
+    eq(isEvidence("zero sugar and full of electrolytes", "zero sugar and full of electrolytes", { textRequired: "sugar free with electrolytes" }), true, "R3 'zero sugar' + electrolytes → still accepted");
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);
