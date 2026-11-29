@@ -5,6 +5,7 @@ import { EXACT_KINDS } from "../types";
 import type { JudgeRequest, JudgeResponse } from "../match/engine";
 import { isVerbatim } from "../match/transcript";
 import { normalizeText } from "../match/normalize";
+import type { MatchLang } from "../match/lang";
 import { MODEL_FAST, MODEL_SMART, structured } from "./client";
 import type { CallCtx } from "../budget";
 import { fastJudge, fastJudgeProvider } from "./fastJudge";
@@ -30,16 +31,16 @@ import {
   scriptUser,
 } from "./prompts";
 
-const digits = (s: string) => normalizeText(s).map((t) => t.t).filter((t) => /^\d+$/.test(t)).join("");
+const digits = (s: string, lang?: MatchLang) => normalizeText(s, [], lang).map((t) => t.t).filter((t) => /^\d+$/.test(t)).join("");
 
 export type ExtractResult = { title: string; items: MustSayItem[]; questions: string[]; dropped: number; ms: number };
 
-export async function extractBrief(brief: string, ctx?: CallCtx): Promise<ExtractResult> {
+export async function extractBrief(brief: string, ctx?: CallCtx, lang?: MatchLang): Promise<ExtractResult> {
   const t0 = Date.now();
   const out = await structured({
     model: MODEL_SMART,
     system: briefSystem,
-    user: briefUser(brief),
+    user: briefUser(brief, lang),
     schema: BriefOut,
     maxTokens: 3000, // cost review F1: was 8000; a long brief yields ~15 items ≈ 2.3k tokens (estimated)
     effort: "low",
@@ -59,8 +60,9 @@ export async function extractBrief(brief: string, ctx?: CallCtx): Promise<Extrac
     const matchMode = it.kind === "forbidden_claim" ? "forbidden" : EXACT_KINDS.includes(it.kind) ? "exact" : "semantic";
     let spokenForms = it.spokenForms.filter((s) => s.trim());
     if (matchMode === "exact") {
-      const d = digits(it.textRequired);
-      if (d) spokenForms = spokenForms.filter((s) => digits(s) === d);
+      // N1: read each form in the creator's own pack, so a form whose digits that pack can't read is dropped
+      const d = digits(it.textRequired, lang);
+      if (d) spokenForms = spokenForms.filter((s) => digits(s, lang) === d);
     }
     const placementValue = it.placementValue ?? undefined;
     items.push({
@@ -188,14 +190,17 @@ export async function finalPass(
   const t0 = Date.now();
   const spoken = opts.items.filter((i) => i.matchMode !== "exact" && !i.nonSpoken);
   if (!spoken.length || !opts.transcript.trim()) return { results: [], brandSegment: null, ms: 0 };
-  // Cost review F10: items already ticked live are never downgraded (finalSystem), so don't pay Sonnet to
-  // re-check them. The call still runs with an empty checklist when everything is said, for brandSegment.
-  const sem = spoken.filter((i) => opts.live[i.id] !== "said");
+  // Cost review F10: YOUR SCRIPT items already ticked live are never downgraded (finalSystem), so don't pay
+  // Sonnet to re-check them. BRAND items ticked live are still sent: the prompt is strict on them and can turn a
+  // wrong Haiku ✓ into ? (review F1), and markUnconfirmed treats a finished pass as having checked them.
+  // The call still runs with an empty checklist when everything is skipped, for brandSegment.
+  const own = (i: MustSayItem) => i.fromScript ?? /^s\d+-/.test(i.id);
+  const sem = spoken.filter((i) => opts.live[i.id] !== "said" || !own(i));
   const out = await structured({
     model: MODEL_SMART,
     system: finalSystem,
     user: finalUser({
-      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: i.fromScript ?? /^s\d+-/.test(i.id) })),
+      items: sem.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, live: opts.live[i.id], own: own(i) })),
       transcript: opts.transcript,
     }),
     schema: FinalOut,

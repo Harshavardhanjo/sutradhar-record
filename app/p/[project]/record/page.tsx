@@ -13,6 +13,7 @@ import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirme
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
+import { projectLang, sttHint } from "@/lib/match/lang";
 import { FramingCoach, type FramingCue } from "@/lib/framing";
 import { detectFace, loadFaceDetector } from "@/lib/faceDetect";
 import { lightingCheck, measureLuma, MicMeter, soundCheck, type CheckRow } from "@/lib/shootcheck";
@@ -32,9 +33,10 @@ const DRIFT_MS = 45_000;
 const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
 const nowMs = () => performance.now();
 const MEDIA_OK = "sr:media-ok";
-const LANG = "ta-en";
 /** While on the setup screen: check the pre-connected STT socket this often; re-mint only if it died. */
 const PREWARM_EVERY_MS = 50_000;
+/** close the pre-connected socket after this long with no tap or key on the setup screen */
+const PREWARM_IDLE_MS = 120_000;
 /** A 5-minute take: ~56 MB of 1.5 Mbps video plus the audio copy. Warn below this much free space (M3). */
 const LOW_STORAGE_BYTES = 100 * 1024 * 1024;
 /** An IndexedDB write that fails on quota can abort without an error event; don't wait on it forever. */
@@ -143,6 +145,8 @@ function Recorder() {
     return { promise, open };
   });
   const savingMedia = useRef(0);
+  /** the full-take check is still running for the take just stopped */
+  const finalPending = useRef(false);
 
   const parentTake = useMemo(() => (pickupOf && project ? project.takes.find((t) => t.id === pickupOf) : undefined), [pickupOf, project]);
   const canShootParts = !!project && project.mode === "script" && project.beats.length > 1 && !parentTake;
@@ -161,7 +165,11 @@ function Recorder() {
   const hudItems = items.filter((i) => i.matchMode !== "forbidden");
   // STT boosting uses every code/link/name in the project, not just this part's, so one pre-connected
   // socket serves any part (switching parts costs no extra token).
-  const keyterms = useMemo(() => (project ? keytermsFor(project.items.filter((i) => !i.nonSpoken)) : []), [project]);
+  // N3: words the creator taught with "I said it" (project confusions) are boosted too.
+  const keyterms = useMemo(() => (project ? keytermsFor(project.items.filter((i) => !i.nonSpoken), project.confusions) : []), [project]);
+  // N1: the project's language pack sets the speech-to-text hints and the matcher's words.
+  const lang = projectLang(project);
+  const LANG = sttHint(lang);
   const keytermKey = keyterms.join("\n");
   const scriptMode = !!project && project.mode === "script" && project.beats.length > 0 && !parentTake;
   const forbiddenItems = items.filter((i) => i.matchMode === "forbidden");
@@ -325,26 +333,39 @@ function Recorder() {
     if (sim) return warmGate.open();
     if (phase !== "setup" || !permReady || !streamGen) return;
     let w = prewarm.current;
-    if (!w || w.keyterms.join("\n") !== keytermKey) {
+    if (!w || w.keyterms.join("\n") !== keytermKey || w.languageHint !== LANG) {
       w?.dispose();
       w = prewarm.current = new SttPrewarm(keyterms, LANG);
     }
     const warm = w;
     warm.prepare().finally(warmGate.open);
+    // An untouched setup screen lets the socket go after PREWARM_IDLE_MS, so an abandoned tab doesn't hold a
+    // Deepgram stream open. Any tap or key re-opens it; pressing Record waits for that open (claim()).
+    let lastTouch = performance.now();
+    const touch = () => {
+      lastTouch = performance.now();
+      void warm.prepare();
+    };
     const iv = setInterval(() => {
-      if (document.visibilityState === "visible") void warm.prepare();
+      if (document.visibilityState !== "visible") return;
+      if (performance.now() - lastTouch > PREWARM_IDLE_MS) warm.idle();
+      else void warm.prepare();
     }, PREWARM_EVERY_MS);
     const onVis = () => {
-      if (document.visibilityState === "visible") void warm.prepare();
+      if (document.visibilityState === "visible") touch();
     };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pointerdown", touch, { capture: true, passive: true });
+    window.addEventListener("keydown", touch, { capture: true, passive: true });
     return () => {
       clearInterval(iv);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pointerdown", touch, { capture: true });
+      window.removeEventListener("keydown", touch, { capture: true });
     };
     // keyterms is derived from keytermKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sim, phase, permReady, streamGen, keytermKey, warmGate]);
+  }, [sim, phase, permReady, streamGen, keytermKey, LANG, warmGate]);
 
   // M3: a long take may not fit on a nearly full phone (or in incognito). Check before recording.
   useEffect(() => {
@@ -358,7 +379,8 @@ function Recorder() {
   // L1: closing the tab mid-take (or while the video is still being saved) loses it, so ask first.
   useEffect(() => {
     const onBeforeUnload = (ev: BeforeUnloadEvent) => {
-      if (phaseRef.current !== "live" && phaseRef.current !== "stopping" && !savingMedia.current) return;
+      // also while the full-take check runs: the take is saved, but its lines only get their final ✓ then
+      if (phaseRef.current !== "live" && phaseRef.current !== "stopping" && !savingMedia.current && !finalPending.current) return;
       ev.preventDefault();
       ev.returnValue = "";
     };
@@ -487,7 +509,7 @@ function Recorder() {
     recStart.current = performance.now(); // provisional; reset when the recorder starts
     tickDelays.current = []; // per take (was carrying ticks over from earlier takes)
     setLastTick(null);
-    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode });
+    const e = new CoverageEngine({ items, beats: project.beats, confusions: project.confusions, judge: judgeFetch, externalBeats: scriptMode, lang });
     tracker.current = scriptMode && !partMode ? new SegmentTracker(project.beats, items) : null;
     segRef.current = null;
     setSegId(null);
@@ -663,6 +685,18 @@ function Recorder() {
 
     // Latency #4 / L1: start the full-take check now, in parallel with saving the media, and save the take
     // right away with the live states. Both results patch the saved take when they land.
+    // Save it as if the check fails (placement + markUnconfirmed applied), so a tab closed or killed before
+    // the check lands can never leave a live-only brand ✓ saved. The check's result upgrades it below.
+    const integId = project.beats.find((b) => b.isIntegration)?.id;
+    const settle = (ok: boolean) => {
+      const c = applyPlacement(project.items, { ...e.coverage });
+      applyIntegrationPlacement(project.items, c, e.beatEvents, integId);
+      // S2-3: no full-take check → brand lines ticked only live stay unconfirmed (?), not ✓
+      if (!ok) markUnconfirmed(project.items, project.beats, c);
+      return c;
+    };
+    const savedCoverage = settle(false);
+    finalPending.current = true;
     const finP = runFinalPass(e);
     const tid = takeId.current;
     const idx = parentTake
@@ -680,7 +714,7 @@ function Recorder() {
       endedAt: new Date().toISOString(),
       durationMs: Math.round(durationMs),
       segments: e.segments,
-      coverage: { ...e.coverage },
+      coverage: savedCoverage,
       hasVideo,
       hasAudio: !!recorders.current.main,
       sttProvider: sess?.provider ?? provider,
@@ -694,7 +728,8 @@ function Recorder() {
       update((pr: Project) => ({ ...pr, takes: pr.takes.map((t) => (t.id === tid ? { ...t, ...p } : t)) }));
       setSavedTake((t) => (t && t.id === tid ? { ...t, ...p } : t));
     };
-    setSavedTake(baseTake);
+    // On screen, the live states with "Double-checking…" until the check lands; on disk, the cautious copy.
+    setSavedTake({ ...baseTake, coverage: { ...e.coverage } });
     update((p: Project) => ({ ...p, takes: [...p.takes.filter((t) => t.id !== tid), baseTake] }));
     setPhase("done");
     setFinalChecking(true);
@@ -728,21 +763,22 @@ function Recorder() {
     })().finally(() => savingMedia.current--);
 
     const fin = await finP;
-    const cov = applyPlacement(project.items, { ...e.coverage });
-    const integId = project.beats.find((b) => b.isIntegration)?.id;
-    applyIntegrationPlacement(project.items, cov, e.beatEvents, integId);
-    // S2-3: no full-take check → brand lines ticked only live stay unconfirmed (?), not ✓
-    if (!fin.ok) markUnconfirmed(project.items, project.beats, cov);
-    const update2: Partial<Take> = {
-      coverage: cov,
-      segments: e.segments,
-      brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
-      finalPassDone: fin.ok,
-    };
-    // part takes: keep the first complete take of a part automatically (the creator can change it)
-    const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
-    if (baseTake.partId && partDone && !project.takes.some((t) => t.partId === baseTake.partId && t.keep)) update2.keep = true;
-    patch(update2);
+    let cov: ReturnType<typeof settle>;
+    try {
+      cov = settle(fin.ok);
+      const update2: Partial<Take> = {
+        coverage: cov,
+        segments: e.segments,
+        brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
+        finalPassDone: fin.ok,
+      };
+      // part takes: keep the first complete take of a part automatically (the creator can change it)
+      const partDone = !!baseTake.partId && items.every((i) => !i.required || i.matchMode === "forbidden" || cov[i.id]?.status === "said");
+      if (baseTake.partId && partDone && !project.takes.some((t) => t.partId === baseTake.partId && t.keep)) update2.keep = true;
+      patch(update2);
+    } finally {
+      finalPending.current = false;
+    }
     if (takeId.current === tid) {
       setCoverage(cov);
       setFinalChecking(false);

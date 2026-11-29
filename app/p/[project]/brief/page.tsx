@@ -3,6 +3,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, ErrorBox, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { projectLang, sttHint } from "@/lib/match/lang";
 import { useProject } from "@/lib/store/local";
 import { DEMO_BRIEF } from "@/lib/demo";
 import type { MustSayItem } from "@/lib/types";
@@ -65,7 +67,7 @@ export default function BriefPage() {
     setBusy("Reading your brief and pulling out every must-say line…");
     setT0(Date.now());
     try {
-      const res = await fetch("/api/brief", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief: text }) });
+      const res = await fetch("/api/brief", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief: text, language: projectLang(project) }) });
       const j = (await res.json()) as { title?: string; items?: MustSayItem[]; questions?: string[]; error?: string };
       if (!res.ok || !j.items) throw new Error(j.error ?? "Extraction failed");
       const scriptMode = project?.mode === "script";
@@ -104,6 +106,8 @@ export default function BriefPage() {
         </p>
       </div>
 
+      {project && <LanguagePicker project={project} onChange={(language) => update((p) => ({ ...p, language }))} />}
+
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1 text-sm">
         {(["paste", "upload", "voice"] as Tab[]).map((t) => (
           <button
@@ -139,6 +143,7 @@ export default function BriefPage() {
           </p>
           <VoiceInput
             label="Speak the brief"
+            languageHint={sttHint(projectLang(project))}
             onText={(t) => {
               setText((prev) => (prev ? `${prev}\n${t}` : t));
               setSource("voice");
