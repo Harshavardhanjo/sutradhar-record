@@ -16,6 +16,7 @@ import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
+import { parseProject } from "../lib/store/schema";
 import { GLOW_ITEMS } from "../lib/glow";
 import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
 import { applyTeach, checkSpokenForm, listeningFor, teachSuggestion } from "../lib/match/teach";
@@ -524,6 +525,12 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq([sttHint("en"), sttHint("ta"), sttHint("hi")].join(" "), "en ta-en hi-en", "N1 speech-to-text hints");
 }
 
+// --- review of #9: Tanglish prices with "oru" (one) still read; the Hinglish "so sau" guard stays Hinglish-only ---
+eq(normalizedString("oru aayiram rooba", [], "ta"), "oru 1000 rupis", "N1 Tanglish 'oru aayiram rooba' = 1000 (the R1 guard is Hinglish-only)");
+eq(normalizedString("oru lakh", [], "ta"), "oru 100000", "N1 Tanglish 'oru lakh' = 100000");
+eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 Hinglish 'so sau ninyanve' still makes no number");
+eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items: [], beats: [], takes: [], confusions: [{ heard: "glow lap", canonical: "GlowLab", taught: true }] }).confusions[0].taught, true, "N3 the server copy keeps taught on a confusion row");
+
 // --- N2: "What OnCue is listening for" + "add how I say it" (digits must match, digit for digit) ---
 {
   const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
@@ -539,6 +546,7 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(checkSpokenForm(g("price"), "paanch sau", "hi") !== null, true, "N2 wrong price can't be added");
   eq(checkSpokenForm(g("brand"), "glow lab 2", "hi") !== null, true, "N2 a name form can't add a number");
   eq(checkSpokenForm(g("brand"), "glo lab", "hi"), null, "N2 a name form can be added");
+  eq(checkSpokenForm(g("brand"), "glossier", "hi") !== null, true, "N2 a name form must still sound like the name (another brand is refused)");
   eq(checkSpokenForm(g("brand"), "Glow Lab", "hi") !== null, true, "N2 a form OnCue already has is refused");
   // an added form ticks a later take, still digit for digit
   const withForm = GLOW_ITEMS.map((i) => (i.id === "promo" ? { ...i, spokenForms: [...i.spokenForms, "glo pandrah"] } : i));

@@ -67,6 +67,11 @@ export function checkSpokenForm(item: MustSayItem, form: string, lang: MatchLang
     const want = lettersOf(compactOf(item.textRequired, lang, confusions));
     if (want && ratio(lettersOf(c), want) < 0.75) return `Codes and links must keep their letters: this doesn't sound like ${item.textRequired}.`;
   }
+  // A name form must still sound like the name: "glo lab" for GlowLab, not another brand ("glossier").
+  if (item.kind === "brand_name" || item.kind === "product_name") {
+    const want = compactOf(item.textRequired, lang, confusions);
+    if (want && ratio(c, want) < 0.6) return `This doesn't sound like ${item.textRequired}, so it could tick when someone says another name.`;
+  }
   return null;
 }
 

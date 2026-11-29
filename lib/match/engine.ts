@@ -212,7 +212,6 @@ export class CoverageEngine {
     return transcriptText(this.segments);
   }
 
-  /** Merge an update; never downgrade live (only the final pass may). */
   /** Codes, prices and links: matched without taught confusions. */
   private isStrict(i: MustSayItem) {
     return STRICT_EMBEDDED.has(i.kind);
@@ -224,6 +223,7 @@ export class CoverageEngine {
     return [all, this.strictConfusions === this.confusions ? all : normalizeWords(words, this.strictConfusions, this.lang)];
   }
 
+  /** Merge an update; never downgrade live (only the final pass may). */
   private set(c0: ItemCoverage) {
     const c = this.capEmbedded(c0);
     const prev = this.coverage[c.itemId];

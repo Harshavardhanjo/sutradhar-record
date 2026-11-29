@@ -389,7 +389,9 @@ function resolveNumbers(pieces: Piece[], lang: MatchLang): (TokNum | null)[] {
   // A bare multiplier right after a word that can't be a number ("so sau ninyanve") is not the start of a
   // number: that word may be a misheard digit. Keep the multiplier AND the number words after it as plain
   // words, so neither the multiplier nor the leftover ("ninyanve" = 99) makes up a price on its own.
-  for (let k = 1; k < raw.length; k++) {
+  // Hinglish only: those misheard digits are Hindi ones. In Tanglish "oru aayiram" (one thousand) is a
+  // normal way to say ₹1000, and "oru" is in NEVER_NUMBER only so it never reads as 1 on its own.
+  for (let k = 1; lang === "hi" && k < raw.length; k++) {
     const n = raw[k];
     if (!(n && n.kind === "mult" && !pieces[k - 1].brk && !raw[k - 1] && NEVER_NUMBER.has(pieces[k - 1].t))) continue;
     const isWord = (j: number) => !!raw[j] && raw[j]!.kind !== "lit";
