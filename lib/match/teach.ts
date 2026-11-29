@@ -82,7 +82,14 @@ const MAX_HEARD_WORDS = 4;
  * On a ? line after a take: the mishearing to teach ("glow lap" → GlowLab), or null when "I said it" doesn't
  * apply (not ?, not a name, a code/price/link, a number involved, nothing to fix, or already taught).
  */
-export function teachSuggestion(item: MustSayItem, cov: ItemCoverage | undefined, lang: MatchLang, confusions: Confusion[] = []): Teach | null {
+export function teachSuggestion(
+  item: MustSayItem,
+  cov: ItemCoverage | undefined,
+  lang: MatchLang,
+  confusions: Confusion[] = [],
+  /** the project's other lines: a heard phrase that is (part of) one of their forms is never taught */
+  others: MustSayItem[] = [],
+): Teach | null {
   if (!cov || cov.status !== "maybe" || cov.source !== "exact") return null;
   if (item.matchMode !== "exact" || NEVER_TEACH.has(item.kind)) return null;
   const heard = (cov.heard ?? cov.evidenceQuote ?? "")
@@ -100,6 +107,11 @@ export function teachSuggestion(item: MustSayItem, cov: ItemCoverage | undefined
   // only a near-miss of the name itself, never an unrelated phrase
   if (!forms.some((f) => ratio(h, f.compact) >= 0.6)) return null;
   if (confusions.some((c) => compactOf(c.heard, lang) === h)) return null;
+  // the words already say another line: teaching them would rewrite that line's form
+  const otherForms = others
+    .filter((o) => o.id !== item.id)
+    .flatMap((o) => [o.textRequired, ...o.spokenForms, ...o.aliases].filter((f) => f.trim()));
+  if (otherForms.some((f) => compactOf(f, lang).includes(h))) return null;
   return { heard, canonical: item.textRequired };
 }
 

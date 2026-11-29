@@ -24,7 +24,7 @@ export function ISaidIt({
 }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const t = teachSuggestion(item, coverage, projectLang(project), project.confusions);
+  const t = teachSuggestion(item, coverage, projectLang(project), project.confusions, project.items);
   if (done) return <p className="text-xs text-emerald-300">Got it. Your next takes will hear &ldquo;{done}&rdquo; as {item.textRequired}. This take stays as it was.</p>;
   if (!t) {
     if (coverage?.status === "maybe" && EXACT_ONLY.has(item.kind))

@@ -400,6 +400,23 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(glow("price chaar sau ninyanve hai", "price", "hi"), "said", "N1 Hinglish price with 'price' ✓");
   eq(glow("chaar sau ninyanve ki keemat", "price", "hi"), "said", "N1 Hinglish price cue 'keemat' ✓");
   eq(glow("chaar sau ninyanve ki keemat", "price", "en"), "missing", "N1 English pack: Hindi price words aren't numbers");
+  // F1: "do"/"char" are plain words alone, but numbers before sau/hazaar/lakh: ₹299 and ₹499 never tick ₹199
+  eq(normalizedString("price do sau ninyanve", [], "hi"), "price 299", "N1 Hinglish 'do sau ninyanve' = 299");
+  eq(normalizedString("char sau ninyanve", [], "hi"), "499", "N1 Hinglish 'char sau ninyanve' = 499");
+  eq(normalizedString("do lakh", [], "hi"), "200000", "N1 Hinglish 'do lakh' = 200000");
+  eq(normalizedString("main do baar bolunga", [], "hi"), "main do bar bolunga", "N1 Hinglish 'do' alone stays a word");
+  eq(normalizedString("so sau ninyanve", [], "hi"), "so sau 99", "N1 a bare 'sau' after a non-number word doesn't start a number");
+  {
+    const p199 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹199", spokenForms: ["ek sau ninyanve"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p199, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ek sau ninyanve") , "said", "N1 Hinglish ₹199 said as 'ek sau ninyanve' ✓");
+    eq(price("price do sau ninyanve") === "said", false, "N1 Hinglish 'do sau ninyanve' (₹299) never ticks ₹199");
+    eq(price("price char sau ninyanve rupaye") === "said", false, "N1 Hinglish 'char sau ninyanve' (₹499) never ticks ₹199");
+  }
   eq(isEvidence("sugar free", "NimbuFresh sugar free nahi hai", { textRequired: "sugar free" }, 2, "hi"), false, "N1 Hinglish negator 'nahi' after the claim");
   eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }, 2, "ta"), false, "N1 Tanglish negator 'illa' after the claim");
   eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }, 2, "hi"), true, "N1 Hinglish pack doesn't load Tamil negators");
@@ -477,6 +494,16 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(cov2["brand"].evidenceQuote, "glow lap", "N3 take 2: evidence is still the verbatim words heard");
   eq(cov2["promo"].status, "maybe", "N3 take 2: the code with wrong digits is still ?");
   eq(cov2["url"].status, "maybe", "N3 take 2: the link one letter off is still ?");
+  // F2: a taught name never loosens a code or link that contains it
+  const linkOnly = "Link glow lap dot example slash meera.";
+  eq(take(GLOW_ITEMS, [], linkOnly)["url"].status, "maybe", "N3 untaught: link heard as 'glow lap ...' → ?");
+  eq(take(GLOW_ITEMS, after.confusions, linkOnly)["url"].status, "maybe", "N3 taught 'glow lap': the otherwise-right link is still ?");
+  const glowLab15 = [...GLOW_ITEMS.filter((i) => i.id !== "promo"), { ...g("promo"), textRequired: "GLOWLAB15", spokenForms: ["glowlab fifteen", "glow lab fifteen"] }];
+  eq(take(glowLab15, [], "code glow lap fifteen")["promo"].status, "maybe", "N3 untaught: code 'glow lap fifteen' → ?");
+  eq(take(glowLab15, after.confusions, "code glow lap fifteen")["promo"].status, "maybe", "N3 taught 'glow lap': code GLOWLAB15 is still ?");
+  const lapItems = GLOW_ITEMS.map((i) => (i.id === "url" ? { ...i, spokenForms: [...i.spokenForms, "glow lap dot example slash meera"] } : i));
+  eq(teachSuggestion(lapItems.find((i) => i.id === "brand")!, cov1["brand"], "hi", [], lapItems), null, "N3 never teaches words that are part of another line's form");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [], GLOW_ITEMS), t, "N3 still offered when no other line uses the words");
   const kt = keytermsFor(GLOW_ITEMS, after.confusions);
   eq(kt.filter((k) => k.toLowerCase() === "glowlab").length, 1, "N3 GlowLab is a keyterm (once)");
   eq(keytermsFor(DEMO_ITEMS, DEMO_CONFUSIONS), keytermsFor(DEMO_ITEMS), "N3 hand-made rows (demo nimbo → nimbu) add no keyterms");

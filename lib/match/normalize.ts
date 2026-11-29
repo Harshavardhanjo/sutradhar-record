@@ -140,6 +140,8 @@ const TABLES: Record<MatchLang, NumTables> = { en: buildTables("en"), ta: buildT
 // (unfolded) word, so English "sat" is blocked while Hindi "saat" (7) still counts.
 // "paathu"/"paarthu" are Tamil "look" (பாத்து); the number 10 is "pathu" (பத்து), short a.
 const NEVER_NUMBER = new Set(["do", "sat", "tin", "char", "so", "no", "oru", "paathu", "paarthu", "parthu"]);
+/** Hinglish only: the NEVER_NUMBER words that are Hindi digits, read as numbers right before sau/hazaar/lakh. */
+const HI_BEFORE_MULT: Record<string, number> = { do: 2, tin: 3, char: 4, sat: 7 };
 /**
  * Number words that are also very common ordinary words (Hindi ek "a/once", tera "your", saath "with",
  * bara "big", das, sola; Tamil onnu "something", aaru "who/river"). They count as numbers only next to
@@ -374,6 +376,19 @@ function rawNum(p: Piece, lang: MatchLang): TokNum | null {
  *  same-language number word sits right next to them (no break in between). */
 function resolveNumbers(pieces: Piece[], lang: MatchLang): (TokNum | null)[] {
   const raw = pieces.map((p) => rawNum(p, lang));
+  // Hinglish "do sau" (200), "char hazaar" (4000): a NEVER_NUMBER Hindi number word right before a Hindi
+  // multiplier is a number. Otherwise "do sau ninyanve" (299) would read as "do 199".
+  if (lang === "hi")
+    raw.forEach((n, k) => {
+      const v = HI_BEFORE_MULT[pieces[k].t];
+      const m = raw[k + 1];
+      if (!n && v !== undefined && !pieces[k].brk && m && m.kind === "mult" && (m.lang === "hi" || m.lang === "any")) raw[k] = { v, kind: "unit", lang: "hi" };
+    });
+  // A bare multiplier right after a word that can't be a number ("so sau ninyanve") is not the start of a
+  // number: that word may be a misheard digit, so never let the multiplier alone make up the price.
+  raw.forEach((n, k) => {
+    if (n && n.kind === "mult" && k > 0 && !pieces[k - 1].brk && !raw[k - 1] && NEVER_NUMBER.has(pieces[k - 1].t)) raw[k] = null;
+  });
   return raw.map((n, k) => {
     if (!n || n.kind === "lit" || !n.ambiguous) return n;
     const sameLang = (j: number) => {
