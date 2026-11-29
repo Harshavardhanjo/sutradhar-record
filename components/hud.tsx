@@ -286,9 +286,11 @@ export function PartPrompter(props: PartHudProps) {
         sub: "mt-1 text-base lg:text-xl",
         dot: "h-2 w-2",
       };
-  const kickerTone = tone === "brand" ? "text-amber-300" : tone === "back" ? "text-sky-300" : tone === "done" ? "text-emerald-300" : "text-zinc-300";
+  const kickerTone = tone === "brand" || tone === "back" ? "text-amber-300" : tone === "done" ? "text-emerald-300" : "text-zinc-300";
+  // N5: off script in part mode → the whole strip turns amber, "Back to: <next point>"
+  const offTone = tone === "back" ? "bg-amber-400/25 ring-4 ring-amber-400" : "";
   return (
-    <div className={`glass relative mx-auto overflow-hidden text-center ${sz.box}`} role="status" aria-live="polite">
+    <div className={`glass relative mx-auto overflow-hidden text-center ${sz.box} ${offTone}`} role="status" aria-live="polite">
       <div className={`flex items-center justify-between font-semibold ${sz.meta}`}>
         <span className={`flex min-w-0 items-center gap-[0.6em] ${kickerTone}`}>
           <span className="font-mono text-zinc-500">{idx + 1}/{beats.length}</span>

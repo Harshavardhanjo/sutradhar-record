@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
+import { OFF_SCRIPT_MS, PART_OFF_SCRIPT_MS, isOffScript, newlySaid, partOffScript } from "@/lib/offscript";
 import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
 import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/engine";
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
@@ -30,7 +31,6 @@ export default function RecordPage() {
 const DRIFT_MS = 45_000;
 const MAX_MS = 5 * 60_000; // recording cap (HACKATHON §6)
 const nowMs = () => performance.now();
-const OFF_SCRIPT_MS = 20_000; // improvising this long -> gentle "back to script" cue
 const MEDIA_OK = "sr:media-ok";
 const LANG = "ta-en";
 /** While on the setup screen: check the pre-connected STT socket this often; re-mint only if it died. */
@@ -395,8 +395,12 @@ function Recorder() {
       if (!e) return;
       if (e.wantsJudge(Date.now(), 2500)) e.runJudge(Date.now()).then(() => setBeatId(e.currentBeatId));
       if (project?.beats.length) setDrifting(now - (e.lastBeatMatchMs || 0) > DRIFT_MS && now > DRIFT_MS);
-      if (tracker.current) {
-        const off = performance.now() - lastOnScript.current > OFF_SCRIPT_MS && now > OFF_SCRIPT_MS;
+      // off-script nudge: whole-video mode from the segment tracker; part mode (N5) from the last ✓ in this part
+      const partLeft = partMode ? items.filter((i) => i.segmentId === partId && i.required && i.matchMode !== "forbidden" && e.coverage[i.id]?.status !== "said").length : 0;
+      if (tracker.current || partMode) {
+        const off = tracker.current
+          ? isOffScript(now, performance.now() - lastOnScript.current, OFF_SCRIPT_MS)
+          : partOffScript(now, lastOnScript.current - recStart.current, partLeft, PART_OFF_SCRIPT_MS);
         setOffScript((prev) => {
           if (off && !prev && vibeRef.current) vibrate(60);
           return off;
@@ -404,7 +408,8 @@ function Recorder() {
       }
     }, 500);
     return () => clearInterval(t);
-  }, [phase, project?.beats.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- items/partMode are fixed for the length of a take
+  }, [phase, project?.beats.length, partMode]);
 
   if (project === undefined) return <Spinner />;
   if (!project)
@@ -533,7 +538,15 @@ function Recorder() {
           }, 900);
         }
         prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
-      } else prevSaid = new Set(Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId));
+      } else {
+        const saidNow = Object.values(c).filter((x) => x.status === "said").map((x) => x.itemId);
+        // part mode: a new ✓ (confirmed or provisional) is progress, so the off-script clock restarts
+        if (partMode && newlySaid(prevSaid, saidNow).length) {
+          lastOnScript.current = nowMs();
+          setOffScript(false);
+        }
+        prevSaid = new Set(saidNow);
+      }
     });
     engine.current = e;
     setCoverage({ ...e.coverage });
@@ -855,7 +868,7 @@ function Recorder() {
           </span>
         </div>
         {partMode && partId ? (
-          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} partId={partId} live={isLive} elapsedMs={elapsed} />
+          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} partId={partId} live={isLive} elapsedMs={elapsed} offScript={isLive && offScript} />
         ) : scriptMode && (!canShootParts || oneTake) ? (
           <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} offScript={isLive && offScript} />
         ) : (
