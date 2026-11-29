@@ -13,9 +13,10 @@ const FinalIn = z.object({
   transcript: str(LIMITS.transcriptChars),
 });
 
-// The browser drops the final pass after 4.5 s (lib/finalize.ts). req.signal cancels the call when it does;
-// this deadline is the backstop, and a retry would always land after the browser has moved on (F11).
-const FINAL_SERVER_TIMEOUT_MS = 6000;
+// The browser drops the final pass after 10 s (lib/finalize.ts runFinalPass). req.signal cancels the call when
+// it does; this deadline sits just under it as the backstop, and a retry would always land after the browser
+// has moved on (F11).
+const FINAL_SERVER_TIMEOUT_MS = 9500;
 
 export async function POST(req: Request) {
   const limited = limit(req, "final");

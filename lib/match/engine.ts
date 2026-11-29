@@ -4,7 +4,10 @@
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
-import { finalWords, hasNewNegator, isEvidence, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { clauseBefore, finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, negatedEvidence, transcriptText } from "./transcript";
+
+/** A judge ✓ whose quote failed only the negation rules: ? with what was heard, never ✓ and never a silent ✗. */
+const negatedReason = (q: string) => `Heard "${q}", but there's a "not" or "no" near it. Check it.`;
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
 
@@ -228,7 +231,11 @@ export class CoverageEngine {
         const rs = this.toks[m.s].s;
         const re = this.toks[m.e - 1].e;
         // "NimbuFresh is NOT sugar free": a negator in (or just before) the matched words → leave it to the AI check
-        if (hasNewNegator(this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w), sp.item.textRequired)) continue;
+        // (or a Hindi/Tamil one just after: "sugar free nahi hai"; or the line's own "no" dropped: "has added sugar")
+        // look back to the start of the clause ("it is not at all sugar free", "you won't get any refund ...")
+        const near = [...clauseBefore(this.words.slice(Math.max(0, rs - 6), rs).map((w) => w.w)), ...this.words.slice(rs, re).map((w) => w.w)];
+        const after = this.words.slice(re, re + 5).map((w) => w.w);
+        if (localTickBlocked(near, after, sp.item.textRequired)) continue;
         const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");
         this.set({
           itemId: sp.item.id,
@@ -302,7 +309,7 @@ export class CoverageEngine {
         const m = scriptCoverage(sp, T, Math.max(0, T.length - extra.length));
         const full = m.cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID);
         // same rules as on finished text: no provisional ✓ with a "not" in it, or before its code/link is heard
-        const negated = full && hasNewNegator(rawTail.slice(-(words.length + 8)), sp.item.textRequired);
+        const negated = full && localTickBlocked(rawTail.slice(-(words.length + 8)), [], sp.item.textRequired);
         const blocked = this.openEmbedded(sp.item.id).some((x) => !this.provLocal.has(x.id));
         if (full && !negated && !blocked) this.provLocal.add(sp.item.id);
         else if (m.cov >= SCRIPT_HEARING) hearing.add(sp.item.id);
@@ -414,6 +421,21 @@ export class CoverageEngine {
         // quote is in the in-progress words only: show it now, confirm when the finished text arrives
         if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords) && this.coverage[c.itemId]?.status !== "said")
           this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
+        else if (negatedEvidence(c.evidenceQuote, transcript, item, minWords)) {
+          const span = locateQuote(c.evidenceQuote, this.words, prefer);
+          // set() never lowers a ✓ already earned elsewhere
+          this.set({
+            itemId: c.itemId,
+            status: "maybe",
+            evidenceQuote: c.evidenceQuote,
+            heard: c.evidenceQuote,
+            reason: negatedReason(c.evidenceQuote),
+            startMs: span?.startMs,
+            endMs: span?.endMs,
+            confidence: "medium",
+            source: "live_judge",
+          });
+        }
         continue;
       }
       const span = locateQuote(c.evidenceQuote, this.words, prefer);
@@ -470,6 +492,23 @@ export class CoverageEngine {
           reason: `Heard "${cur.evidenceQuote}" — the final check thinks it wasn't a claim${r.reason ? ` (${r.reason})` : ""}. Check it.`,
           source: "final_pass",
         };
+        continue;
+      }
+      if (r.status === "said" && cur?.status !== "said" && item.matchMode === "semantic" && !isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
+        if (negatedEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
+          const span = locateQuote(r.evidenceQuote!, this.words);
+          this.coverage[r.itemId] = this.capEmbedded({
+            itemId: r.itemId,
+            status: "maybe",
+            evidenceQuote: r.evidenceQuote,
+            heard: r.evidenceQuote,
+            reason: negatedReason(r.evidenceQuote!),
+            startMs: span?.startMs,
+            endMs: span?.endMs,
+            confidence: "medium",
+            source: "final_pass",
+          });
+        }
         continue;
       }
       if (r.status === "said" || r.status === "forbidden") {

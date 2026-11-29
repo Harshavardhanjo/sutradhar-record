@@ -9,7 +9,7 @@ import { handleError, jsonError } from "../_util";
 export const maxDuration = 30;
 const slugId = customAlphabet("23456789abcdefghjkmnpqrstuvwxyz", 10);
 
-// multipart: project (JSON), takeId, snippet_<itemId> (audio/wav, ≤ 5 s each)
+// multipart: project (JSON), takeId, localOnly ("1" when the project is kept on this device only), snippet_<itemId> (audio/wav, ≤ 5 s each)
 export async function POST(req: Request) {
   const limited = limit(req, "share");
   if (limited) return limited;
@@ -24,7 +24,10 @@ export async function POST(req: Request) {
     if (!take) return jsonError("Unknown take.");
     // Only the project row is needed for the report's foreign key. The full sync is /api/projects:
     // a part take sends a part-filtered project here, and saving that would drop the other parts' items (L2).
-    await ensureProjectRow(project, writeKeyFrom(req));
+    // A "this device only" project (review F6): keep the row as forgetProject left it, with no title or
+    // confusions, so sharing one take doesn't put the project's details back on the server.
+    const localOnly = form.get("localOnly") === "1";
+    await ensureProjectRow(localOnly ? { ...project, title: "Untitled", confusions: [] } : project, writeKeyFrom(req));
     const report = verifyReport(buildReport(project, take), project, take);
     const slug = slugId();
     const c = db();

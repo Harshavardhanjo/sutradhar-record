@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
-import { DEMO_BEATS, DEMO_BRIEF, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
+import { DEMO_BEATS, DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
 import { CHAI_BRIEF, CHAI_ITEMS, CHAI_PREP, CHAI_SCRIPT } from "../chai";
 import { parseScript } from "../script/parse";
 
@@ -42,9 +42,17 @@ export function listProjects(): Project[] {
     .filter((p): p is Project => !!p && typeof p === "object" && Array.isArray(p.takes) && Array.isArray(p.items));
 }
 
+/**
+ * Projects whose last local save failed (storage full), kept in memory so the next update and sync start
+ * from what the creator actually has, not the older copy in localStorage. Each sync is the full truth and
+ * the server purges takes missing from it, so a stale snapshot would delete a take the server already has,
+ * with its shared proof page (review F5). Cleared when a save works again.
+ */
+const unsaved = new Map<string, Project>();
+
 export function getProject(id: string): Project | null {
   if (typeof window === "undefined") return null;
-  return readJson<Project | null>(key(id), null);
+  return unsaved.get(id) ?? readJson<Project | null>(key(id), null);
 }
 
 const listeners = new Set<(p: Project) => void>();
@@ -182,9 +190,11 @@ export function saveProject(p: Project, opts: { sync?: boolean } = {}): boolean 
     localStorage.setItem(key(p.id), JSON.stringify(p));
     const ids = readJson<string[]>(INDEX, []);
     if (!ids.includes(p.id)) localStorage.setItem(INDEX, JSON.stringify([p.id, ...ids].slice(0, 50)));
+    unsaved.delete(p.id);
     setSaveError(null);
   } catch (e) {
     saved = false;
+    unsaved.set(p.id, p);
     console.warn("localStorage full?", e);
     setSaveError("Couldn't save on this device: the browser's storage is full or blocked. Changes will be lost when you reload.");
   }
@@ -230,6 +240,7 @@ export function newDemoProject(): Project {
     brief: { rawText: DEMO_BRIEF, source: "paste" },
     items: DEMO_ITEMS.map((i) => ({ ...i })),
     beats: DEMO_BEATS.map((b) => ({ ...b })),
+    confusions: DEMO_CONFUSIONS.map((c) => ({ ...c })),
     isDemo: true,
   });
 }
@@ -248,6 +259,7 @@ export function newDemoScriptProject(): Project {
       ...parsed.pointers.map((i) => (DEMO_PREP.cues[i.id] ? { ...i, short: DEMO_PREP.cues[i.id] } : i)),
       ...DEMO_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
     ],
+    confusions: DEMO_CONFUSIONS.map((c) => ({ ...c })),
     isDemo: true,
     confirmed: true,
   });
