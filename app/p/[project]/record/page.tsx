@@ -652,7 +652,7 @@ function Recorder() {
 
     // Latency #4 / L1: start the full-take check now, in parallel with saving the media, and save the take
     // right away with the live states. Both results patch the saved take when they land.
-    const finP = runFinalPass(e, undefined, { stopAt, durationMs, offsetMs });
+    const finP = runFinalPass(e, undefined, { stopAt, durationMs });
     const tid = takeId.current;
     const idx = parentTake
       ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1

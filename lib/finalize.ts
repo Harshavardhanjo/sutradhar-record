@@ -14,10 +14,10 @@ import { locateQuote } from "./match/transcript";
  */
 /**
  * Clocks for the 'end of words → ✓' delay (N6). `stopAt` is performance.now() at the top of stop(), before
- * the recorders and STT session are awaited; `durationMs` is recStart → stopAt; `offsetMs` is recStart →
- * the STT session's t=0, which is the clock coverage `endMs` is on.
+ * the recorders and STT session are awaited; `durationMs` is recStart → stopAt. Coverage `endMs` is already
+ * on the recStart clock: the record page shifts each final segment by the STT offset before addFinal.
  */
-export type FinalTickClock = { stopAt: number; durationMs: number; offsetMs: number };
+export type FinalTickClock = { stopAt: number; durationMs: number };
 
 export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, clock?: FinalTickClock) {
   const ctrl = new AbortController();
@@ -53,14 +53,14 @@ export async function runFinalPass(engine: CoverageEngine, timeoutMs = 10_000, c
 /**
  * Lines the full-take check newly ticked: end of their words → the answer landing, in ms (N6).
  * Two parts, each on one clock: (answerAt − stopAt) covers the stop wait plus the call, and
- * (durationMs − offsetMs − endMs) is how long before Stop the words ended, both on the STT clock.
+ * (durationMs − endMs) is how long before Stop the words ended, both on the recStart clock.
  */
 export function finalTicks(cov: Coverage, before: Set<string>, clock: FinalTickClock | undefined, answerAt: number) {
   if (!clock) return [];
   const out: TakeTiming["ticks"] = [];
   for (const c of Object.values(cov)) {
     if (c.status !== "said" || c.source !== "final_pass" || before.has(c.itemId) || c.endMs === undefined) continue;
-    const d = Math.round(answerAt - clock.stopAt + (clock.durationMs - clock.offsetMs - c.endMs));
+    const d = Math.round(answerAt - clock.stopAt + (clock.durationMs - c.endMs));
     if (d >= 0 && d < 10 * 60_000) out.push({ itemId: c.itemId, ms: d, via: "final_pass" });
   }
   return out;
