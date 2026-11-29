@@ -434,3 +434,29 @@ The eval gained 16 near-miss and negative clips. Semantic false ✓ and forbidde
 - **Warm-up:** OPTIONS requests to `/api/stt-token`, `/api/judge` and `/api/final` on mount.
 - **Storage:** warn under 100 MB free. A failed media save sets `hasVideo`/`hasAudio` to false and shows a message.
 - **Low-power devices (L10):** keep the video, drop live ticks.
+
+## 29 Nov 2026: PR E, works for any creator (N1–N3) (#9)
+- **Language packs (N1).** A project has one language: English, Tanglish (default) or Hinglish (`lib/match/lang.ts`). It sets the Deepgram hints (`en`, `ta-en` → `language=multi&language_hint=ta&language_hint=en`, `hi-en` → `language_hint=hi&language_hint=en`; the hi/en hints were verified to return 101 on 28 Nov) and loads only that language's number words, negators, code/price cue words and currency words. English is in every pack; Tamil and Hindi never load together. No language = Tanglish, so old projects and demos are unchanged (no-LLM eval output for clips 01–26 byte-identical, measured).
+- New projects default from the browser: Tamil → Tanglish, Hindi → Hinglish, else Tanglish. Stored on the device only (no DB column yet).
+- Brief extraction: the language goes in the user message (system prompt and cache unchanged); spoken forms are digit-checked in the project's pack.
+- **Listening-for (N2).** The checklist shows the forms the matcher uses in this language and the ones it can't. An added form must say the line's digits exactly in that language; code/link forms must keep their letters; names can't gain a number.
+- **I said it (N3).** On a ? brand/product line from the word matcher, the creator can confirm "heard: X → Y". It adds a `taught` row to the project's confusions (and its canonical to the keyterms). The take already shot never changes. Never for codes, prices, links, meaning lines, or any heard number.
+- Eval: 10 Hinglish clips (27–36, GlowLab, simulated ASR). Known gap, not fixed here: the word matcher's forbidden check ignores negators (clip 36 is LLM-only).
+
+## 29 Nov 2026: PR F (N4 kept take + editor markers, N5 part-mode nudge) (#7)
+- Keep this take: the take log sets `keep` on one main take per part (lib/takes.ts keepTake). Same field the record screen writes; it syncs with the take.
+- Editor markers per part, timed on the kept take (latest take when none is kept): Resolve marker EDL (`|C:ResolveColorX |M:name — note |D:frames`, start 01:00:00:00) and Premiere FCP7 XML (xmeml v4 sequence markers, point markers out=-1). 30 fps non-drop. Built in lib/editorExport.ts, golden-tested in lib/editorExport.test.ts.
+- Verified: Resolve's import path (Timelines → Import → Timeline Markers from EDL) and the marker line shape, from third-party examples (chapterize README, solace gist), not from Blackmagic's manual (PDF too large to fetch). Premiere sequence-marker import from FCP XML: Adobe staff answer, Oct 2024. Not yet tested by importing into either app.
+- Markers never upgrade a status: ? stays CHECK, lines with no time (missing, or pickup only) go into the PART marker's note.
+- Part-mode off-script nudge: 15 s without a new ✓ in the part (and points left) → amber strip "Back to: <next point>". Whole-video mode keeps 20 s. Both use lib/offscript.ts.
+
+## 29 Nov 2026: PR G, measure it (N6 /ops, N7 real-audio clips) (#8)
+- **Tokens per take ride in `take.timing`** (`judgeUsage`, `finalUsage`, `finalMs`, final-pass ticks). `/api/judge` and `/api/final` return the `logCall` tally as `usage`, and the record page sums it. Why: production only logged tokens to stdout, and a new table needs a migration. Client-reported, so bad values are dropped. The `daily_spend` counter stays the server-side truth.
+- **`/ops?key=<OPS_SECRET>`.** Constant-time check, at least 16 characters, 404 on a missing or wrong key. Numbers only, takes numbered 1..N. It selects `started_at, coverage->timing` and never the transcript. Newest 500 takes, `unstable_cache` for 60 s. Ticks: local = exact/script_match/pickup/provisional, AI = live_judge, final = final_pass. Taps are left out.
+- **Final-pass words→✓** = take end + final round trip − end of the words.
+- **Real-audio clips:** `?capture=1` in `next dev` saves the live 16 kHz PCM as WAV plus a label JSON (consent, speaker alias, human label per line, no transcript) under `fixtures/audio/`. This is gitignored except `consented/`, which a person moves files into by hand. Compiled out of production builds, and `/api/dev/capture` 404s there.
+- **`npm run eval`** reports real audio (captured takes and SPEC §10 recordings) in its own section, through Deepgram nova-3 pre-recorded (`language=multi`, no `language_hint` because it isn't verified for pre-recorded). A false ✓ or false ⚠ on real audio fails the eval; recall is reported only. The simulated section no longer swaps in audio.
+
+## Feature PRs: merge order (29 Nov 2026)
+
+E (#9), F (#7) and G (#8) were built in parallel, each on top of #6. Each one passes its checks alone. Together they conflict in a few shared files: `scripts/selftest.ts` (each appends checks), `app/p/[project]/takes/[take]/page.tsx` (E and F) and `app/p/[project]/record/page.tsx` (small hunks in all three). Merge them in the order E, F, G, and rebase each later PR after the one before it merges. The conflicts are appends, so they're kept side by side.
