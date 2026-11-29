@@ -135,6 +135,8 @@ export function parseScript(raw: string): ParsedScript {
 
   const segments: Beat[] = [];
   const pointers: MustSayItem[] = [];
+  // the first brand-looking segment is THE brand segment (only one)
+  const brandIdx = final.findIndex((s) => BRAND.test(s.title));
   final.forEach((s, i) => {
     const id = `s${i + 1}`;
     const text = s.body.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -145,7 +147,10 @@ export function parseScript(raw: string): ParsedScript {
       text,
       isIntegration: BRAND.test(s.title) || undefined,
     });
+    const isBrand = i === brandIdx;
     s.bullets.forEach((b, k) => {
+      // A bullet under BRAND is a line the sponsor pays for, even when the creator typed it: strict brand
+      // item (judged strictly, never ticked locally by word overlap), not a lenient own point.
       pointers.push({
         id: `${id}-p${k + 1}`,
         kind: "talking_point",
@@ -156,7 +161,7 @@ export function parseScript(raw: string): ParsedScript {
         required: true,
         sourceQuote: b,
         segmentId: id,
-        fromScript: true,
+        fromScript: !isBrand,
         short: firstWords(b, 4).replace(/…$/, ""),
       });
     });

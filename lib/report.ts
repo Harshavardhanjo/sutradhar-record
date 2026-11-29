@@ -32,7 +32,7 @@ export function computeBrandSpan(items: MustSayItem[], cov: Coverage, durationMs
   for (const i of items) {
     const c = cov[i.id];
     if (!c || c.status === "missing" || i.matchMode === "forbidden" || i.nonSpoken) continue;
-    if (i.fromScript || /^s\d+-/.test(i.id)) continue; // the creator's own script points are not brand lines
+    if (i.fromScript ?? /^s\d+-/.test(i.id)) continue; // the creator's own script points are not brand lines (brand bullets have fromScript: false)
     if (c.startMs !== undefined) times.push(c.startMs);
     if (c.endMs !== undefined) times.push(c.endMs);
   }

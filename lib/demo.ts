@@ -3,6 +3,18 @@
 // Every sourceQuote below is an exact substring of DEMO_BRIEF (checked in eval).
 
 import type { Beat, MustSayItem } from "./types";
+import type { Confusion } from "./match/normalize";
+
+/**
+ * NimbuFresh's own mishearing fixes (seeded into this demo project only, never applied to other brands).
+ * No "lemon fresh" row: that is a translation anyone might say about a soap, not a mishearing of the brand.
+ */
+export const DEMO_CONFUSIONS: Confusion[] = [
+  { heard: "nimbo", canonical: "nimbu" },
+  { heard: "nembu", canonical: "nimbu" },
+  { heard: "numbu", canonical: "nimbu" },
+  { heard: "nimba", canonical: "nimbu" },
+];
 
 export const DEMO_BRIEF = `BRAND BRIEF — NimbuFresh (fictional) · YouTube integration · 60–90 sec
 

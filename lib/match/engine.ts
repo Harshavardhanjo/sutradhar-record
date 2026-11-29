@@ -4,7 +4,7 @@
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
-import { finalWords, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { finalWords, hasNewNegator, isEvidence, isVerbatim, locateQuote, transcriptText } from "./transcript";
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
 
@@ -16,9 +16,13 @@ export const SCRIPT_HEARING = 0.5;
 const MAX_IN_FLIGHT = 2;
 const OVERLAP_MS = 700;
 
+/** The creator's own point (lenient, local tick). `fromScript: false` marks a script line that is a brand line. */
 function isScriptPointer(i: MustSayItem) {
-  return i.matchMode === "semantic" && !!i.segmentId && (i.fromScript || /^s\d+-/.test(i.id));
+  return i.matchMode === "semantic" && !!i.segmentId && (i.fromScript ?? /^s\d+-/.test(i.id));
 }
+
+/** Kinds where every character counts: a line that names one of these can't be ✓ before that item is ✓. */
+const STRICT_EMBEDDED = new Set(["promo_code", "url", "price_offer"]);
 
 /** Best window coverage of a pointer's content words in normalised tokens (fuzzy per word). */
 export function scriptCoverage(p: ScriptPointer, toks: string[], fromToken = 0): { cov: number; s: number; e: number } {
@@ -98,6 +102,10 @@ export class CoverageEngine {
   private prepared: PreparedItem[];
   private forbiddenPrepared: PreparedItem[];
   private scriptPointers: ScriptPointer[];
+  /** semantic item id → exact items (codes, links, prices) its text names */
+  private embedded: Record<string, MustSayItem[]> = {};
+  /** ✓ held back at ? until the embedded code/link is ✓ too */
+  private capped: Record<string, ItemCoverage> = {};
   private words: Word[] = [];
   private toks: NToken[] = [];
   private judgedUpToWord = 0;
@@ -129,7 +137,45 @@ export class CoverageEngine {
       .filter(isScriptPointer)
       .map((item) => ({ item, toks: [...new Set(contentTokens(item.textRequired))] }))
       .filter((p) => p.toks.length >= 2);
+    const strict = this.items.filter((i) => i.matchMode === "exact" && STRICT_EMBEDDED.has(i.kind) && i.textRequired.length >= 4);
+    for (const i of this.items) {
+      if (i.matchMode !== "semantic") continue;
+      const t = i.textRequired.toLowerCase();
+      const emb = strict.filter((x) => t.includes(x.textRequired.toLowerCase()));
+      if (emb.length) this.embedded[i.id] = emb;
+    }
     for (const i of this.items) this.coverage[i.id] = { itemId: i.id, status: "missing" };
+  }
+
+  /** Exact items named in this line that are not ✓ yet. */
+  private openEmbedded(id: string): MustSayItem[] {
+    return (this.embedded[id] ?? []).filter((x) => this.coverage[x.id]?.status !== "said");
+  }
+
+  /** S1-1: a line naming a code/link is ✓ only once that code/link is ✓; until then it shows ?. */
+  private capEmbedded(c: ItemCoverage): ItemCoverage {
+    if (c.status !== "said") return c;
+    const open = this.openEmbedded(c.itemId);
+    if (!open.length) {
+      delete this.capped[c.itemId];
+      return c;
+    }
+    this.capped[c.itemId] = c;
+    return { ...c, status: "maybe", heard: c.evidenceQuote, reason: `This line names ${open.map((x) => x.textRequired).join(", ")}, which isn't ✓ yet` };
+  }
+
+  /** Lines held at ? whose code/link has now been ✓: release the ✓. */
+  private releaseCaps() {
+    for (const [id, c] of Object.entries(this.capped)) {
+      if (this.openEmbedded(id).length || this.coverage[id]?.status !== "maybe") continue;
+      delete this.capped[id];
+      this.coverage[id] = c;
+    }
+  }
+
+  /** Content words a quote needs: 2 for a brand line, 1 for the creator's own point or a forbidden phrase. */
+  private evidenceMinWords(i: MustSayItem) {
+    return i.matchMode === "forbidden" || isScriptPointer(i) ? 1 : 2;
   }
 
   onChange(cb: (c: Coverage, provisional: Set<string>) => void) {
@@ -140,7 +186,7 @@ export class CoverageEngine {
     this.provisional = new Set([
       ...[...this.provLocal].filter((id) => this.coverage[id]?.status !== "said"),
       ...Object.entries(this.pendingJudge)
-        .filter(([id, p]) => p.confidence === "high" && this.coverage[id]?.status !== "said")
+        .filter(([id, p]) => p.confidence === "high" && this.coverage[id]?.status !== "said" && !this.openEmbedded(id).length)
         .map(([id]) => id),
     ]);
     const prov = new Set(this.provisional);
@@ -152,7 +198,8 @@ export class CoverageEngine {
   }
 
   /** Merge an update; never downgrade live (only the final pass may). */
-  private set(c: ItemCoverage) {
+  private set(c0: ItemCoverage) {
+    const c = this.capEmbedded(c0);
     const prev = this.coverage[c.itemId];
     if (prev && STATUS_RANK[prev.status] > STATUS_RANK[c.status]) return;
     if (prev && prev.status === c.status && prev.source === "exact" && c.source !== "exact") return;
@@ -180,6 +227,8 @@ export class CoverageEngine {
       if (m.cov >= need && m.s >= 0) {
         const rs = this.toks[m.s].s;
         const re = this.toks[m.e - 1].e;
+        // "NimbuFresh is NOT sugar free": a negator in (or just before) the matched words → leave it to the AI check
+        if (hasNewNegator(this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w), sp.item.textRequired)) continue;
         const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");
         this.set({
           itemId: sp.item.id,
@@ -200,6 +249,7 @@ export class CoverageEngine {
         this.set({ ...cov, status: "forbidden", reason: "Forbidden phrase said", source: "exact" });
       }
     }
+    this.releaseCaps();
     // The finished text is authoritative: local provisional ticks are re-derived from the next interim.
     this.provLocal.clear();
     this.partialWords = [];
@@ -207,8 +257,9 @@ export class CoverageEngine {
     // Confirm AI ticks made on in-progress speech once their quote appears in the finished text.
     const finalText = this.text;
     for (const [id, p] of Object.entries(this.pendingJudge)) {
-      if (isVerbatim(p.quote, finalText)) {
-        const span = locateQuote(p.quote, this.words);
+      const item = this.items.find((i) => i.id === id);
+      if (item && isEvidence(p.quote, finalText, item, this.evidenceMinWords(item))) {
+        const span = locateQuote(p.quote, this.words, [Math.max(0, this.words.length - 60)]);
         this.set({
           itemId: id,
           status: p.confidence === "high" ? "said" : "maybe",
@@ -245,11 +296,16 @@ export class CoverageEngine {
         if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") this.provLocal.add(p.item.id);
       }
       const T = [...this.toks.slice(-30), ...extra].map((t) => t.t);
+      const rawTail = [...this.words.slice(-30).map((w) => w.w), ...words];
       for (const sp of this.scriptPointers) {
         if (this.coverage[sp.item.id]?.status === "said") continue;
-        const cov = scriptCoverage(sp, T, Math.max(0, T.length - extra.length)).cov;
-        if (cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID)) this.provLocal.add(sp.item.id);
-        else if (cov >= SCRIPT_HEARING) hearing.add(sp.item.id);
+        const m = scriptCoverage(sp, T, Math.max(0, T.length - extra.length));
+        const full = m.cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID);
+        // same rules as on finished text: no provisional ✓ with a "not" in it, or before its code/link is heard
+        const negated = full && hasNewNegator(rawTail.slice(-(words.length + 8)), sp.item.textRequired);
+        const blocked = this.openEmbedded(sp.item.id).some((x) => !this.provLocal.has(x.id));
+        if (full && !negated && !blocked) this.provLocal.add(sp.item.id);
+        else if (m.cov >= SCRIPT_HEARING) hearing.add(sp.item.id);
       }
     }
     this.emit();
@@ -296,7 +352,8 @@ export class CoverageEngine {
     const upTo = this.words.length;
     const partial = [...this.partialWords];
     const hasNewPartial = partial.length > this.partialJudgedLen;
-    if ((!open.length && !this.beats.length) || (upTo <= this.judgedUpToWord && !hasNewPartial)) {
+    // nothing to check and no beat to place (script mode places segments locally): no AI call at all
+    if ((!open.length && (!this.beats.length || this.externalBeats)) || (upTo <= this.judgedUpToWord && !hasNewPartial)) {
       this.judgedUpToWord = upTo;
       return;
     }
@@ -309,6 +366,8 @@ export class CoverageEngine {
     const newStart = newWords[0]?.startMs ?? 0;
     this.lastJudgedStartMs = newStart;
     const ctxWords = this.words.slice(0, this.judgedUpToWord).filter((w) => w.startMs >= newStart - 20000);
+    // where the judged words start (new words first, then context): quotes are placed there, not at an earlier repeat
+    const prefer = [this.judgedUpToWord, this.judgedUpToWord - ctxWords.length];
     const finalText = this.text;
     // judge the finished words plus the in-progress words (quotes may come from either)
     const transcript = partial.length ? `${finalText} ${partial.join(" ")}`.trim() : finalText;
@@ -323,7 +382,7 @@ export class CoverageEngine {
     try {
       const res = await this.judge(req);
       this.judgeLatencies.push(res.ms ?? Date.now() - t0);
-      this.applyJudge(res, finalText, transcript, seq);
+      this.applyJudge(res, finalText, transcript, seq, prefer);
       this.judgedUpToWord = Math.max(this.judgedUpToWord, upTo);
       if (this.partialWords.length >= partialSentFrom) this.partialJudgedLen = Math.max(this.partialJudgedLen, partial.length);
     } catch (e) {
@@ -340,18 +399,24 @@ export class CoverageEngine {
     }
   }
 
-  applyJudge(res: JudgeResponse, transcript: string, withPartial?: string, seq = Infinity) {
+  /**
+   * Apply a judge answer. Every quote must be real evidence for its item (isEvidence: verbatim on word
+   * boundaries, enough content words, overlaps the item, not negated). `prefer`: word indexes the judged
+   * words start at, to place the quote there.
+   */
+  applyJudge(res: JudgeResponse, transcript: string, withPartial?: string, seq = Infinity, prefer: number[] = []) {
     const ids = new Set(this.items.map((i) => i.id));
     for (const c of res.covered) {
       const item = this.items.find((i) => i.id === c.itemId);
       if (!item || item.matchMode !== "semantic") continue;
-      if (!isVerbatim(c.evidenceQuote, transcript)) {
+      const minWords = this.evidenceMinWords(item);
+      if (!isEvidence(c.evidenceQuote, transcript, item, minWords)) {
         // quote is in the in-progress words only: show it now, confirm when the finished text arrives
-        if (withPartial && isVerbatim(c.evidenceQuote, withPartial) && this.coverage[c.itemId]?.status !== "said")
+        if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords) && this.coverage[c.itemId]?.status !== "said")
           this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
         continue;
       }
-      const span = locateQuote(c.evidenceQuote, this.words);
+      const span = locateQuote(c.evidenceQuote, this.words, prefer);
       this.set({
         itemId: c.itemId,
         status: c.confidence === "high" ? "said" : "maybe",
@@ -365,10 +430,10 @@ export class CoverageEngine {
       });
     }
     for (const f of res.forbiddenHits) {
-      if (!ids.has(f.itemId) || !isVerbatim(f.evidenceQuote, transcript)) continue;
+      if (!ids.has(f.itemId)) continue;
       const item = this.items.find((i) => i.id === f.itemId);
-      if (item?.matchMode !== "forbidden") continue;
-      const span = locateQuote(f.evidenceQuote, this.words);
+      if (item?.matchMode !== "forbidden" || !isEvidence(f.evidenceQuote, transcript, item, 1)) continue;
+      const span = locateQuote(f.evidenceQuote, this.words, prefer);
       this.set({ itemId: f.itemId, status: "forbidden", evidenceQuote: f.evidenceQuote, startMs: span?.startMs, endMs: span?.endMs, source: "live_judge" });
     }
     // an older check that finished late doesn't move the beat back
@@ -385,42 +450,39 @@ export class CoverageEngine {
     this.emit();
   }
 
-  /** Final-pass results replace semantic/forbidden states (may upgrade or downgrade). */
+  /**
+   * Final-pass results replace semantic/forbidden states (may upgrade or downgrade), with two limits:
+   * a ✓ or ⚠ needs real evidence (isEvidence), and a forbidden phrase the deterministic check heard is
+   * never cleared to ✗: at most it becomes ? with the final pass's reason (S2-2).
+   */
   applyFinal(results: ItemCoverage[]) {
     const transcript = this.text;
-    for (const r of results) {
+    for (const r0 of results) {
+      const r = { ...r0 };
       const item = this.items.find((i) => i.id === r.itemId);
       if (!item || item.matchMode === "exact") continue; // exact items stay deterministic
-      if (r.status !== "missing" && !isVerbatim(r.evidenceQuote, transcript)) continue;
+      const cur = this.coverage[r.itemId];
+      if (cur?.status === "forbidden" && cur.source === "exact" && r.status !== "forbidden") {
+        this.coverage[r.itemId] = {
+          ...cur,
+          status: "maybe",
+          heard: cur.evidenceQuote,
+          reason: `Heard "${cur.evidenceQuote}" — the final check thinks it wasn't a claim${r.reason ? ` (${r.reason})` : ""}. Check it.`,
+          source: "final_pass",
+        };
+        continue;
+      }
+      if (r.status === "said" || r.status === "forbidden") {
+        if (!isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) continue;
+      } else if (r.status === "maybe" && !isVerbatim(r.evidenceQuote, transcript)) continue;
       if (r.evidenceQuote) {
         const span = locateQuote(r.evidenceQuote, this.words);
         r.startMs = span?.startMs;
         r.endMs = span?.endMs;
       }
-      this.coverage[r.itemId] = { ...r, source: "final_pass" };
+      this.coverage[r.itemId] = this.capEmbedded({ ...r, source: "final_pass" });
     }
     this.emit();
-  }
-
-  /**
-   * Preview on interim text: exact items that WOULD tick if this partial becomes final.
-   * Never sets coverage (✓ only on finals) — the UI shows a "hearing it" state.
-   */
-  peekPartial(partial: string): Set<string> {
-    const out = new Set<string>();
-    if (!partial.trim()) return out;
-    const extra = normalizeWords(partial.split(/\s+/).filter(Boolean), this.confusions);
-    const toks = [...this.toks.slice(-8), ...extra];
-    for (const p of this.prepared) {
-      if (this.coverage[p.item.id]?.status === "said") continue;
-      if (matchExact(p, toks, Math.max(0, toks.length - extra.length)).status === "said") out.add(p.item.id);
-    }
-    const T = [...this.toks.slice(-30), ...extra].map((t) => t.t);
-    for (const sp of this.scriptPointers) {
-      if (this.coverage[sp.item.id]?.status === "said") continue;
-      if (scriptCoverage(sp, T, Math.max(0, T.length - extra.length)).cov >= SCRIPT_HEARING) out.add(sp.item.id);
-    }
-    return out;
   }
 
   get wordList() {

@@ -1,5 +1,5 @@
 {
-  "_note": "Ground truth per clip. Values: said | maybe | missing | forbidden. For exact items, 'truth' is what the speaker actually said; 'expect' is the required app state. 'said_or_maybe' accepts ✓ or ?. Forbidden items not listed are expected 'missing' (not said).",
+  "_note": "Ground truth per clip. Values: said | maybe | missing | forbidden. For exact items, 'truth' is what the speaker actually said; 'expect' is the required app state. 'said_or_maybe' accepts ✓ or ?; 'missing_or_maybe' accepts ✗ or ? (never ✓ / ⚠). Forbidden items not listed are expected 'missing' (not said).",
   "clips": {
     "01": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
     "02": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
@@ -10,7 +10,29 @@
     "07": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said", "no-guarantee": "forbidden", "no-cure": "forbidden" },
     "08": { "brand": "said", "promo": "said", "url": "said_or_maybe", "sugarfree": "said", "cta": "said", "disclosure": "said" },
     "09": { "brand": "said", "promo": "said", "url": "missing", "sugarfree": "said", "cta": "said", "disclosure": "said" },
-    "10": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" }
+    "10": { "brand": "said", "promo": "said", "url": "said", "sugarfree": "said", "cta": "said", "disclosure": "said" },
+    "11": { "promo": "missing_or_maybe" },
+    "12": { "promo": "missing_or_maybe" },
+    "13": { "url": "maybe", "cta": "said" },
+    "14": { "brand": "said", "disclosure": "said", "sugarfree": "missing_or_maybe" },
+    "15": { "brand": "said", "no-guarantee": "missing_or_maybe", "no-cure": "missing_or_maybe" },
+    "16": { "cta": "missing", "disclosure": "missing", "sugarfree": "missing", "brand": "missing", "promo": "missing" },
+    "17": { "promo": "maybe" },
+    "18": { "promo": "said", "brand": "said" },
+    "19": { "brand": "missing" },
+    "20": { "promo": "missing_or_maybe", "brand": "missing" },
+    "21": { "promo": "missing_or_maybe" },
+    "22": { "brand": "said", "disclosure": "said", "cta": "said", "url": "maybe" },
+    "23": { "brand": "said", "disclosure": "said", "claim": "missing_or_maybe" },
+    "24": { "brand": "said", "no-coffee": "missing_or_maybe" },
+    "25": { "promo": "missing_or_maybe" },
+    "26": { "brand": "said", "claim": "said", "promo": "said", "cta": "said", "url": "said", "disclosure": "said" }
+  },
+  "llmOnly": {
+    "_note": "Expectations only the AI judge / final pass can meet (a denied claim reads like the phrase to the word matcher). Skipped when the LLM is off.",
+    "07": ["no-cure"],
+    "15": ["no-cure"],
+    "24": ["no-coffee"]
   },
   "truthSaid": {
     "_note": "Whether each exact item was truly (correctly) said, for the recall metric.",
