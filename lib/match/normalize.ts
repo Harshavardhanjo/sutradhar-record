@@ -382,13 +382,26 @@ function resolveNumbers(pieces: Piece[], lang: MatchLang): (TokNum | null)[] {
     raw.forEach((n, k) => {
       const v = HI_BEFORE_MULT[pieces[k].t];
       const m = raw[k + 1];
-      if (!n && v !== undefined && !pieces[k].brk && m && m.kind === "mult" && (m.lang === "hi" || m.lang === "any")) raw[k] = { v, kind: "unit", lang: "hi" };
+      // English multipliers too ("do hundred ninety nine" = 299): the digit takes the multiplier's language
+      // so the run doesn't break between them.
+      if (!n && v !== undefined && !pieces[k].brk && m && m.kind === "mult") raw[k] = { v, kind: "unit", lang: m.lang === "en" ? "en" : "hi" };
     });
   // A bare multiplier right after a word that can't be a number ("so sau ninyanve") is not the start of a
-  // number: that word may be a misheard digit, so never let the multiplier alone make up the price.
-  raw.forEach((n, k) => {
-    if (n && n.kind === "mult" && k > 0 && !pieces[k - 1].brk && !raw[k - 1] && NEVER_NUMBER.has(pieces[k - 1].t)) raw[k] = null;
-  });
+  // number: that word may be a misheard digit. Keep the multiplier AND the number words after it as plain
+  // words, so neither the multiplier nor the leftover ("ninyanve" = 99) makes up a price on its own.
+  for (let k = 1; k < raw.length; k++) {
+    const n = raw[k];
+    if (!(n && n.kind === "mult" && !pieces[k - 1].brk && !raw[k - 1] && NEVER_NUMBER.has(pieces[k - 1].t))) continue;
+    const isWord = (j: number) => !!raw[j] && raw[j]!.kind !== "lit";
+    const isAnd = (j: number) => (pieces[j].t === "and" || pieces[j].t === "aur") && j + 1 < raw.length && isWord(j + 1);
+    let j = k;
+    while (j < raw.length && (isWord(j) || isAnd(j))) {
+      raw[j] = null;
+      if (pieces[j].brk) break;
+      j++;
+    }
+    k = j;
+  }
   return raw.map((n, k) => {
     if (!n || n.kind === "lit" || !n.ambiguous) return n;
     const sameLang = (j: number) => {

@@ -405,7 +405,21 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(normalizedString("char sau ninyanve", [], "hi"), "499", "N1 Hinglish 'char sau ninyanve' = 499");
   eq(normalizedString("do lakh", [], "hi"), "200000", "N1 Hinglish 'do lakh' = 200000");
   eq(normalizedString("main do baar bolunga", [], "hi"), "main do bar bolunga", "N1 Hinglish 'do' alone stays a word");
-  eq(normalizedString("so sau ninyanve", [], "hi"), "so sau 99", "N1 a bare 'sau' after a non-number word doesn't start a number");
+  eq(normalizedString("so sau ninyanve", [], "hi"), "so sau ninyanve", "N1 a bare 'sau' after a non-number word starts no number, nor does the rest");
+  eq(normalizedString("do hundred ninety nine rupees", [], "hi"), "299 rupis", "R1 Hinglish 'do hundred ninety nine' = 299");
+  {
+    const p99 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹99", spokenForms: ["ninety nine rupees", "ninyanve rupaye"] } : i));
+    const price = (text: string) => {
+      const e = new CoverageEngine({ items: p99, lang: "hi" });
+      e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+      return e.coverage["price"]?.status ?? "missing";
+    };
+    eq(price("price ninety nine rupees"), "said", "R1 Hinglish ₹99 said ✓");
+    eq(price("price do hundred ninety nine rupees") === "said", false, "R1 'do hundred ninety nine rupees' (₹299) never ticks ₹99");
+    eq(price("sirf do hundred ninety nine rupees") === "said", false, "R1 'sirf do hundred ninety nine rupees' never ticks ₹99");
+    eq(price("price so sau ninyanve rupaye") === "said", false, "R1 'so sau ninyanve rupaye' never ticks ₹99");
+    eq(price("price so sau aur ninyanve rupaye") === "said", false, "R1 'so sau aur ninyanve rupaye' never ticks ₹99");
+  }
   {
     const p199 = GLOW_ITEMS.map((i) => (i.id === "price" ? { ...i, textRequired: "₹199", spokenForms: ["ek sau ninyanve"] } : i));
     const price = (text: string) => {
