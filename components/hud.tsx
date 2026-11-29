@@ -4,13 +4,32 @@
 //   SideRails: the parts of the script (left) and this part's points (right), on glass panels at the edges.
 // `inFrame` sizes everything relative to the containing frame (container query units) instead of the screen.
 import { shortLabel, StatusIcon } from "@/components/ui";
-import type { Beat, Coverage, MustSayItem } from "@/lib/types";
+import type { Beat, Coverage, ItemStatus, MustSayItem } from "@/lib/types";
+
+/**
+ * M7 / S2-5: a tick from in-progress (interim) speech is provisional. It is drawn as a dashed, pulsing
+ * "hearing ✓" instead of the solid ✓, because interim text can still change. Only finished text gives a ✓.
+ */
+function TickIcon({ status, provisional, className = "" }: { status: ItemStatus; provisional?: boolean; className?: string }) {
+  if (status !== "said" || !provisional) return <StatusIcon status={status} className={status === "said" ? `pop ${className}` : className} />;
+  return (
+    <span
+      className={`inline-flex h-6 w-6 shrink-0 animate-pulse items-center justify-center rounded-full border-2 border-dashed border-emerald-400/80 text-[13px] font-bold leading-none text-emerald-300/80 ${className}`}
+      aria-label="hearing it"
+      title="Hearing it: ticks for good when the sentence is finished"
+    >
+      ✓
+    </span>
+  );
+}
 
 export type HudProps = {
   beats: Beat[];
   items: MustSayItem[];
   coverage: Coverage;
   hearing: Set<string>;
+  /** ids whose ✓ comes only from in-progress speech (drawn as "hearing ✓") */
+  provisional?: Set<string>;
   segId: string | null;
   live: boolean;
   inFrame?: boolean;
@@ -115,7 +134,7 @@ export function PrompterLine(props: HudProps & { offScript: boolean }) {
 }
 
 export function SideRails(props: HudProps & { onJump?: (id: string) => void }) {
-  const { beats, coverage, hearing, segId, live, onJump, inFrame } = props;
+  const { beats, coverage, hearing, provisional, segId, live, onJump, inFrame } = props;
   const { curIdx, cur, segItems } = hudState(props);
   const segState = (sid: string, i: number) => {
     const req = segItems(sid).filter((x) => x.required);
@@ -166,13 +185,14 @@ export function SideRails(props: HudProps & { onJump?: (id: string) => void }) {
       <ul aria-label={`Points in ${cur.title}`} className={`glass absolute z-10 -translate-y-1/2 ${inFrame ? "top-[60%]" : "top-1/2"} rounded-2xl ${pos.right}`}>
         {segItems(cur.id).map((i) => {
           const st = coverage[i.id]?.status ?? "missing";
-          const h = hearing.has(i.id) && st !== "said";
+          const prov = st === "said" && !!provisional?.has(i.id);
+          const h = (hearing.has(i.id) && st !== "said") || prov;
           return (
-            <li key={`${i.id}-${st}`} className={`flex items-start leading-snug ${pos.txt} ${inFrame ? "gap-[0.7cqw]" : "gap-3"}`}>
+            <li key={`${i.id}-${st}-${prov}`} className={`flex items-start leading-snug ${pos.txt} ${inFrame ? "gap-[0.7cqw]" : "gap-3"}`}>
               <span className={`pt-[0.1em] ${pos.icon}`}>
-                <StatusIcon status={st} className={st === "said" ? "pop" : ""} />
+                <TickIcon status={st} provisional={prov} />
               </span>
-              <span className={st === "said" ? "text-zinc-500 line-through decoration-zinc-600" : h ? "highlight" : "text-zinc-100"}>{cueOf(i)}</span>
+              <span className={st === "said" && !prov ? "text-zinc-500 line-through decoration-zinc-600" : h ? "highlight" : "text-zinc-100"}>{cueOf(i)}</span>
             </li>
           );
         })}
@@ -194,6 +214,8 @@ export type PartHudProps = {
   items: MustSayItem[]; // this part's spoken items (forbidden excluded)
   coverage: Coverage;
   hearing: Set<string>;
+  /** ids whose ✓ comes only from in-progress speech (drawn as "hearing ✓") */
+  provisional?: Set<string>;
   partId: string;
   live: boolean;
   elapsedMs: number;
@@ -217,7 +239,7 @@ function partInfo({ beats, items, coverage, partId }: Pick<PartHudProps, "beats"
  * covered: "that's the part" and what comes next.
  */
 export function PartPrompter(props: PartHudProps) {
-  const { beats, coverage, hearing, live, elapsedMs, offScript, inFrame } = props;
+  const { beats, coverage, hearing, provisional, live, elapsedMs, offScript, inFrame } = props;
   const { idx, part, next, own, left } = partInfo(props);
   if (!part) return null;
   const brand = !!part.isIntegration;
@@ -275,7 +297,12 @@ export function PartPrompter(props: PartHudProps) {
         {live && (
           <span className="flex items-center gap-[0.35em]" aria-label={`${own.length - left.length} of ${own.length} points said`}>
             {own.map((i) => (
-              <span key={i.id} className={`rounded-full ${sz.dot} ${coverage[i.id]?.status === "said" ? "bg-emerald-400" : "bg-white/25"}`} />
+              <span
+                key={i.id}
+                className={`rounded-full ${sz.dot} ${
+                  coverage[i.id]?.status !== "said" ? "bg-white/25" : provisional?.has(i.id) ? "animate-pulse border border-dashed border-emerald-400" : "bg-emerald-400"
+                }`}
+              />
             ))}
           </span>
         )}
@@ -301,7 +328,7 @@ export function PartPrompter(props: PartHudProps) {
  * part's cues in the bottom-right corner, done ones folding away.
  */
 export function PartRails(props: PartHudProps & { status: Record<string, PartStatus>; onPick?: (id: string) => void }) {
-  const { beats, coverage, hearing, partId, inFrame, status, onPick, live } = props;
+  const { beats, coverage, hearing, provisional, partId, inFrame, status, onPick, live } = props;
   const { own } = partInfo(props);
   const pos = inFrame
     ? {
@@ -318,7 +345,8 @@ export function PartRails(props: PartHudProps & { status: Record<string, PartSta
         row: "py-1.5 pl-3 gap-3",
         icon: "scale-90 origin-left",
       };
-  const ordered = [...own].sort((a, b) => Number(coverage[a.id]?.status === "said") - Number(coverage[b.id]?.status === "said"));
+  const done = (id: string) => Number(coverage[id]?.status === "said" && !provisional?.has(id));
+  const ordered = [...own].sort((a, b) => done(a.id) - done(b.id));
   return (
     <>
       {!live && (
@@ -345,13 +373,14 @@ export function PartRails(props: PartHudProps & { status: Record<string, PartSta
         <ul aria-label="Points in this part" className={`glass absolute z-10 rounded-xl opacity-90 ${pos.right}`}>
           {ordered.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
-            const h = hearing.has(i.id) && st !== "said";
+            const prov = st === "said" && !!provisional?.has(i.id);
+            const h = (hearing.has(i.id) && st !== "said") || prov;
             return (
-              <li key={`${i.id}-${st}`} className={`flex items-center leading-snug ${pos.txt} ${inFrame ? "gap-[0.5cqw]" : "gap-2"} ${st === "said" ? "opacity-50" : ""}`}>
+              <li key={`${i.id}-${st}-${prov}`} className={`flex items-center leading-snug ${pos.txt} ${inFrame ? "gap-[0.5cqw]" : "gap-2"} ${st === "said" && !prov ? "opacity-50" : ""}`}>
                 <span className={pos.icon}>
-                  <StatusIcon status={st} className={st === "said" ? "pop" : ""} />
+                  <TickIcon status={st} provisional={prov} />
                 </span>
-                <span className={`truncate ${st === "said" ? "text-zinc-400 line-through decoration-zinc-600" : h ? "highlight font-semibold" : "font-medium text-zinc-100"}`}>{cueOf(i)}</span>
+                <span className={`truncate ${st === "said" && !prov ? "text-zinc-400 line-through decoration-zinc-600" : h ? "highlight font-semibold" : "font-medium text-zinc-100"}`}>{cueOf(i)}</span>
               </li>
             );
           })}

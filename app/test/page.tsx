@@ -50,7 +50,7 @@ export default function TestPage() {
     engine.onChange(setCoverage);
     setCoverage({ ...engine.coverage });
     try {
-      const s = await createSttSession({ provider, keyterms: keytermsFor(DEMO_ITEMS), languageHint: lang });
+      const s = createSttSession({ provider, keyterms: keytermsFor(DEMO_ITEMS), languageHint: lang });
       s.onLevel((l) => {
         if (l > 0.08 && speechStart.current === null) speechStart.current = performance.now();
       });
@@ -68,6 +68,7 @@ export default function TestPage() {
         setStats((st) => ({ ...st, finals: st.finals + 1 }));
       });
       s.onError((e) => setErr(e));
+      s.onNotice((m) => setErr(m));
       await s.start(m.stream, { languageHint: lang });
       setStats((st) => ({ ...st, connectMs: Math.round(performance.now() - t0.current) }));
       sess.current = s;
@@ -117,7 +118,7 @@ export default function TestPage() {
       </Button>
       {err && <p className="text-sm text-red-300">{err}</p>}
       <Card className="space-y-1 text-xs text-zinc-400">
-        <p>Connect: {stats.connectMs ?? "–"} ms</p>
+        <p>Mic ready: {stats.connectMs ?? "–"} ms (audio is queued until transcription connects)</p>
         <p>First partial after speech: {stats.firstPartialMs ?? "–"} ms (target ≤ 1500)</p>
         <p>Final segments: {stats.finals}</p>
       </Card>
