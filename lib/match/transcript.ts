@@ -70,8 +70,11 @@ export function bareWord(w: string): string {
 }
 const endsClause = (w: string) => /[,.;:!?।]$/.test(w);
 
-/** A negator in the same clause, up to `before` words before or `after` words after [at, end) of `t`. */
-function negatedAround(t: string, at: number, end: number, before = 3, after = 2): boolean {
+/**
+ * A negator in the same clause, up to `before` words before, or a Tamil/Hindi negator up to `after` words after
+ * [at, end) of `t` ("sugar free bilkul bhi nahi hai", "free trial abhi available nahi").
+ */
+function negatedAround(t: string, at: number, end: number, before = 3, after = 5): boolean {
   const prev = t.slice(0, at).split(" ").filter(Boolean);
   if (at > 0 && t[at - 1] !== " ") prev.pop(); // quote started mid-token (after punctuation): that token is the quote's
   for (let k = prev.length - 1, n = 0; k >= 0 && n < before; k--, n++) {
@@ -154,7 +157,7 @@ function absentWords(phrases: string[]): Set<string> {
       const parts = tok.split("-").map(bareWord).filter(Boolean);
       const w = bareWord(tok);
       if (NEG_CLAIM_WORD.test(parts[0] ?? "")) parts.slice(1).forEach(add);
-      if (NEG_CLAIM_WORD.test(w)) toks.slice(i + 1, i + 3).forEach((x) => add(bareWord(x)));
+      if (NEG_CLAIM_WORD.test(w) || NEGATORS.has(w)) toks.slice(i + 1, i + 3).forEach((x) => add(bareWord(x)));
       if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) parts.slice(0, -1).forEach(add);
       if (SOLID_NEG_COMPOUNDS.has(w)) add(w.replace(/(free|less)$/, ""));
       if (w === "free" && i > 0) add(bareWord(toks[i - 1]));
@@ -180,9 +183,57 @@ function softNegatorDenies(quoteWords: string[], phrases: string[]): boolean {
     const after = quoteWords.slice(k + 1, k + 4);
     const h = after.findIndex((nx) => isFreeMarker(nx) || contentTokens(bareWord(nx)).length > 0);
     if (h < 0) return false;
-    if (isFreeMarker(after[h]) || (h + 1 < after.length && isFreeMarker(after[h + 1]))) return true; // "no sugar free"
+    if (isFreeMarker(after[h]) || (h + 1 < after.length && !endsClause(after[h]) && isFreeMarker(after[h + 1]))) return true; // "no sugar free"
     return contentTokens(bareWord(after[h])).some((x) => !absent.has(x) && [...present].some((y) => y === x || sameStem(x, y)));
   });
+}
+
+/**
+ * Does the quote itself say the item's thing is absent? A negator whose head (one of the first two content words
+ * within 3, same clause) is an absent thing ("zero sugar", "no added sugar", "not sticky"), a compound on one
+ * ("sugar-free", "sugarless"), or a lone "free"/"less" right after one ("sugar free"; not "gluten, free from ...",
+ * not "sugar but free delivery").
+ */
+function statesAbsence(qw: string[], phrases: string[]): boolean {
+  const absent = absentWords(phrases);
+  const isAbsent = (w: string) => contentTokens(bareWord(w)).some((x) => [...absent].some((y) => y === x || sameStem(x, y)));
+  return qw.some((w, k) => {
+    const b = bareWord(w);
+    if (NEGATORS.has(b)) {
+      const heads: string[] = [];
+      for (const nx of qw.slice(k + 1, k + 4)) {
+        if (contentTokens(bareWord(nx)).length) heads.push(nx);
+        if (heads.length >= 2 || endsClause(nx)) break;
+      }
+      return heads.some(isAbsent);
+    }
+    const parts = w.toLowerCase().split("-").map(bareWord).filter(Boolean);
+    if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) return parts.slice(0, -1).some(isAbsent);
+    if (SOLID_NEG_COMPOUNDS.has(b)) return isAbsent(b.replace(/(free|less)$/, ""));
+    if (/^(free|less)$/.test(b)) return k > 0 && !endsClause(qw[k - 1]) && isAbsent(qw[k - 1]);
+    return false;
+  });
+}
+
+/** A Tamil/Hindi negator in the same clause within `max` words after a span ("sugar free nahi hai"). */
+export function postNegated(after: string[], max = 5): boolean {
+  for (let k = 0; k < Math.min(max, after.length); k++) {
+    if (POST_NEGATORS.has(bareWord(after[k]))) return true;
+    if (endsClause(after[k])) break;
+  }
+  return false;
+}
+
+/**
+ * Should a local (no-LLM) script tick be held back? `near`: the matched words plus a few before them; `after`:
+ * the words that follow. Held when a new negator flips the line ("NimbuFresh is NOT sugar free"), a Hindi/Tamil
+ * negator follows it ("sugar free nahi hai"), or the line's own negator was dropped ("No added sugar" said as
+ * "has added sugar": content words alone match).
+ */
+export function localTickBlocked(near: string[], after: string[], itemText: string): boolean {
+  if (hasNewNegator(near, itemText) || postNegated(after)) return true;
+  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(bareWord(w)));
+  return ownNeg && !near.some((w) => NEGATORS.has(bareWord(w)));
 }
 
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
@@ -249,6 +300,10 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   const negativeClaim = isNegativeClaim(phrases);
   if (hasNewNegator(q.split(" "), itemText, negativeClaim ? CLAIM_NEGATORS : NEGATORS)) return false;
   if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return false;
+  // A negative claim ("no added sugar", "not sticky", "gluten-free") needs its absence in the quote: "added sugar"
+  // alone states the opposite. A "free" after a clause break ("gluten, free from preservatives") doesn't count.
+  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(bareWord(w)));
+  if ((negativeClaim || ownNeg) && !statesAbsence(q.split(" "), phrases)) return false;
   return hits.some((at) => !negatedAround(t, at, at + q.length));
 }
 

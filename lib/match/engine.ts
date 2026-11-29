@@ -4,7 +4,7 @@
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
-import { finalWords, hasNewNegator, isEvidence, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, transcriptText } from "./transcript";
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
 
@@ -228,7 +228,10 @@ export class CoverageEngine {
         const rs = this.toks[m.s].s;
         const re = this.toks[m.e - 1].e;
         // "NimbuFresh is NOT sugar free": a negator in (or just before) the matched words → leave it to the AI check
-        if (hasNewNegator(this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w), sp.item.textRequired)) continue;
+        // (or a Hindi/Tamil one just after: "sugar free nahi hai"; or the line's own "no" dropped: "has added sugar")
+        const near = this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w);
+        const after = this.words.slice(re, re + 5).map((w) => w.w);
+        if (localTickBlocked(near, after, sp.item.textRequired)) continue;
         const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");
         this.set({
           itemId: sp.item.id,
@@ -302,7 +305,7 @@ export class CoverageEngine {
         const m = scriptCoverage(sp, T, Math.max(0, T.length - extra.length));
         const full = m.cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID);
         // same rules as on finished text: no provisional ✓ with a "not" in it, or before its code/link is heard
-        const negated = full && hasNewNegator(rawTail.slice(-(words.length + 8)), sp.item.textRequired);
+        const negated = full && localTickBlocked(rawTail.slice(-(words.length + 8)), [], sp.item.textRequired);
         const blocked = this.openEmbedded(sp.item.id).some((x) => !this.provLocal.has(x.id));
         if (full && !negated && !blocked) this.provLocal.add(sp.item.id);
         else if (m.cov >= SCRIPT_HEARING) hearing.add(sp.item.id);

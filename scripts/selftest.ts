@@ -1,4 +1,5 @@
 // Unit checks for normalisation + exact matcher. Run: npm run selftest
+import type { MustSayItem } from "../lib/types";
 import { normalizedString } from "../lib/match/normalize";
 import { toLatin, transliterate } from "../lib/match/translit";
 import { CoverageEngine } from "../lib/match/engine";
@@ -313,6 +314,27 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("sugar free but no electrolytes", "it is sugar free but no electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'no' on the positive half of a mixed claim → rejected");
     eq(isEvidence("zero sugar and zero electrolytes", "it has zero sugar and zero electrolytes", { textRequired: "sugar free with electrolytes" }), false, "R3 'zero electrolytes' on a mixed claim → rejected");
     eq(isEvidence("zero sugar and full of electrolytes", "zero sugar and full of electrolytes", { textRequired: "sugar free with electrolytes" }), true, "R3 'zero sugar' + electrolytes → still accepted");
+    eq(isEvidence("NimbuFresh sugar free", "NimbuFresh sugar free bilkul bhi nahi hai", { textRequired: "sugar free" }), false, "R4 'nahi' 3 words after the quote, same clause → rejected");
+    eq(isEvidence("free trial", "free trial abhi available nahi hai", { textRequired: "free trial" }), false, "R4 'free trial abhi available nahi' → rejected");
+    eq(isEvidence("added sugar", "it has added sugar", { textRequired: "no added sugar" }), false, "R4 quote drops the item's own 'no' → rejected");
+    eq(isEvidence("added sugar and no preservatives", "it has added sugar and no preservatives", { textRequired: "no added sugar" }), false, "R4 'no' aimed at something else → rejected");
+    eq(isEvidence("gluten, free", "it contains gluten, free from preservatives", { textRequired: "gluten-free" }), false, "R4 'free' across a comma → rejected");
+    eq(isEvidence("sugar but free", "full of sugar but free delivery", { textRequired: "sugar free" }), false, "R4 'free' not right after the absent thing → rejected");
+    eq(isEvidence("it is not sticky", "it is sticky", { textRequired: "not sticky" }), false, "R4 sanity: quote must be verbatim");
+    eq(isEvidence("it is sticky", "honestly it is sticky", { textRequired: "not sticky" }), false, "R4 'not sticky' item, quote without 'not' → rejected");
+    {
+      const own = (text: string) => ({ id: "own", kind: "claim", textRequired: text, matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: text, segmentId: "s1", fromScript: true }) as unknown as MustSayItem;
+      const said = (text: string, speech: string) => {
+        const e = new CoverageEngine({ items: [own(text)] });
+        e.addFinal({ id: "a", text: speech, startMs: 0, endMs: 3000, isFinal: true });
+        return e.coverage.own.status;
+      };
+      eq(said("NimbuFresh is sugar free", "NimbuFresh is sugar free nahi hai"), "missing", "R4 local script tick: 'nahi' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illa"), "missing", "R4 local script tick: 'illa' after the line → no ✓");
+      eq(said("No added sugar", "this one has added sugar"), "missing", "R4 local script tick: line's own 'no' dropped → no ✓");
+      eq(said("No added sugar", "this one has no added sugar"), "said", "R4 local script tick: 'no added sugar' said → ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh is sugar free and tasty"), "said", "R4 local script tick: plain line said → ✓");
+    }
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });
     c.applyJudge({ covered: [{ itemId: "claim", evidenceQuote: "answer every question with a chai recipe", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, c.text);
