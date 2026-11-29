@@ -3,6 +3,7 @@
 // chat-completions API with strict JSON-schema output. Any failure falls back to Claude Haiku.
 import { JudgeOut } from "./prompts";
 import type { z } from "zod";
+import { logCall, type CallCtx } from "../budget";
 
 type Provider = { id: "cerebras" | "groq"; base: string; key: string; model: string };
 
@@ -43,9 +44,12 @@ const SCHEMA = {
   },
 };
 
-export async function fastJudge(p: Provider, system: string, user: string, timeoutMs = 5000): Promise<z.infer<typeof JudgeOut>> {
+export async function fastJudge(p: Provider, system: string, user: string, timeoutMs = 3000, ctx?: CallCtx): Promise<z.infer<typeof JudgeOut>> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  // Browser gave up → stop the upstream call too (cost review F11).
+  const onAbort = () => ctrl.abort();
+  ctx?.signal?.addEventListener("abort", onAbort, { once: true });
   const t0 = Date.now();
   try {
     const res = await fetch(`${p.base}/chat/completions`, {
@@ -66,11 +70,16 @@ export async function fastJudge(p: Provider, system: string, user: string, timeo
     });
     if (!res.ok) throw new Error(`${p.id} ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const j = (await res.json()) as { choices: { message: { content: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-    const parsed = JudgeOut.parse(JSON.parse(j.choices[0].message.content));
-    if (process.env.NODE_ENV !== "production" || process.env.LLM_LOG)
-      console.log(`[llm] judge provider=${p.id} model=${p.model} ms=${Date.now() - t0} in=${j.usage?.prompt_tokens} out=${j.usage?.completion_tokens}`);
-    return parsed;
+    logCall({
+      route: ctx?.route ?? "judge",
+      model: `${p.id}/${p.model}`,
+      usage: { input_tokens: j.usage?.prompt_tokens, output_tokens: j.usage?.completion_tokens },
+      ms: Date.now() - t0,
+      ip: ctx?.ip,
+    });
+    return JudgeOut.parse(JSON.parse(j.choices[0].message.content));
   } finally {
     clearTimeout(t);
+    ctx?.signal?.removeEventListener("abort", onAbort);
   }
 }

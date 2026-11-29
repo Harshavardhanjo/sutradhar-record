@@ -7,6 +7,9 @@ import { segmentText } from "@/lib/match/transcript";
 import { MicIcon } from "@/components/ui";
 import type { TranscriptSegment } from "@/lib/types";
 
+/** Auto-stop dictation after 2 minutes so a forgotten tab can't stream (and bill) STT for hours (cost review F5). */
+const MAX_MS = 2 * 60_000;
+
 export function VoiceInput({
   onText,
   label = "Speak",
@@ -27,9 +30,13 @@ export function VoiceInput({
   const [level, setLevel] = useState(0);
   const sess = useRef<SttSession | null>(null);
   const stream = useRef<MediaStream | null>(null);
+  const autoStop = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopRef = useRef<() => void>(() => {});
+  const [capped, setCapped] = useState(false);
 
   useEffect(
     () => () => {
+      if (autoStop.current) clearTimeout(autoStop.current);
       sess.current?.stop();
       stopStream(stream.current);
     },
@@ -38,6 +45,7 @@ export function VoiceInput({
 
   const start = async () => {
     setError(null);
+    setCapped(false);
     setFinals([]);
     setPartial("");
     setState("starting");
@@ -60,6 +68,10 @@ export function VoiceInput({
       await s.start(m.stream, { languageHint: "ta-en" });
       sess.current = s;
       setState("listening");
+      autoStop.current = setTimeout(() => {
+        setCapped(true);
+        stopRef.current();
+      }, MAX_MS);
     } catch (e) {
       setError((e as Error).message);
       stopStream(m.stream);
@@ -68,6 +80,9 @@ export function VoiceInput({
   };
 
   const stop = async () => {
+    if (autoStop.current) clearTimeout(autoStop.current);
+    autoStop.current = null;
+    if (!sess.current) return;
     setState("stopping");
     const segs = (await sess.current?.stop()) ?? [];
     stopStream(stream.current);
@@ -78,6 +93,10 @@ export function VoiceInput({
     if (text) onText(text);
     else setError("Didn't catch anything. Try again, a little closer to the mic.");
   };
+
+  useEffect(() => {
+    stopRef.current = () => void stop();
+  });
 
   const live = [...finals.map((f) => f.text), partial].join(" ").trim();
 
@@ -105,6 +124,7 @@ export function VoiceInput({
       {(state === "listening" || state === "stopping") && (
         <p className="min-h-6 border-l-2 border-red-500 pl-3 font-script text-sm text-zinc-200">{live || <span className="text-zinc-500">Start speaking…</span>}</p>
       )}
+      {capped && state === "idle" && !error && <p className="text-xs text-zinc-500">Stopped after 2 minutes. Tap again to keep going.</p>}
       {error && <p className="text-sm text-red-300">{error}</p>}
     </div>
   );
