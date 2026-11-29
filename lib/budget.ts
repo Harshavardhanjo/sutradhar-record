@@ -8,6 +8,9 @@
 // Once the day's estimated spend or call count is over the cap, paid routes return the existing
 // "Demo is busy" 503 instead of calling a provider. Provider-side spend caps stay the real backstop.
 import { createHash } from "node:crypto";
+import { addTally, type UsageTally } from "./usage";
+
+export { emptyTally, type UsageTally } from "./usage";
 
 // $ per million tokens. Source: Anthropic pricing page / claude-api skill, read 29 Nov 2026.
 // Haiku 5.5: prompts ≤ 100k tokens (the route caps keep every judge call far below that).
@@ -131,6 +134,8 @@ export function hashIp(ip: string | undefined): string | undefined {
 
 export type CallCtx = {
   route?: string;
+  /** Filled by logCall with each call's tokens and $ (N6), so a route can return them. */
+  tally?: UsageTally;
   ip?: string;
   /** The route's req.signal: a client abort cancels the provider call. */
   signal?: AbortSignal;
@@ -140,9 +145,20 @@ export type CallCtx = {
 };
 
 /** One JSON line per paid call (always, production included), and count it toward the daily budget. */
-export function logCall(e: { route: string; model: string; usage: Usage; ms: number; ip?: string; stop?: string | null; ok?: boolean }) {
+export function logCall(e: { route: string; model: string; usage: Usage; ms: number; ip?: string; stop?: string | null; ok?: boolean; tally?: UsageTally }) {
   const usd = estimateUsd(e.model, e.usage);
   recordSpend(usd);
+  if (e.tally) {
+    const t = addTally(e.tally, {
+      calls: 1,
+      in: e.usage.input_tokens ?? 0,
+      out: e.usage.output_tokens ?? 0,
+      cacheRead: e.usage.cache_read_input_tokens ?? 0,
+      cacheWrite: e.usage.cache_creation_input_tokens ?? 0,
+      usd,
+    });
+    Object.assign(e.tally, t);
+  }
   console.log(
     JSON.stringify({
       evt: "llm",

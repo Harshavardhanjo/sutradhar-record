@@ -16,6 +16,9 @@ import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
+import { pct, summarize } from "../lib/ops";
+import { opsKeyOk } from "../lib/opsAuth";
+import { addTally } from "../lib/usage";
 // N4/N5 unit tests (golden strings, nudge timing): they assert and print one ok line each.
 import "../lib/editorExport.test";
 import "../lib/offscript.test";
@@ -448,6 +451,29 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
   eq(REAL.takes.every((t, i) => i === 0 || t.start > REAL.takes[i - 1].stop), true, "real sample: takes are in order on the clock");
   eq(r.project.items.filter((i) => i.matchMode === "semantic").every((i) => !!i.short), true, "real sample: every point has a prompter cue");
+}
+
+// --- /ops (N6): numbers per take from take.timing, and the key check ---
+{
+  eq(pct([], 50), null, "ops: no data → no percentile");
+  eq([pct([5, 1, 3], 50), pct([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90)], [3, 9], "ops: nearest-rank p50/p90");
+  const s = summarize([
+    { started_at: "2026-11-29T10:00:00Z", timing: { ticks: [{ itemId: "a", ms: 900, via: "live_judge" }, { itemId: "b", ms: 300, via: "exact" }, { itemId: "c", ms: 50, via: "user" }], judgeMs: [1700, 2100], judgeUsage: { calls: 2, in: 3000, out: 200, cacheRead: 9000, cacheWrite: 0, usd: 0.0005 }, finalUsage: { calls: 1, in: 2000, out: 300, cacheRead: 0, cacheWrite: 0, usd: 0.007 }, finalMs: 4200 } },
+    { started_at: "2026-11-28T09:00:00Z", timing: { ticks: [{ itemId: "a", ms: 6000, via: "final_pass" }, { itemId: "x", ms: -5, via: "exact" }], judgeMs: [] } },
+    { started_at: "2026-11-29T11:00:00Z", timing: null },
+  ]);
+  eq(s.takes.map((t) => `${t.n}:${t.day}`), ["1:2026-11-28", "2:2026-11-29"], "ops: takes numbered 1..N oldest first, no-timing rows skipped");
+  eq([s.ticks.local.n, s.ticks.ai.p50, s.ticks.final.p50], [1, 900, 6000], "ops: ticks split local / AI / final; taps and bad values ignored");
+  eq([s.withUsage, s.takes[0].usage, s.usage.usd], [1, null, 0.0075], "ops: older takes have no tokens; $ sums judge + final");
+  eq(JSON.stringify(s).includes("itemId"), false, "ops: output has no item ids or text");
+  eq(addTally({ calls: 1, usd: 0.1 }, { calls: -3, usd: Number.NaN, in: 5 } as never), { calls: 1, in: 5, out: 0, cacheRead: 0, cacheWrite: 0, usd: 0.1 }, "usage: bad client numbers dropped");
+  const key = "k".repeat(24);
+  eq([opsKeyOk(key, key), opsKeyOk("wrong", key), opsKeyOk(undefined, key), opsKeyOk("", ""), opsKeyOk("short", "short"), opsKeyOk(key, undefined)], [true, false, false, false, false, false], "ops: key must match a set, long-enough OPS_SECRET");
+  // review of #8: client-written timing can't swamp the stats
+  const forged = summarize([
+    { started_at: "2026-11-29T10:00:00Z", timing: { ticks: [{ itemId: "a", ms: 1e300, via: "live_judge" }, { itemId: "b", ms: 700, via: "live_judge" }], judgeMs: [1e9, 1500], finalMs: 9e9, judgeUsage: { calls: 5e6, usd: 1e6 } } },
+  ]);
+  eq([forged.ticks.ai.n, forged.ticks.ai.p50, forged.judgeMs.n, forged.finalMs.n, forged.withUsage], [1, 700, 1, 0, 0], "ops: absurd client numbers (1e300 ms, $1e6 a take) are dropped");
 }
 
 // --- N1: language packs. One pack per project; packs never mix; Tanglish behaves exactly as before ---

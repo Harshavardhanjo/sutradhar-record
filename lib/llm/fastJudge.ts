@@ -76,6 +76,7 @@ export async function fastJudge(p: Provider, system: string, user: string, timeo
       usage: { input_tokens: j.usage?.prompt_tokens, output_tokens: j.usage?.completion_tokens },
       ms: Date.now() - t0,
       ip: ctx?.ip,
+      tally: ctx?.tally,
     });
     return JudgeOut.parse(JSON.parse(j.choices[0].message.content));
   } finally {

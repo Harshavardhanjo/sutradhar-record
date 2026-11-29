@@ -25,12 +25,10 @@ export async function POST(req: Request) {
   if (busy) return busy;
   try {
     const body = await readJson(req, 96_000, FinalIn);
-    const r = await finalPass(
-      { items: body.items as unknown as MustSayItem[], live: body.live, transcript: body.transcript },
-      callCtx(req, "final", { timeoutMs: FINAL_SERVER_TIMEOUT_MS, maxRetries: 0 }),
-    );
+    const ctx = callCtx(req, "final", { timeoutMs: FINAL_SERVER_TIMEOUT_MS, maxRetries: 0 });
+    const r = await finalPass({ items: body.items as unknown as MustSayItem[], live: body.live, transcript: body.transcript }, ctx);
     console.log(`[final] ms=${r.ms} items=${body.items.length} chars=${body.transcript.length} results=${r.results.length}`);
-    return Response.json(r);
+    return Response.json({ ...r, usage: ctx.tally }); // N6: token counts only, for /ops
   } catch (e) {
     return handleError(e);
   }

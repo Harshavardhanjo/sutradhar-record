@@ -1,3 +1,4 @@
+import type { UsageTally } from "./usage";
 import { z } from "zod";
 import type { MatchLang } from "./match/lang";
 
@@ -100,6 +101,19 @@ export type ItemCoverage = {
 
 export type Coverage = Record<string, ItemCoverage>;
 
+/**
+ * Live latency and cost, for debugging real sessions and for /ops (N6). Numbers and item ids only.
+ * ticks: words spoken → ✓ on screen, in ms, and how the line ticked (`via` = an ItemCoverage source).
+ * Final-pass ticks are measured from the end of the words to the moment the full-take check answered.
+ */
+export type TakeTiming = {
+  ticks: { itemId: string; ms: number; via: string }[];
+  judgeMs: number[];
+  judgeUsage?: UsageTally;
+  finalUsage?: UsageTally;
+  finalMs?: number;
+};
+
 export type Take = {
   id: string;
   projectId: string;
@@ -120,7 +134,7 @@ export type Take = {
   /** Segment switches. via: auto (speech), complete (all points said), manual (key/tap), hint (point ticked). */
   beatEvents?: { beatId: string; atMs: number; via?: "auto" | "complete" | "manual" | "hint" }[];
   /** Live latency, for debugging real sessions. */
-  timing?: { ticks: { itemId: string; ms: number; via: string }[]; judgeMs: number[] };
+  timing?: TakeTiming;
   finalPassDone?: boolean;
   /** Part-by-part shooting: the part (segment) this take is of. Absent = the whole video in one take. */
   partId?: string;

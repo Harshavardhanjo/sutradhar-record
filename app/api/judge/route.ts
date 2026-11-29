@@ -26,9 +26,10 @@ export async function POST(req: Request) {
   if (busy) return busy;
   try {
     const body = await readJson(req, 64_000, JudgeIn);
-    const r = await judgeLive(body, {}, callCtx(req, "judge", { timeoutMs: JUDGE_SERVER_TIMEOUT_MS, maxRetries: 0 }));
+    const ctx = callCtx(req, "judge", { timeoutMs: JUDGE_SERVER_TIMEOUT_MS, maxRetries: 0 });
+    const r = await judgeLive(body, {}, ctx);
     console.log(`[judge] ms=${r.ms} provider=${r.provider} items=${body.items.length} words=${body.newText.split(/\s+/).length} covered=${r.covered.length}`);
-    return Response.json(r);
+    return Response.json({ ...r, usage: ctx.tally }); // N6: token counts only, for /ops
   } catch (e) {
     return handleError(e);
   }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LlmError } from "@/lib/llm/client";
-import { busyResponse, overBudget, type CallCtx } from "@/lib/budget";
+import { busyResponse, emptyTally, overBudget, type CallCtx } from "@/lib/budget";
 import { clientIp } from "@/lib/ratelimit";
 
 export function jsonError(message: string, status = 400) {
@@ -58,7 +58,7 @@ export async function readJson(req: Request, maxBytes = 200_000, schema?: z.ZodT
 
 /** Per-request context for LLM calls: route name (for logs), client IP (hashed in logs) and the abort signal. */
 export function callCtx(req: Request, route: string, extra: Pick<CallCtx, "timeoutMs" | "maxRetries"> = {}): CallCtx {
-  return { route, ip: clientIp(req), signal: req.signal, ...extra };
+  return { route, ip: clientIp(req), signal: req.signal, tally: emptyTally(), ...extra };
 }
 
 /** Daily budget guard (cost review F3): the same "Demo is busy" 503 a provider overload gets. */

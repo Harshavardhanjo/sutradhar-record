@@ -65,7 +65,7 @@ export async function structured<T extends z.ZodType>(opts: {
       },
     );
     const parsed = opts.schema.safeParse(res.parsed_output);
-    logCall({ route, model: opts.model, usage: res.usage, ms: Date.now() - t0, ip: opts.ctx?.ip, stop: res.stop_reason, ok: parsed.success });
+    logCall({ route, model: opts.model, usage: res.usage, ms: Date.now() - t0, ip: opts.ctx?.ip, stop: res.stop_reason, ok: parsed.success, tally: opts.ctx?.tally });
     if (res.stop_reason === "refusal") throw new LlmError("The model declined this request.");
     if (parsed.success) return parsed.data;
     userMsg = `${opts.user}\n\nYour previous output failed validation: ${parsed.error.message.slice(0, 800)}. Return valid output.`;

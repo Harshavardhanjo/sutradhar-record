@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, shortLabel, Spinner, STATUS_META, StatusIcon } from "@/components/ui";
+import { CaptureClip } from "@/components/dev/CaptureClip";
 import { OFF_SCRIPT_MS, PART_OFF_SCRIPT_MS, isOffScript, newlySaid, partOffScript } from "@/lib/offscript";
 import { keepTake } from "@/lib/takes";
 import { PartPrompter, PartRails, PrompterLine, SideRails, cueOf, inSayOrder, partStatus, pointerText } from "@/components/hud";
@@ -10,7 +11,7 @@ import { CoverageEngine, missingAtStop, type JudgeRequest } from "@/lib/match/en
 import { createSttSession, keytermsFor, SimSession, SIM_PARTS, SIM_PICKUP, SIM_SCRIPT_TAKE, SIM_TAKE, SttPrewarm, type SttSession } from "@/lib/stt/client";
 import { fakeStream, getMedia, isExternalCamera, listDevices, pickMime, saveDevices, savedDevices, stopStream, vibrate, type DeviceChoice, type DeviceList } from "@/lib/media";
 import { audioKey, putMedia, useProject, uuid, videoKey } from "@/lib/store/local";
-import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirmed, runFinalPass } from "@/lib/finalize";
+import { applyIntegrationPlacement, applyPlacement, brandSpanFor, markUnconfirmed, runFinalPass, withFinalTiming } from "@/lib/finalize";
 import { combinedCoverage } from "@/lib/report";
 import { fmtMs } from "@/lib/match/transcript";
 import { SegmentTracker } from "@/lib/match/segments";
@@ -670,7 +671,8 @@ function Recorder() {
     const e = engine.current;
     if (!e) return;
     setPhase("stopping");
-    const durationMs = performance.now() - recStart.current;
+    const stopAt = performance.now();
+    const durationMs = stopAt - recStart.current;
     const stopRec = (r?: MediaRecorder) =>
       new Promise<void>((res) => {
         if (!r || r.state === "inactive") return res();
@@ -698,7 +700,7 @@ function Recorder() {
     };
     const savedCoverage = settle(false);
     finalPending.current = true;
-    const finP = runFinalPass(e);
+    const finP = runFinalPass(e, undefined, { stopAt, durationMs });
     const tid = takeId.current;
     const idx = parentTake
       ? project.takes.filter((t) => t.parentTakeId === parentTake.id).length + 1
@@ -721,7 +723,7 @@ function Recorder() {
       sttProvider: sess?.provider ?? provider,
       offsetMs,
       beatEvents: e.beatEvents,
-      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies] },
+      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies], judgeUsage: { ...e.judgeUsage } },
       partId: partMode && partId ? partId : undefined,
       finalPassDone: false,
     };
@@ -772,6 +774,7 @@ function Recorder() {
         segments: e.segments,
         brandSpan: parentTake ? null : brandSpanFor(e, baseTake.durationMs ?? 0, fin.brandSegment),
         finalPassDone: fin.ok,
+        timing: withFinalTiming(baseTake.timing, fin),
       };
       patch(update2);
       // part takes: keep the first complete take of a part automatically (the creator can change it). Decided on
@@ -1185,6 +1188,7 @@ function Recorder() {
         </div>
       )}
 
+      {process.env.NODE_ENV !== "production" && phase === "done" && savedTake && <CaptureClip project={project} take={savedTake} items={items} language={LANG} />}
       {phase === "done" && savedTake && partMode && partId && (
         <PartVerdict
           project={project}
