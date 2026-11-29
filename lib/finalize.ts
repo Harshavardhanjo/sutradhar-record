@@ -65,7 +65,9 @@ export function markUnconfirmed(items: MustSayItem[], beats: Beat[], cov: Covera
     const c = cov[i.id];
     if (!c || c.status !== "said" || i.matchMode === "forbidden" || i.nonSpoken) continue;
     if (c.source !== "live_judge" && c.source !== "script_match") continue;
-    const ownPoint = i.fromScript || /^s\d+-/.test(i.id);
+    // `??`, not `||`: a BRAND bullet parsed from the script has fromScript: false and must stay strict here
+    // too, the same rule as lib/llm/services.ts (a script-id fallback would keep its live-only ✓).
+    const ownPoint = i.fromScript ?? /^s\d+-/.test(i.id);
     if (ownPoint && !(i.segmentId && integration.has(i.segmentId))) continue;
     cov[i.id] = { ...c, status: "maybe", reason: UNCONFIRMED_REASON };
   }
