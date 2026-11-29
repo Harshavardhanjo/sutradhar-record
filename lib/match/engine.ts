@@ -4,7 +4,7 @@
 import type { Beat, Coverage, ItemCoverage, MustSayItem, TranscriptSegment, Word } from "../types";
 import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "./exact";
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
-import { finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, transcriptText } from "./transcript";
+import { clauseBefore, finalWords, isEvidence, localTickBlocked, isVerbatim, locateQuote, transcriptText } from "./transcript";
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
 
@@ -229,7 +229,8 @@ export class CoverageEngine {
         const re = this.toks[m.e - 1].e;
         // "NimbuFresh is NOT sugar free": a negator in (or just before) the matched words → leave it to the AI check
         // (or a Hindi/Tamil one just after: "sugar free nahi hai"; or the line's own "no" dropped: "has added sugar")
-        const near = this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w);
+        // look back to the start of the clause ("it is not at all sugar free", "you won't get any refund ...")
+        const near = [...clauseBefore(this.words.slice(Math.max(0, rs - 6), rs).map((w) => w.w)), ...this.words.slice(rs, re).map((w) => w.w)];
         const after = this.words.slice(re, re + 5).map((w) => w.w);
         if (localTickBlocked(near, after, sp.item.textRequired)) continue;
         const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");

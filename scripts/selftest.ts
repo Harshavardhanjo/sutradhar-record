@@ -322,6 +322,8 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
     eq(isEvidence("sugar but free", "full of sugar but free delivery", { textRequired: "sugar free" }), false, "R4 'free' not right after the absent thing → rejected");
     eq(isEvidence("it is not sticky", "it is sticky", { textRequired: "not sticky" }), false, "R4 sanity: quote must be verbatim");
     eq(isEvidence("it is sticky", "honestly it is sticky", { textRequired: "not sticky" }), false, "R4 'not sticky' item, quote without 'not' → rejected");
+    eq(isEvidence("sugar free", "idhu sugar free kidaiyaadhu", { textRequired: "sugar free" }), false, "R5 toLatin 'kidaiyaadhu' after the quote → rejected");
+    eq(isEvidence("sugar free", "idhu sugar free illainga", { textRequired: "sugar free" }), false, "R5 'illainga' after the quote → rejected");
     {
       const own = (text: string) => ({ id: "own", kind: "claim", textRequired: text, matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: text, segmentId: "s1", fromScript: true }) as unknown as MustSayItem;
       const said = (text: string, speech: string) => {
@@ -334,6 +336,12 @@ eq(step("subscribe because my match day vlog is coming next week"), "s4", "track
       eq(said("No added sugar", "this one has added sugar"), "missing", "R4 local script tick: line's own 'no' dropped → no ✓");
       eq(said("No added sugar", "this one has no added sugar"), "said", "R4 local script tick: 'no added sugar' said → ✓");
       eq(said("NimbuFresh is sugar free", "NimbuFresh is sugar free and tasty"), "said", "R4 local script tick: plain line said → ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free kidaiyaadhu"), "missing", "R5 toLatin 'kidaiyaadhu' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illainga"), "missing", "R5 polite 'illainga' after the line → no ✓");
+      eq(said("NimbuFresh is sugar free", "NimbuFresh sugar free illeenga"), "missing", "R5 'illeenga' after the line → no ✓");
+      eq(said("It is sugar free", "it is not at all sugar free"), "missing", "R5 negator 3+ words before the match → no ✓");
+      eq(said("Refund within 7 days", "you won't get any refund within 7 days"), "missing", "R5 'won't get any refund' → no ✓");
+      eq(said("Works with sensitive skin", "I can't promise it works with sensitive skin"), "missing", "R5 'can't promise it works' → no ✓");
     }
     const c = new CoverageEngine({ items: CHAI_ITEMS });
     c.addFinal({ id: "a", text: "ChaiGPT does not answer every question with a chai recipe", startMs: 0, endMs: 4000, isFinal: true });

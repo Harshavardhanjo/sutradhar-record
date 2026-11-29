@@ -68,6 +68,17 @@ const POST_NEGATORS = new Set(["illa", "illai", "ille", "illaye", "kidayathu", "
 export function bareWord(w: string): string {
   return w.toLowerCase().replace(/[‘’'`]/g, "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 }
+/**
+ * Key for negator lookups. Folds the spellings toLatin and STT give Tamil negators onto the listed ones:
+ * doubled vowels ("kidaiyaadhu" → kidaiyadhu, "vendaam" → vendam) and polite/emphatic endings ("illainga",
+ * "illeenga", "illaiye" → illa).
+ */
+export function negKey(w: string): string {
+  const b = bareWord(w).replace(/([aeiou])\1+/g, "$1");
+  if (/^illa[a-z]{0,4}$/.test(b) || /^ill[ei](nga|ngo|ngal)$/.test(b) || b === "ille") return "illa";
+  if (/^kida[iy]{1,2}a?th?u$|^kida[iy]{1,2}a?dh?u$/.test(b)) return "kidayathu";
+  return b;
+}
 const endsClause = (w: string) => /[,.;:!?।]$/.test(w);
 
 /**
@@ -79,13 +90,13 @@ function negatedAround(t: string, at: number, end: number, before = 3, after = 5
   if (at > 0 && t[at - 1] !== " ") prev.pop(); // quote started mid-token (after punctuation): that token is the quote's
   for (let k = prev.length - 1, n = 0; k >= 0 && n < before; k--, n++) {
     if (endsClause(prev[k])) break;
-    if (NEGATORS.has(bareWord(prev[k]))) return true;
+    if (NEGATORS.has(negKey(prev[k]))) return true;
   }
   const q = t.slice(at, end);
   if (endsClause(q)) return false;
   const next = t.slice(end).split(" ").filter(Boolean);
   for (let k = 0; k < Math.min(after, next.length); k++) {
-    if (POST_NEGATORS.has(bareWord(next[k]))) return true;
+    if (POST_NEGATORS.has(negKey(next[k]))) return true;
     if (endsClause(next[k])) break;
   }
   return false;
@@ -157,7 +168,7 @@ function absentWords(phrases: string[]): Set<string> {
       const parts = tok.split("-").map(bareWord).filter(Boolean);
       const w = bareWord(tok);
       if (NEG_CLAIM_WORD.test(parts[0] ?? "")) parts.slice(1).forEach(add);
-      if (NEG_CLAIM_WORD.test(w) || NEGATORS.has(w)) toks.slice(i + 1, i + 3).forEach((x) => add(bareWord(x)));
+      if (NEG_CLAIM_WORD.test(w) || NEGATORS.has(negKey(tok))) toks.slice(i + 1, i + 3).forEach((x) => add(bareWord(x)));
       if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) parts.slice(0, -1).forEach(add);
       if (SOLID_NEG_COMPOUNDS.has(w)) add(w.replace(/(free|less)$/, ""));
       if (w === "free" && i > 0) add(bareWord(toks[i - 1]));
@@ -173,11 +184,11 @@ function absentWords(phrases: string[]): Set<string> {
  * that is not among the absent things ("sugar free but no electrolytes" for "sugar free with electrolytes").
  */
 function softNegatorDenies(quoteWords: string[], phrases: string[]): boolean {
-  const own = new Set(phrases.join(" ").split(/\s+/).map(bareWord));
+  const own = new Set(phrases.join(" ").split(/\s+/).map(negKey));
   const absent = absentWords(phrases);
   const present = new Set(phrases.flatMap((p) => contentTokens(p)).filter((x) => !absent.has(x) && !/^(free|less)$/.test(x)));
   return quoteWords.some((qw, k) => {
-    const b = bareWord(qw);
+    const b = negKey(qw);
     if (!NEGATORS.has(b) || CLAIM_NEGATORS.has(b) || own.has(b)) return false;
     // The negator governs its head: the first content word within 3 words ("no added sugar" → added).
     const after = quoteWords.slice(k + 1, k + 4);
@@ -199,7 +210,7 @@ function statesAbsence(qw: string[], phrases: string[]): boolean {
   const isAbsent = (w: string) => contentTokens(bareWord(w)).some((x) => [...absent].some((y) => y === x || sameStem(x, y)));
   return qw.some((w, k) => {
     const b = bareWord(w);
-    if (NEGATORS.has(b)) {
+    if (NEGATORS.has(negKey(w))) {
       const heads: string[] = [];
       for (const nx of qw.slice(k + 1, k + 4)) {
         if (contentTokens(bareWord(nx)).length) heads.push(nx);
@@ -215,10 +226,20 @@ function statesAbsence(qw: string[], phrases: string[]): boolean {
   });
 }
 
+/** The words of `prev` (words before a span) back to the start of its clause, at most `max`. */
+export function clauseBefore(prev: string[], max = 6): string[] {
+  const out: string[] = [];
+  for (let k = prev.length - 1; k >= 0 && out.length < max; k--) {
+    if (endsClause(prev[k])) break;
+    out.unshift(prev[k]);
+  }
+  return out;
+}
+
 /** A Tamil/Hindi negator in the same clause within `max` words after a span ("sugar free nahi hai"). */
 export function postNegated(after: string[], max = 5): boolean {
   for (let k = 0; k < Math.min(max, after.length); k++) {
-    if (POST_NEGATORS.has(bareWord(after[k]))) return true;
+    if (POST_NEGATORS.has(negKey(after[k]))) return true;
     if (endsClause(after[k])) break;
   }
   return false;
@@ -232,15 +253,15 @@ export function postNegated(after: string[], max = 5): boolean {
  */
 export function localTickBlocked(near: string[], after: string[], itemText: string): boolean {
   if (hasNewNegator(near, itemText) || postNegated(after)) return true;
-  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(bareWord(w)));
-  return ownNeg && !near.some((w) => NEGATORS.has(bareWord(w)));
+  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(negKey(w)));
+  return ownNeg && !near.some((w) => NEGATORS.has(negKey(w)));
 }
 
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
 export function hasNewNegator(words: string[], itemText: string, negators: Set<string> = NEGATORS): boolean {
-  const own = new Set(itemText.split(/\s+/).map(bareWord));
+  const own = new Set(itemText.split(/\s+/).map(negKey));
   return words.some((w) => {
-    const b = bareWord(w);
+    const b = negKey(w);
     return negators.has(b) && !own.has(b);
   });
 }
@@ -302,7 +323,7 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   if (negativeClaim && softNegatorDenies(q.split(" "), phrases)) return false;
   // A negative claim ("no added sugar", "not sticky", "gluten-free") needs its absence in the quote: "added sugar"
   // alone states the opposite. A "free" after a clause break ("gluten, free from preservatives") doesn't count.
-  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(bareWord(w)));
+  const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(negKey(w)));
   if ((negativeClaim || ownNeg) && !statesAbsence(q.split(" "), phrases)) return false;
   return hits.some((at) => !negatedAround(t, at, at + q.length));
 }
