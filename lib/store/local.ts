@@ -1,7 +1,8 @@
 "use client";
 // Local-first storage: project JSON in localStorage, media blobs in IndexedDB.
 // Supabase sync is best-effort (POST /api/projects) so the app works offline-ish and
-// without a database. Video never leaves the device unless the user chooses.
+// without a database. The sync sends the brief, script, items and every take's transcript and
+// coverage (not media), unless the creator switched the project to "this device only". Video never leaves the device; audio snippets only on "Share proof".
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
@@ -20,42 +21,194 @@ export function uuid() {
   );
 }
 
+function readJson<T>(k: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(k);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch (e) {
+    // One corrupted entry must not take the whole "On this device" list down (L13).
+    console.warn(`Skipping unreadable ${k}`, e);
+    return fallback;
+  }
+}
+
 export function listProjects(): Project[] {
   if (typeof window === "undefined") return [];
-  const ids: string[] = JSON.parse(localStorage.getItem(INDEX) ?? "[]");
-  return ids.map(getProject).filter((p): p is Project => !!p);
+  const ids = readJson<unknown>(INDEX, []);
+  if (!Array.isArray(ids)) return [];
+  return ids
+    .filter((x): x is string => typeof x === "string")
+    .map(getProject)
+    .filter((p): p is Project => !!p && typeof p === "object" && Array.isArray(p.takes) && Array.isArray(p.items));
 }
 
 export function getProject(id: string): Project | null {
   if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(key(id));
-  return raw ? (JSON.parse(raw) as Project) : null;
+  return readJson<Project | null>(key(id), null);
 }
 
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<(p: Project) => void>();
 
-export function saveProject(p: Project, opts: { sync?: boolean } = {}) {
+// ---- save failures (L13): the UI shows them instead of pretending the data is safe ----
+let lastSaveError: string | null = null;
+const errorListeners = new Set<(msg: string | null) => void>();
+function setSaveError(msg: string | null) {
+  if (msg === lastSaveError) return;
+  lastSaveError = msg;
+  for (const l of errorListeners) l(msg);
+}
+
+/** The last local save failure ("this browser's storage is full"), or null once a save works again. */
+export function useSaveError() {
+  const [msg, setMsg] = useState<string | null>(lastSaveError);
+  useEffect(() => {
+    errorListeners.add(setMsg);
+    return () => {
+      errorListeners.delete(setMsg);
+    };
+  }, []);
+  return msg;
+}
+
+// ---- per-browser write key (M5): proves to the server that this browser created the project ----
+const WRITE_KEY = "sr:writekey";
+let memKey: string | null = null;
+
+/** Header for every write to /api/projects, /api/takes and /api/share. */
+export function writeHeaders(): Record<string, string> {
+  let k = memKey;
   try {
-    localStorage.setItem(key(p.id), JSON.stringify(p));
-  } catch (e) {
-    console.warn("localStorage full?", e);
+    k = k ?? localStorage.getItem(WRITE_KEY);
+  } catch {}
+  if (!k || !/^[0-9a-f]{32,128}$/.test(k)) {
+    const b = new Uint8Array(32);
+    crypto.getRandomValues(b);
+    k = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    try {
+      localStorage.setItem(WRITE_KEY, k);
+    } catch {}
   }
-  const ids: string[] = JSON.parse(localStorage.getItem(INDEX) ?? "[]");
-  if (!ids.includes(p.id)) localStorage.setItem(INDEX, JSON.stringify([p.id, ...ids].slice(0, 50)));
-  for (const l of listeners) l(p);
-  if (opts.sync !== false) {
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) }).catch(() => {});
-    }, 1500);
+  memKey = k;
+  return { "x-oncue-write-key": k };
+}
+
+// ---- "Keep this project on this device only" (H2): a per-project flag the sync honours ----
+const localOnlyKey = (id: string) => `sr:localonly:${id}`;
+const localOnlyListeners = new Set<() => void>();
+
+export function isLocalOnly(id: string): boolean {
+  try {
+    return localStorage.getItem(localOnlyKey(id)) === "1";
+  } catch {
+    return false;
   }
 }
 
-export function deleteProject(id: string) {
-  localStorage.removeItem(key(id));
-  const ids: string[] = JSON.parse(localStorage.getItem(INDEX) ?? "[]");
-  localStorage.setItem(INDEX, JSON.stringify(ids.filter((x) => x !== id)));
+/**
+ * Turn "this device only" on or off. On: cancels any queued sync and deletes the synced copy on the
+ * server (proof pages already shared stay live). Off: syncs the project now.
+ * Resolves to false if the server copy couldn't be deleted (the flag is still set; nothing new is sent).
+ */
+export async function setLocalOnly(id: string, on: boolean): Promise<boolean> {
+  try {
+    if (on) localStorage.setItem(localOnlyKey(id), "1");
+    else localStorage.removeItem(localOnlyKey(id));
+  } catch {}
+  for (const l of localOnlyListeners) l();
+  if (!on) {
+    const p = getProject(id);
+    if (p) scheduleSync(p);
+    return true;
+  }
+  if (syncPending?.id === id) syncPending = null;
+  try {
+    if (syncInFlight) await syncDone?.catch(() => {}); // let a running sync land first, then delete
+    const res = await fetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: writeHeaders() });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function useLocalOnly(id: string | undefined) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    const l = () => setOn(isLocalOnly(id));
+    l();
+    localOnlyListeners.add(l);
+    return () => {
+      localOnlyListeners.delete(l);
+    };
+  }, [id]);
+  return on;
+}
+
+// ---- server sync: debounced, one request at a time, always the newest snapshot (L3) ----
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let syncPending: Project | null = null;
+let syncInFlight = false;
+let syncDone: Promise<unknown> | null = null;
+
+function scheduleSync(p: Project) {
+  if (isLocalOnly(p.id)) return;
+  syncPending = p;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(flushSync, 1500);
+}
+
+async function flushSync() {
+  syncTimer = null;
+  if (syncInFlight || !syncPending) return; // the running request picks it up when it finishes
+  const p = syncPending;
+  syncPending = null;
+  if (isLocalOnly(p.id)) return;
+  syncInFlight = true;
+  try {
+    syncDone = fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json", ...writeHeaders() }, body: JSON.stringify(p) });
+    await syncDone;
+  } catch {
+    // best effort: the next save sends the whole snapshot again
+  } finally {
+    syncInFlight = false;
+    if (syncPending && !syncTimer) void flushSync();
+  }
+}
+
+/** Returns false when the project could not be written to this browser's storage. */
+export function saveProject(p: Project, opts: { sync?: boolean } = {}): boolean {
+  let saved = true;
+  try {
+    localStorage.setItem(key(p.id), JSON.stringify(p));
+    const ids = readJson<string[]>(INDEX, []);
+    if (!ids.includes(p.id)) localStorage.setItem(INDEX, JSON.stringify([p.id, ...ids].slice(0, 50)));
+    setSaveError(null);
+  } catch (e) {
+    saved = false;
+    console.warn("localStorage full?", e);
+    setSaveError("Couldn't save on this device: the browser's storage is full or blocked. Changes will be lost when you reload.");
+  }
+  for (const l of listeners) l(p);
+  if (opts.sync !== false) scheduleSync(p);
+  return saved;
+}
+
+/**
+ * Delete one take (and its pickups) from the server: the take rows, its proof pages and their audio
+ * snippets (H1). Cancels a queued sync first, so an older snapshot can't put the take back.
+ * Resolves to true when the server copy is gone or there is no database; false on a network/server error.
+ * A later sync without the take also removes it, so a failure here is retried on the next save.
+ */
+export async function deleteTakeOnServer(projectId: string, takeId: string): Promise<boolean> {
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = null;
+  syncPending = null;
+  try {
+    const res = await fetch(`/api/takes/${encodeURIComponent(takeId)}?project=${encodeURIComponent(projectId)}`, { method: "DELETE", headers: writeHeaders() });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function newProject(partial: Partial<Project> = {}): Project {
@@ -164,6 +317,8 @@ export async function putMedia(k: string, blob: Blob) {
     tx.objectStore(STORE).put(blob, k);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // a quota failure usually aborts the transaction (QuotaExceededError) without an error event
+    tx.onabort = () => reject(tx.error ?? new DOMException("IndexedDB write aborted", "AbortError"));
   });
 }
 

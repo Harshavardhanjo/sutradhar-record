@@ -1,3 +1,5 @@
+> **Out of date.** The current look is the neubrutalist restyle: see `docs/DECISIONS.md`, "Neubrutalist restyle, the chai demo, and the judge's own shoot (28 Nov 2026)" (display font since changed to Bricolage Grotesque, same section). This file is kept for history.
+
 # Design: "pro camera app" (28 Nov 2026)
 
 Replaces the earlier "cue card beside the viewfinder" paper look (kept below for history). The user found the paper/typewriter look weak.

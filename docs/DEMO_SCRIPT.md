@@ -124,7 +124,7 @@ Press **Space** and say:
 | Can it falsely tick something? | It's built not to. A ✓ needs strong evidence and an exact quote from what you said. Codes must match every digit: "NIMBU thirty" never ticks NIMBU20; it shows "?". |
 | What if I improvise? | Talk freely. After about 20 s off script it gently points you back to the segment and the next point. Everything is silent: no beeps while you shoot. |
 | Languages? | English, plus Tamil-English mixed speech (Tanglish). |
-| Where does my video go? | Nowhere. Video stays on your device. Only audio is sent for transcription. |
+| Where does my video go? | Nowhere. Video stays on your device. Your voice is sent for transcription, and your brief and transcripts are saved on our server and checked by AI (Anthropic's Claude). |
 | Who pays? | Creators doing brand deals, where one reshoot can cost a quarter of the fee. Next: agencies that need proof across many creators. |
 | What's next? | AI-assisted editing after the shoot: best take per segment, pickups stitched in. |
 

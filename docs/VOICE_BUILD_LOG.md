@@ -25,7 +25,7 @@ Evidence of building by voice (HACKATHON §4). Each entry records:
   - Deepgram temporary-key fallback.
 - **Checks:**
   - `npm run selftest` passes.
-  - `npm run eval` with the LLM off: exact items 30/30, 0 false ✓, forbidden claims 2/2.
+  - `npm run eval` with the LLM off, on simulated ASR transcripts: exact items 30/30, 0 false ✓, forbidden claims 2/2.
   - Sim flow verified in the browser: record → stop card → pickup → take log.
 - **Commits:** `fb2f7ca`, `b5b9d78`, `69bab29`, `0389b18`.
 
