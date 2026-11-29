@@ -398,4 +398,39 @@ Paid routes validate their bodies with zod and cap each free-text field: oversiz
 - **Per-browser write key:** sent as `x-oncue-write-key`, stored as a SHA-256 in `projects.write_key_hash` (`0003_write_key.sql`). The first writer claims the project; others get a 403. It's enforced only when the column exists.
 - The proof page is labelled "Self-reported by the creator".
 
-<!-- PR B and PR C entries are added here when those PRs open. -->
+## Matcher accuracy fixes (29 Nov 2026, PR B #5)
+
+A ✓ now needs more than the right characters. Fixes accuracy review items S1-1 to S3-5.
+
+1. Bullets under BRAND are strict brand lines (`fromScript: false`). They never get a local word-overlap ✓.
+2. Your own points refuse a local ✓ when a negator (not, no, never, illa, nahi, without, zero…) is in or just before the matched words.
+3. A line that names a code, link or price stays ? until that item is ✓.
+4. A word + number code needs a cue word (code, coupon, promo, use, apply; Tamil kodu, yoos) within ±4 tokens. The exception: the ASR wrote it as one word or spelled it. Otherwise ?.
+5. Link domain and path parts must match exactly.
+6. Digits split by a pause are ?.
+7. Every judge and final-pass ✓/⚠ goes through `isEvidence`: word-bounded verbatim; ≥2 content words for brand lines (1 for own points and forbidden phrases); overlap with the item; no negator before it (or a Tamil/Hindi negator right after).
+8. The final pass can move a deterministic ⚠ to ?, never to ✗.
+9. Ambiguous number words (ek, tera, saath, onnu, das…) count only next to a same-language number. No cross-language merges. "paathu" is not 10.
+10. Bare prices need a price word.
+11. No global confusion table. Brand rows live in the brand's project.
+12. Prompt text is escaped and marked as data.
+
+The eval gained 16 near-miss and negative clips. Semantic false ✓ and forbidden false ⚠ are hard targets. Every number from the eval is simulated ASR, not real audio.
+
+**Taken by us, open to Harsha's veto:** strict BRAND bullets; the code cue trade-off (a few true codes become ? instead of ✓); seeding `DEMO_CONFUSIONS` in the demo projects; showing negated forbidden phrases live; dropping das/saath as bare numbers. **Still open:** S2-5, S2-3, M9.
+
+**Cross-PR follow-ups (land in the combined branch):** `services.ts` uses `own: i.fromScript ?? /^s\d+-/.test(i.id)` (not `!!i.fromScript ||`), so an explicit `fromScript: false` stays strict; `local.ts` seeds `confusions: DEMO_CONFUSIONS.map((c) => ({ ...c }))` in `newDemoProject` and `newDemoScriptProject`.
+
+## Recording reliability and latency (29 Nov 2026, PR C #3)
+
+- **STT pre-connects on the setup screen:** token plus Deepgram socket, KeepAlive every 3.5 s, re-opened every 50 s or when the tab becomes visible if it died.
+- **Record starts at once:** the PCM worklet starts and queues up to 60 s of audio until the socket opens. Each socket's times are offset by its first chunk index.
+- **Fallbacks:** token or socket failure → Web Speech. An abnormal close → one re-mint and reconnect, then Web Speech.
+- **Keyterms** = every spoken exact item in the project (all parts).
+- **Final pass** starts when STT stops, in parallel with the media save. The take is saved at Stop and patched afterwards. Client cap 10 s. If the final pass fails, a brand ✓ from `live_judge` or `script_match` becomes ? "Heard live, but the full-take check didn't finish" (we chose ? over an "unconfirmed" badge: never falsely say done).
+- **Provisional ✓** is drawn as a dashed "hearing ✓". The prompter auto-advances only on confirmed ticks (M7).
+- Client judge abort: 4 s.
+- **MediaPipe** (Apache-2.0) loads after the STT pre-connect and runs at 1 Hz while live. The wasm binaries (~15 MB) are not committed: a pre-build script copies them from `node_modules/@mediapipe/tasks-vision/wasm`. Only the small BlazeFace model is committed. The CDN stays as fallback.
+- **Warm-up:** OPTIONS requests to `/api/stt-token`, `/api/judge` and `/api/final` on mount.
+- **Storage:** warn under 100 MB free. A failed media save sets `hasVideo`/`hasAudio` to false and shows a message.
+- **Low-power devices (L10):** keep the video, drop live ticks.
