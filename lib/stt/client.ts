@@ -793,7 +793,7 @@ export function createSttSession(opts: { provider?: SttProvider; keyterms: strin
  */
 export function keytermsFor(
   items: { matchMode: string; textRequired: string; aliases: string[] }[],
-  confusions: { canonical: string; taught?: boolean }[] = [],
+  confusions: { heard?: string; canonical: string; taught?: boolean }[] = [],
 ) {
   const out: string[] = [];
   const add = (t: string) => t.length <= 40 && !out.some((x) => x.toLowerCase() === t.toLowerCase()) && out.push(t);
