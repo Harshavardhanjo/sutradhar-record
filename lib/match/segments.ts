@@ -9,8 +9,11 @@ const STOP = new Set(
   "the a an and or but to of in on for is are was were be it this that with as at by from so i you we he she they my your our me us hai hain ho tha thi the ka ki ke ko se me mein main aur ya bhi to toh yeh ye woh wo kya na nahi hi ek do jo ab phir bas okay ok like just la ku nu um ah dhaan thaan naan nee enna idhu adhu indha andha oru irukku seri so friends guys will would can could should have has had not dont don't its it's what there their them then than been being going gonna about very really".split(" "),
 );
 
+/** Content words of a line, for matching. Numbers are kept whatever their length ("20" in "NIMBU20 for 20% off"). */
 export function contentTokens(s: string): string[] {
-  return tokens(s);
+  return normalizeText(s, [])
+    .map((t) => t.t)
+    .filter((t) => /^[0-9]+$/.test(t) || (t.length > 2 && !STOP.has(t) && !/^[./]$/.test(t)));
 }
 
 function tokens(s: string): string[] {

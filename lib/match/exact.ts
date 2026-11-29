@@ -2,7 +2,7 @@
 // "Digits are sacred": a code/price is never ✓ when any digit differs.
 
 import type { ItemCoverage, MustSayItem } from "../types";
-import { normalizeText, type Confusion, type NToken } from "./normalize";
+import { fold, normalizeText, type Confusion, type NToken } from "./normalize";
 
 export const THRESH_SAID = 0.92;
 export const THRESH_MAYBE = 0.75;
@@ -36,7 +36,18 @@ const compact = (toks: string[]) => toks.join("").replace(/[^a-z0-9]/g, "");
 const letters = (s: string) => s.replace(/[^a-z]/g, "");
 const digitsOf = (toks: string[]) => toks.filter((t) => /^[0-9]+$/.test(t)).join("");
 
-export type PreparedForm = { source: string; tokens: string[]; compact: string; letters: string };
+export type PreparedForm = {
+  source: string;
+  tokens: string[];
+  compact: string;
+  letters: string;
+  /**
+   * A cue word must be near for a ✓, else ? at most.
+   * "code": a word + number code ("nimbu twenty" is also a lemon for twenty rupees).
+   * "price": a bare price ("one ninety nine") with no "rupees" in it.
+   */
+  needsCue?: "code" | "price";
+};
 export type PreparedItem = {
   item: MustSayItem;
   forms: PreparedForm[];
@@ -46,6 +57,45 @@ export type PreparedItem = {
 
 const DIGIT_KINDS = new Set(["promo_code", "price_offer"]);
 
+/** Words that say "this is a code" (English, Hindi/Tamil speakers say "code"/"coupon"; Tamil "code-a" → code a). */
+const CODE_CUES = new Set(
+  // + Tamil-script speech after transliteration: கோடு kodu, கூப்பன் kooppan, யூஸ் yoos, அப்ளை ablai
+  ["code", "kod", "kode", "kodu", "coupon", "cupon", "kupon", "kooppan", "promo", "promocode", "couponcode", "use", "yoos", "apply", "ablai", "voucher"].map(fold),
+);
+/** Words that say "this number is a price". */
+const PRICE_CUES = new Set(["price", "prices", "only", "rupees", "rupis", "at", "mrp", "just", "offer", "vilai", "keemat", "kimat", "daam", "dam", "cost", "costs"].map(fold));
+const CUE_RADIUS = 4;
+
+function hasCue(toks: NToken[], s: number, e: number, cues: Set<string>): boolean {
+  for (let k = Math.max(0, s - CUE_RADIUS); k < Math.min(toks.length, e + CUE_RADIUS); k++) if (cues.has(toks[k].t)) return true;
+  return false;
+}
+
+/** The code was heard as ONE written token ("NIMBU20", "Chai42") or spelled out ("N I M B U 20"): the
+ *  speech recogniser already formatted it as a code, so no cue word is needed. */
+function heardAsCode(win: NToken[]): boolean {
+  for (const t of win) {
+    if (/^[a-z]+$/.test(t.t) && t.e - t.s >= 3) return true; // spelled letters
+    if (/^[a-z]+$/.test(t.t) && win.some((d) => d !== t && /^[0-9]+$/.test(d.t) && d.s === t.s && d.e === t.e)) return true; // glued
+  }
+  return false;
+}
+
+/** URL parts between "." and "/" ("nimbu fresh . example / creator" → nimbufresh, example, creator). */
+function urlParts(toks: string[]): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const t of toks) {
+    if (t === "." || t === "/") {
+      out.push(cur);
+      out.push(t);
+      cur = "";
+    } else cur += t.replace(/[^a-z0-9]/g, "");
+  }
+  out.push(cur);
+  return out;
+}
+
 export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): PreparedItem {
   const sources = [item.textRequired, ...item.spokenForms, ...item.aliases];
   const seen = new Set<string>();
@@ -53,10 +103,12 @@ export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): P
   for (const src of sources) {
     const tokens = normalizeText(src, confusions).map((t) => t.t);
     const c = compact(tokens);
+    // A bare price ("one ninety nine" → 199) is kept, but only counts next to a price word.
+    const barePrice = item.kind === "price_offer" && tokens.length > 0 && tokens.every((t) => /^[0-9]+$/.test(t)) && c.length >= 3;
     // Very short forms ("nimbu") are too easy to hit by accident.
-    if (c.length < 4 || seen.has(c)) continue;
+    if ((c.length < 4 && !barePrice) || seen.has(c)) continue;
     seen.add(c);
-    forms.push({ source: src, tokens, compact: c, letters: letters(c) });
+    forms.push({ source: src, tokens, compact: c, letters: letters(c), needsCue: barePrice ? "price" : undefined });
   }
   let requiredDigits = digitsOf(normalizeText(item.textRequired, confusions).map((t) => t.t));
   if (!requiredDigits && DIGIT_KINDS.has(item.kind)) {
@@ -71,7 +123,9 @@ export function prepareExactItem(item: MustSayItem, confusions?: Confusion[]): P
   }
   // For items with digits, drop any spoken form whose digits disagree (bad LLM output).
   const filtered = requiredDigits ? forms.filter((f) => digitsOf(f.tokens) === requiredDigits) : forms;
-  return { item, forms: filtered.length ? filtered : forms, requiredDigits };
+  const out = filtered.length ? filtered : forms;
+  if (item.kind === "promo_code" && requiredDigits) for (const f of out) f.needsCue = "code";
+  return { item, forms: out, requiredDigits };
 }
 
 export type ExactHit = {
@@ -105,7 +159,7 @@ export function matchExact(p: PreparedItem, toks: NToken[], fromToken = 0): Exac
         if (Math.abs(wc.length - f.compact.length) > Math.max(3, f.compact.length * 0.35)) continue;
         const sim = ratio(wc, f.compact);
         if (sim < THRESH_MAYBE - 0.1) continue;
-        const hit = judgeWindow(p, f, win, wc, sim, s, s + w);
+        const hit = judgeWindow(p, f, win, wc, sim, s, s + w, toks);
         if (rank(hit) > rank(best) || (rank(hit) === rank(best) && hit.score > best.score)) best = hit;
       }
     }
@@ -117,7 +171,27 @@ function rank(h: ExactHit): number {
   return h.status === "said" ? 2 : h.status === "maybe" ? 1 : 0;
 }
 
-function judgeWindow(p: PreparedItem, f: PreparedForm, win: string[], wc: string, sim: number, s: number, e: number): ExactHit {
+function judgeWindow(p: PreparedItem, f: PreparedForm, win: string[], wc: string, sim: number, s: number, e: number, toks: NToken[]): ExactHit {
+  const hit = judgeWindowRaw(p, f, win, wc, sim, s, e);
+  if (hit.status !== "said") return hit;
+  const capped = (reason: string): ExactHit => ({ ...hit, status: "maybe", heardNorm: hit.heardNorm ?? win.join(" "), reason });
+  const nt = toks.slice(s, e);
+  // S1-4: digits with a pause between them ("nimbu two, zero sugar") are two numbers, not one code
+  const digitToks = nt.filter((t) => /^[0-9]+$/.test(t.t));
+  if (digitToks.slice(0, -1).some((t) => t.brk)) return capped("digits split");
+  // S1-3: every part of a link (domain, path) must match exactly; one letter off is a different page
+  if (p.item.kind === "url") {
+    const a = urlParts(win);
+    const b = urlParts(f.tokens);
+    if (a.length !== b.length || a.some((x, k) => x !== b[k])) return capped("link differs");
+  }
+  // S1-2 / S3-2: a word + number, or a bare number, needs a cue word nearby
+  if (f.needsCue === "code" && !heardAsCode(nt) && !hasCue(toks, s, e, CODE_CUES)) return capped("no code cue");
+  if (f.needsCue === "price" && !hasCue(toks, s, e, PRICE_CUES)) return capped("no price cue");
+  return hit;
+}
+
+function judgeWindowRaw(p: PreparedItem, f: PreparedForm, win: string[], wc: string, sim: number, s: number, e: number): ExactHit {
   const heardNorm = win.join(" ");
   if (p.requiredDigits) {
     const d = digitsOf(win);
@@ -163,10 +237,14 @@ export function hitToCoverage(
   };
   if (hit.status === "maybe") {
     cov.heard = quote;
-    cov.reason =
-      hit.reason === "digits differ"
-        ? `Heard "${quote}", expected ${p.item.textRequired}`
-        : `Heard "${quote}" — not sure it was ${p.item.textRequired}`;
+    const why: Record<string, string> = {
+      "digits differ": `Heard "${quote}", expected ${p.item.textRequired}`,
+      "digits split": `Heard "${quote}" with a pause inside the number — say ${p.item.textRequired} in one go`,
+      "link differs": `Heard "${quote}" — the link must match ${p.item.textRequired} exactly`,
+      "no code cue": `Heard "${quote}" but no "code" nearby — not sure it was the code ${p.item.textRequired}`,
+      "no price cue": `Heard "${quote}" but not as a price — not sure it was ${p.item.textRequired}`,
+    };
+    cov.reason = why[hit.reason ?? ""] ?? `Heard "${quote}" — not sure it was ${p.item.textRequired}`;
   }
   return cov;
 }

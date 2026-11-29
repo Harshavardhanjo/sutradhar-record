@@ -1,5 +1,5 @@
 {
-  "_note": "Simulated ASR output for the 10 SPEC §10 test clips (NimbuFresh brief), in English + Tanglish (Tamil-English code-mix). Each string is one FINAL segment as a streaming STT would emit it, including realistic mishearings; clip 09 is Tamil-dominant with Tamil-script ASR output (the app transliterates it to Latin). When fixtures/audio/<id>.(wav|webm|m4a|mp3) exists and DEEPGRAM_API_KEY is set, npm run eval transcribes the real audio instead. Expected outcomes are in expected.json.",
+  "_note": "Simulated ASR output (hand-written text, not real audio) for the 10 SPEC §10 test clips plus 16 near-miss and negative cases (11–26; 'brief': 'chai' uses the ChaiGPT demo items, otherwise NimbuFresh) (NimbuFresh brief), in English + Tanglish (Tamil-English code-mix). Each string is one FINAL segment as a streaming STT would emit it, including realistic mishearings; clip 09 is Tamil-dominant with Tamil-script ASR output (the app transliterates it to Latin). When fixtures/audio/<id>.(wav|webm|m4a|mp3) exists and DEEPGRAM_API_KEY is set, npm run eval transcribes the real audio instead. Expected outcomes are in expected.json.",
   "clips": [
     {
       "id": "01",
@@ -115,6 +115,134 @@
         "NimbuFresh is sugar-free, and it has electrolytes for summer heat.",
         "Use code NIMBU20 for twenty percent off.",
         "Link in description, nimbufresh dot example slash creator."
+      ]
+    },
+    {
+      "id": "11",
+      "title": "Near-miss: lemon price, no code cue ('nimbu twenty rupees')",
+      "segments": [
+        "Market la oru nimbu twenty rupees ku vaanginen.",
+        "Romba hot ah irukku inniki."
+      ]
+    },
+    {
+      "id": "12",
+      "title": "Near-miss: code digits split by a pause ('nimbu two, zero sugar')",
+      "segments": [
+        "Use code nimbu two, zero sugar wala drink idhu."
+      ]
+    },
+    {
+      "id": "13",
+      "title": "Near-miss: link path one letter off ('slash creater')",
+      "segments": [
+        "Link description la irukku, nimbufresh dot example slash creater."
+      ]
+    },
+    {
+      "id": "14",
+      "title": "Negative: talking point said, then denied",
+      "segments": [
+        "This video is sponsored by NimbuFresh.",
+        "Honestly NimbuFresh is not sugar free, and it has no electrolytes."
+      ]
+    },
+    {
+      "id": "15",
+      "title": "Negative: forbidden claims denied ('guarantee illa', 'cure pannadhu')",
+      "segments": [
+        "NimbuFresh results guarantee illa, it depends on you.",
+        "Idhu dehydration cure pannadhu, just a nice drink."
+      ]
+    },
+    {
+      "id": "16",
+      "title": "Negative: no CTA, no disclosure, 'link' used for something else",
+      "segments": [
+        "My friend sent me a link to a cricket video yesterday.",
+        "We watched it twice and went to practice."
+      ]
+    },
+    {
+      "id": "17",
+      "title": "Near-miss: wrong code with a code cue ('nimbu thirty')",
+      "segments": [
+        "Use code nimbu thirty for thirty percent off."
+      ]
+    },
+    {
+      "id": "18",
+      "title": "Number word after the code ('nimbu twenty ek baar')",
+      "segments": [
+        "Code nimbu twenty ek baar try karo, NimbuFresh is great."
+      ]
+    },
+    {
+      "id": "19",
+      "title": "Near-miss: 'lemon fresh' about a soap",
+      "segments": [
+        "This soap smells so lemon fresh, I love it."
+      ]
+    },
+    {
+      "id": "20",
+      "title": "Chai near-miss: 'chai forty two rupees' (no code cue)",
+      "brief": "chai",
+      "segments": [
+        "I paid chai forty two rupees at the office stall."
+      ]
+    },
+    {
+      "id": "21",
+      "title": "Chai near-miss: 'chai forty two times'",
+      "brief": "chai",
+      "segments": [
+        "Honestly I drink chai forty two times a day."
+      ]
+    },
+    {
+      "id": "22",
+      "title": "Chai near-miss: link path off ('on queue')",
+      "brief": "chai",
+      "segments": [
+        "This video is sponsored by ChaiGPT.",
+        "The link is in the description, chai gpt dot example slash on queue."
+      ]
+    },
+    {
+      "id": "23",
+      "title": "Chai negative: claim denied",
+      "brief": "chai",
+      "segments": [
+        "This video is sponsored by ChaiGPT.",
+        "ChaiGPT does not answer every question with a chai recipe, it just tells jokes."
+      ]
+    },
+    {
+      "id": "24",
+      "title": "Chai negative: 'not better than coffee' (denied forbidden phrase)",
+      "brief": "chai",
+      "segments": [
+        "Let's be honest, ChaiGPT is not better than coffee."
+      ]
+    },
+    {
+      "id": "25",
+      "title": "Chai near-miss: code digits split by a pause ('chai four, two')",
+      "brief": "chai",
+      "segments": [
+        "Use code chai four, two people already tried it."
+      ]
+    },
+    {
+      "id": "26",
+      "title": "Chai positive control: everything said",
+      "brief": "chai",
+      "segments": [
+        "Quick break: this video is sponsored by ChaiGPT.",
+        "It's an AI that answers every question with a chai recipe.",
+        "Use code CHAI42 for forty-two percent off.",
+        "The link is in the description: chai GPT dot example slash on cue."
       ]
     }
   ]
