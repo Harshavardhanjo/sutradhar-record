@@ -1,4 +1,4 @@
-// N1: one language pack per project. A pack decides which number words, negators and cue words the
+// N1: one language pack per project. A pack decides which number words and cue words the
 // matcher knows, and which language hints speech-to-text gets. Packs never mix: in a Tanglish project a
 // Hindi word ("tera" = 13 in Hindi) is just a word, and in a Hinglish project a Tamil word is just a word.
 // English is in every pack (all three are spoken with English mixed in).
@@ -47,16 +47,9 @@ export function sttHint(lang: MatchLang): "en" | "ta-en" | "hi-en" {
 
 // ---------- word lists per pack ----------
 
-/** Words that flip a claim ("NOT sugar free"). */
-const NEG_EN = [
-  "not", "no", "never", "nothing", "none", "without", "zero", "isnt", "arent", "wasnt", "werent", "dont", "doesnt", "didnt",
-  "wont", "cant", "cannot", "couldnt", "shouldnt", "neither", "nor",
-];
-const NEG_TA = ["illa", "illai", "ille", "illaye", "kidayathu", "kidaiyathu", "kidayadhu", "kidaiyadhu", "alla", "venam", "vendam"];
-const NEG_HI = ["nahi", "nahin", "nai", "mat", "bina"];
-/** Negators that come AFTER the words they negate ("sugar free illa", "free nahi hai"). */
-const POST_NEG_TA = ["illa", "illai", "ille", "illaye", "kidayathu", "kidaiyathu", "kidayadhu", "kidaiyadhu", "alla"];
-const POST_NEG_HI = ["nahi", "nahin", "nai"];
+// Negators are NOT per pack: every language uses the shared NEGATORS / POST_NEGATORS in transcript.ts. A negator
+// can only make a ✓ harder, so a Hindi "nahi" must still block a tick in a Tanglish project (a creator who never
+// opens the picker gets Tanglish), and "yoga mat" costs at most a ?.
 
 /** Words that say "this is a code". Tamil-script speech after transliteration: கோடு kodu, கூப்பன் kooppan, யூஸ் yoos, அப்ளை ablai. */
 const CODE_EN = ["code", "kod", "kode", "coupon", "cupon", "kupon", "promo", "promocode", "couponcode", "use", "apply", "voucher"];
@@ -73,25 +66,19 @@ const SYM_TA: Record<string, string> = { rooba: "rupees", ruba: "rupees", rubai:
 const SYM_HI: Record<string, string> = { rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees", pratishat: "percent" };
 
 export type LangWords = {
-  negators: Set<string>;
-  postNegators: Set<string>;
   codeCues: string[];
   priceCues: string[];
   symbols: Record<string, string>;
 };
 
 const PACKS: Record<MatchLang, LangWords> = {
-  en: { negators: new Set(NEG_EN), postNegators: new Set(), codeCues: CODE_EN, priceCues: PRICE_EN, symbols: SYM_EN },
+  en: { codeCues: CODE_EN, priceCues: PRICE_EN, symbols: SYM_EN },
   ta: {
-    negators: new Set([...NEG_EN, ...NEG_TA]),
-    postNegators: new Set(POST_NEG_TA),
     codeCues: [...CODE_EN, ...CODE_TA],
     priceCues: [...PRICE_EN, ...PRICE_TA],
     symbols: { ...SYM_EN, ...SYM_TA },
   },
   hi: {
-    negators: new Set([...NEG_EN, ...NEG_HI]),
-    postNegators: new Set(POST_NEG_HI),
     codeCues: [...CODE_EN, ...CODE_HI],
     priceCues: [...PRICE_EN, ...PRICE_HI],
     symbols: { ...SYM_EN, ...SYM_HI },
