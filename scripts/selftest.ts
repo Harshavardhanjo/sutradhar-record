@@ -16,6 +16,9 @@ import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
 import { GLOW_ITEMS } from "../lib/glow";
 import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
+import { applyTeach, checkSpokenForm, listeningFor, teachSuggestion } from "../lib/match/teach";
+import { keytermsFor } from "../lib/stt/client";
+import type { Project } from "../lib/types";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -408,6 +411,76 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(projectLang({}), "ta", "N1 a project saved before N1 stays Tanglish");
   eq(projectLang({ language: "xx" }), "ta", "N1 an unknown language falls back to Tanglish");
   eq([sttHint("en"), sttHint("ta"), sttHint("hi")].join(" "), "en ta-en hi-en", "N1 speech-to-text hints");
+}
+
+// --- N2: "What OnCue is listening for" + "add how I say it" (digits must match, digit for digit) ---
+{
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  const promoHi = listeningFor(g("promo"), "hi");
+  eq(promoHi.active.includes("glow pandrah") && promoHi.unused.join() === "glow pathinanju", true, "N2 Hinglish lists glow pandrah; the Tamil form is listed as not used");
+  eq(listeningFor(g("promo"), "ta").unused, ["glow pandrah"], "N2 Tanglish: the Hindi form is not used");
+  eq(listeningFor(g("price"), "hi").unused, [], "N2 Hinglish: every price form is read as 499");
+  eq(checkSpokenForm(g("promo"), "glow fifty", "hi")?.includes("digit for digit"), true, "N2 'glow fifty' can't be added for GLOW15");
+  eq(checkSpokenForm(g("promo"), "glow", "hi") !== null, true, "N2 a code form with no number can't be added");
+  eq(checkSpokenForm(g("promo"), "free fifteen", "hi") !== null, true, "N2 a code form must keep the code's letters");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "hi"), null, "N2 'glo pandrah' (15) can be added");
+  eq(checkSpokenForm(g("promo"), "glo pandrah", "ta") !== null, true, "N2 the same form is refused in Tanglish (no 15 in it)");
+  eq(checkSpokenForm(g("price"), "paanch sau", "hi") !== null, true, "N2 wrong price can't be added");
+  eq(checkSpokenForm(g("brand"), "glow lab 2", "hi") !== null, true, "N2 a name form can't add a number");
+  eq(checkSpokenForm(g("brand"), "glo lab", "hi"), null, "N2 a name form can be added");
+  eq(checkSpokenForm(g("brand"), "Glow Lab", "hi") !== null, true, "N2 a form OnCue already has is refused");
+  // an added form ticks a later take, still digit for digit
+  const withForm = GLOW_ITEMS.map((i) => (i.id === "promo" ? { ...i, spokenForms: [...i.spokenForms, "glo pandrah"] } : i));
+  const run2 = (text: string) => {
+    const e = new CoverageEngine({ items: withForm, lang: "hi" });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage["promo"].status;
+  };
+  eq(run2("code glo pandrah use karo"), "said", "N2 added form ticks");
+  eq(run2("code glo solah use karo"), "maybe", "N2 added form with other digits stays ?");
+}
+
+// --- N3: "I said it" teaches a mishearing for LATER takes only; never codes, prices, links or numbers ---
+{
+  const take = (items: typeof GLOW_ITEMS, confusions: { heard: string; canonical: string }[], text: string) => {
+    const e = new CoverageEngine({ items, lang: "hi", confusions });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage;
+  };
+  const said = "Is video ko glow lap ne sponsor kiya hai. Code glow solah use karo. Link glow lap dot example slash meeru.";
+  const cov1 = take(GLOW_ITEMS, [], said);
+  const g = (id: string) => GLOW_ITEMS.find((i) => i.id === id)!;
+  eq(cov1["brand"].status, "maybe", "N3 take 1: 'glow lap' → ?");
+  const t = teachSuggestion(g("brand"), cov1["brand"], "hi");
+  eq(t, { heard: "glow lap", canonical: "GlowLab" }, "N3 offers heard: glow lap → GlowLab");
+  eq(teachSuggestion(g("promo"), cov1["promo"], "hi"), null, "N3 never for a code (glow solah)");
+  eq(teachSuggestion(g("url"), cov1["url"], "hi"), null, "N3 never for a link");
+  eq(teachSuggestion(g("price"), { itemId: "price", status: "maybe", heard: "char sau", source: "exact" }, "hi"), null, "N3 never for a price");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow lab 15", source: "exact" }, "hi"), null, "N3 never when a number was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "glow pandrah", source: "exact" }, "hi"), null, "N3 never when a number word was heard");
+  eq(teachSuggestion(g("brand"), { itemId: "brand", status: "maybe", heard: "hello there", source: "exact" }, "hi"), null, "N3 never for an unrelated phrase");
+  eq(teachSuggestion(g("brand"), cov1["brand"], "hi", [{ heard: "glow lap", canonical: "GlowLab" }]), null, "N3 not offered twice");
+  eq(teachSuggestion(g("disclosure"), { itemId: "disclosure", status: "maybe", heard: "glow lap ne sponsor", source: "live_judge" }, "hi"), null, "N3 never for a meaning line");
+  eq(teachSuggestion(g("brand"), { ...cov1["brand"], status: "said" }, "hi"), null, "N3 only on a ? line");
+  const before: Project = {
+    id: "p", title: "t", createdAt: "", items: GLOW_ITEMS, beats: [], confusions: [], language: "hi",
+    takes: [{ id: "t1", projectId: "p", idx: 1, startedAt: "", segments: [], coverage: cov1 }],
+  };
+  const snapshot = JSON.stringify(before.takes);
+  const after = applyTeach(before, t!);
+  eq(JSON.stringify(after.takes), snapshot, "N3 the take already shot is unchanged (still ?)");
+  eq(after.takes[0].coverage["brand"].status, "maybe", "N3 take 1 keeps its ?");
+  eq(after.confusions, [{ heard: "glow lap", canonical: "GlowLab", taught: true }], "N3 adds one project confusion");
+  eq(applyTeach(after, t!).confusions.length, 1, "N3 confirming twice adds it once");
+  const cov2 = take(GLOW_ITEMS, after.confusions, said);
+  eq(cov2["brand"].status, "said", "N3 take 2: 'glow lap' now → ✓");
+  eq(cov2["brand"].evidenceQuote, "glow lap", "N3 take 2: evidence is still the verbatim words heard");
+  eq(cov2["promo"].status, "maybe", "N3 take 2: the code with wrong digits is still ?");
+  eq(cov2["url"].status, "maybe", "N3 take 2: the link one letter off is still ?");
+  const kt = keytermsFor(GLOW_ITEMS, after.confusions);
+  eq(kt.filter((k) => k.toLowerCase() === "glowlab").length, 1, "N3 GlowLab is a keyterm (once)");
+  eq(keytermsFor(DEMO_ITEMS, DEMO_CONFUSIONS), keytermsFor(DEMO_ITEMS), "N3 hand-made rows (demo nimbo → nimbu) add no keyterms");
+  eq(keytermsFor(GLOW_ITEMS, [{ heard: "glo lab", canonical: "Glow Labs Pro", taught: true }]).includes("Glow Labs Pro"), true, "N3 a taught canonical is sent as a keyterm");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
