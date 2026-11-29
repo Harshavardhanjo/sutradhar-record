@@ -3,6 +3,7 @@
 // match can be mapped back to a verbatim evidence quote and a timestamp.
 
 import { toLatin } from "./translit";
+import { LEGACY_LANG, langWords, type MatchLang } from "./lang";
 
 export type NToken = {
   /** normalised token text */
@@ -14,7 +15,8 @@ export type NToken = {
   brk?: boolean;
 };
 
-export type Confusion = { heard: string; canonical: string };
+/** `taught`: added by the creator with "I said it" on a take (N3); also sent to speech-to-text as a keyterm. */
+export type Confusion = { heard: string; canonical: string; taught?: boolean };
 
 /**
  * Default ASR confusion table: empty. Brand-specific rows (e.g. "nimbo" → "nimbu") belong to that brand's
@@ -107,26 +109,33 @@ function hiKey(w: string): string {
   return fold(w);
 }
 type Lang = "en" | "hi" | "ta" | "any";
-const HI_SMALL = new Map<string, number>();
-const SMALL_LANG = new Map<string, Lang>();
-for (const [n, ws] of HI_LIST)
-  for (const w of ws)
-    if (!HI_SMALL.has(hiKey(w))) {
-      HI_SMALL.set(hiKey(w), n);
-      SMALL_LANG.set(hiKey(w), "hi");
-    }
-const HI_MULT = new Map<string, number>();
-for (const [n, ws] of HI_MULT_LIST) for (const w of ws) HI_MULT.set(hiKey(w), n);
-// Tamil takes priority over Hindi on key collisions (English + Tanglish is the primary target).
-for (const [n, ws] of TA_LIST)
-  for (const w of ws) {
-    HI_SMALL.set(hiKey(w), n);
-    SMALL_LANG.set(hiKey(w), "ta");
+
+/** Number words of one pack (N1). English is always there (checked first, in numberValue). */
+type NumTables = { small: Map<string, number>; smallLang: Map<string, Lang>; mult: Map<string, number>; hundred: Map<string, number> };
+function buildTables(lang: MatchLang): NumTables {
+  const t: NumTables = { small: new Map(), smallLang: new Map(), mult: new Map(), hundred: new Map() };
+  if (lang === "hi") {
+    for (const [n, ws] of HI_LIST)
+      for (const w of ws)
+        if (!t.small.has(hiKey(w))) {
+          t.small.set(hiKey(w), n);
+          t.smallLang.set(hiKey(w), "hi");
+        }
+    for (const [n, ws] of HI_MULT_LIST) for (const w of ws) t.mult.set(hiKey(w), n);
   }
-const TA_HUNDRED = new Map<string, number>();
-for (const [n, ws] of TA_HUNDREDS) for (const w of ws) TA_HUNDRED.set(hiKey(w), n);
-TA_HUNDRED.set(hiKey("aayiram"), 1000);
-TA_HUNDRED.set(hiKey("ayiram"), 1000);
+  if (lang === "ta") {
+    for (const [n, ws] of TA_LIST)
+      for (const w of ws) {
+        t.small.set(hiKey(w), n);
+        t.smallLang.set(hiKey(w), "ta");
+      }
+    for (const [n, ws] of TA_HUNDREDS) for (const w of ws) t.hundred.set(hiKey(w), n);
+    t.hundred.set(hiKey("aayiram"), 1000);
+    t.hundred.set(hiKey("ayiram"), 1000);
+  }
+  return t;
+}
+const TABLES: Record<MatchLang, NumTables> = { en: buildTables("en"), ta: buildTables("ta"), hi: buildTables("hi") };
 // Hindi words that are also everyday English words — never read them as numbers. Checked on the raw
 // (unfolded) word, so English "sat" is blocked while Hindi "saat" (7) still counts.
 // "paathu"/"paarthu" are Tamil "look" (பாத்து); the number 10 is "pathu" (பத்து), short a.
@@ -141,7 +150,7 @@ const AMBIGUOUS = new Set(["ek", "tera", "bara", "sola", "saath", "sath", "das",
 
 type NumVal = { v: number; kind: "unit" | "teen" | "tens" | "compound" | "mult" | "hundreds"; lang: Lang; ambiguous?: boolean };
 
-function numberValue(orig: string): NumVal | null {
+function numberValue(orig: string, lang: MatchLang): NumVal | null {
   if (orig in EN_SMALL) {
     const v = EN_SMALL[orig];
     return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : "tens", lang: "en" };
@@ -150,15 +159,16 @@ function numberValue(orig: string): NumVal | null {
   if (orig in EN_MULT) return { v: EN_MULT[orig], kind: "mult", lang: "en" };
   if (NEVER_NUMBER.has(orig)) return null;
   const k = hiKey(orig);
-  if (TA_HUNDRED.has(k)) {
-    const v = TA_HUNDRED.get(k)!;
+  const T = TABLES[lang] ?? TABLES[LEGACY_LANG];
+  if (T.hundred.has(k)) {
+    const v = T.hundred.get(k)!;
     return v === 1000 ? { v, kind: "mult", lang: "ta" } : { v, kind: "hundreds", lang: "ta" };
   }
-  if (HI_MULT.has(k)) return { v: HI_MULT.get(k)!, kind: "mult", lang: "hi" };
-  if (HI_SMALL.has(k)) {
-    const v = HI_SMALL.get(k)!;
-    const lang = SMALL_LANG.get(k) ?? "hi";
-    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : v % 10 === 0 ? "tens" : "compound", lang, ambiguous: AMBIGUOUS.has(k) };
+  if (T.mult.has(k)) return { v: T.mult.get(k)!, kind: "mult", lang: "hi" };
+  if (T.small.has(k)) {
+    const v = T.small.get(k)!;
+    const wl = T.smallLang.get(k) ?? "hi";
+    return { v, kind: v < 10 ? "unit" : v < 20 ? "teen" : v % 10 === 0 ? "tens" : "compound", lang: wl, ambiguous: AMBIGUOUS.has(k) };
   }
   return null;
 }
@@ -204,28 +214,23 @@ function splitWord(word: string, idx: number): Piece[] {
   return out;
 }
 
-const SPOKEN_SYMBOLS: Record<string, string> = {
-  dot: ".", daat: ".", slash: "/", forwardslash: "/",
-  rs: "rupees", rupee: "rupees", rooba: "rupees", ruba: "rupees", rubai: "rupees", roobai: "rupees", rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees",
-  percentage: "percent", pratishat: "percent", parsent: "percent",
-};
-
 /**
  * Normalise a list of raw words into tokens with raw spans.
  * Steps: lowercase → transliterate → strip punctuation (keep URL . and /) →
  * number words → digits → collapse spelled letters → fold spelling → confusions.
  */
-export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEFAULT_CONFUSIONS): NToken[] {
+export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEFAULT_CONFUSIONS, lang: MatchLang = LEGACY_LANG): NToken[] {
   // 1–2: lowercase + transliterate, split into pieces
   let pieces: Piece[] = [];
   rawWords.forEach((rw, i) => {
     const w = toLatin(rw).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
     pieces.push(...splitWord(w, i));
   });
-  pieces = pieces.map((p) => ({ ...p, t: SPOKEN_SYMBOLS[p.t] ?? p.t }));
+  const symbols = langWords(lang).symbols;
+  pieces = pieces.map((p) => ({ ...p, t: symbols[p.t] ?? p.t }));
 
-  // 3: numbers
-  pieces = mergeNumbers(pieces);
+  // 3: numbers (this project's language pack only)
+  pieces = mergeNumbers(pieces, lang);
 
   // 4: collapse runs of ≥3 single letters (n i m b u → nimbu)
   pieces = collapseLetters(pieces);
@@ -234,12 +239,12 @@ export function normalizeWords(rawWords: string[], confusions: Confusion[] = DEF
   pieces = pieces.map((p) => (/^[a-z]+$/.test(p.t) ? { ...p, t: fold(p.t) } : p));
 
   // 5: confusion table (phrases, longest first)
-  return applyConfusions(pieces, confusions);
+  return applyConfusions(pieces, confusions, lang);
 }
 
-function mergeNumbers(pieces: Piece[]): Piece[] {
+function mergeNumbers(pieces: Piece[], lang: MatchLang): Piece[] {
   const out: Piece[] = [];
-  const nums = resolveNumbers(pieces);
+  const nums = resolveNumbers(pieces, lang);
   const tokenNum = (k: number) => nums[k];
   let i = 0;
   while (i < pieces.length) {
@@ -360,15 +365,15 @@ function mergeNumbers(pieces: Piece[]): Piece[] {
 }
 
 type TokNum = NumVal | { lit: string; kind: "lit"; v: number };
-function rawNum(p: Piece): TokNum | null {
+function rawNum(p: Piece, lang: MatchLang): TokNum | null {
   if (/^[0-9]+$/.test(p.t)) return { lit: p.t, kind: "lit", v: Number(p.t) };
-  return numberValue(p.t);
+  return numberValue(p.t, lang);
 }
 
 /** Number value of every piece, with ambiguous words (ek, tera, onnu…) kept as words unless a
  *  same-language number word sits right next to them (no break in between). */
-function resolveNumbers(pieces: Piece[]): (TokNum | null)[] {
-  const raw = pieces.map(rawNum);
+function resolveNumbers(pieces: Piece[], lang: MatchLang): (TokNum | null)[] {
+  const raw = pieces.map((p) => rawNum(p, lang));
   return raw.map((n, k) => {
     if (!n || n.kind === "lit" || !n.ambiguous) return n;
     const sameLang = (j: number) => {
@@ -399,25 +404,28 @@ function collapseLetters(pieces: Piece[]): Piece[] {
 }
 
 type PreparedConfusion = { heard: string[]; canonical: string[] };
-const confusionCache = new WeakMap<Confusion[], PreparedConfusion[]>();
+/** Per confusion table, per language (a row's words normalise differently in each pack). */
+const confusionCache = new WeakMap<Confusion[], Partial<Record<MatchLang, PreparedConfusion[]>>>();
 
-function prepareConfusions(confusions: Confusion[]): PreparedConfusion[] {
-  const cached = confusionCache.get(confusions);
+function prepareConfusions(confusions: Confusion[], lang: MatchLang): PreparedConfusion[] {
+  const byLang = confusionCache.get(confusions) ?? {};
+  const cached = byLang[lang];
   if (cached) return cached;
   const prepared = confusions
     .map((c) => ({
-      heard: normalizeWords(c.heard.split(/\s+/), []).map((t) => t.t),
-      canonical: normalizeWords(c.canonical.split(/\s+/), []).map((t) => t.t),
+      heard: normalizeWords(c.heard.split(/\s+/), [], lang).map((t) => t.t),
+      canonical: normalizeWords(c.canonical.split(/\s+/), [], lang).map((t) => t.t),
     }))
     .filter((c) => c.heard.length > 0)
     .sort((a, b) => b.heard.length - a.heard.length);
-  confusionCache.set(confusions, prepared);
+  byLang[lang] = prepared;
+  confusionCache.set(confusions, byLang);
   return prepared;
 }
 
-function applyConfusions(pieces: Piece[], confusions: Confusion[]): NToken[] {
+function applyConfusions(pieces: Piece[], confusions: Confusion[], lang: MatchLang): NToken[] {
   if (!confusions.length) return pieces;
-  const table = prepareConfusions(confusions);
+  const table = prepareConfusions(confusions, lang);
   const out: NToken[] = [];
   let i = 0;
   outer: while (i < pieces.length) {
@@ -441,12 +449,17 @@ function applyConfusions(pieces: Piece[], confusions: Confusion[]): NToken[] {
 }
 
 /** Convenience: normalise free text (spoken forms, brief text). */
-export function normalizeText(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS): NToken[] {
-  return normalizeWords(text.split(/\s+/).filter(Boolean), confusions);
+export function normalizeText(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS, lang: MatchLang = LEGACY_LANG): NToken[] {
+  return normalizeWords(text.split(/\s+/).filter(Boolean), confusions, lang);
 }
 
-export function normalizedString(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS): string {
-  return normalizeText(text, confusions).map((t) => t.t).join(" ");
+export function normalizedString(text: string, confusions: Confusion[] = DEFAULT_CONFUSIONS, lang: MatchLang = LEGACY_LANG): string {
+  return normalizeText(text, confusions, lang).map((t) => t.t).join(" ");
+}
+
+/** Digits a text says, in one language pack ("glow pandrah" → "15" in Hinglish, "" in Tanglish). */
+export function spokenDigits(text: string, lang: MatchLang = LEGACY_LANG): string {
+  return normalizeText(text, [], lang).map((t) => t.t).filter((t) => /^[0-9]+$/.test(t)).join("");
 }
 
 /** Whitespace-only normalisation used for verbatim checks (FOUNDATION §8). */

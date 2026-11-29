@@ -244,6 +244,99 @@
         "Use code CHAI42 for forty-two percent off.",
         "The link is in the description: chai GPT dot example slash on cue."
       ]
+    },
+    {
+      "id": "27",
+      "title": "Hinglish positive control: everything said (GlowLab)",
+      "segments": [
+        "Is video ko GlowLab ne sponsor kiya hai.",
+        "Code glow pandrah use karo, pandrah percent off milega.",
+        "Price sirf chaar sau ninyanve rupaye hai.",
+        "Link description mein hai, glowlab dot example slash meera."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "28",
+      "title": "Hinglish near-miss: 'glow solah' (16) for GLOW15",
+      "segments": [
+        "Code glow solah use karo, bahut accha hai."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "29",
+      "title": "Hinglish: 'tera' (your) right after the code is not 13",
+      "segments": [
+        "Code GLOW15 tera favourite ban jayega."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "30",
+      "title": "Hinglish near-miss: 'mera glow pandrah din mein' (no code cue)",
+      "segments": [
+        "Mera glow pandrah din mein aa gaya."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "31",
+      "title": "Hinglish negative: glow and pandrah in ordinary talk",
+      "segments": [
+        "Aaj meri skin pe bahut glow hai, pandrah minute ki routine."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "32",
+      "title": "Hinglish near-miss: link path off ('meeru')",
+      "segments": [
+        "Link description mein hai, glowlab dot example slash meeru."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "33",
+      "title": "Hinglish near-miss: brand misheard 'glow lap'",
+      "segments": [
+        "Is video ko glow lap ne sponsor kiya hai."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "34",
+      "title": "Hinglish negative: 'chaar sau ninyanve followers' (no price word)",
+      "segments": [
+        "Mere paas chaar sau ninyanve followers hain."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "35",
+      "title": "Hinglish near-miss: wrong price 'paanch sau ninyanve'",
+      "segments": [
+        "Price paanch sau ninyanve rupaye hai."
+      ],
+      "brief": "glow",
+      "lang": "hi"
+    },
+    {
+      "id": "36",
+      "title": "Hinglish negative: 'results guaranteed nahi hain' (denied forbidden phrase)",
+      "segments": [
+        "GlowLab ke results guaranteed nahi hain, sabki skin alag hai."
+      ],
+      "brief": "glow",
+      "lang": "hi"
     }
   ]
 }

@@ -14,6 +14,8 @@ import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
+import { GLOW_ITEMS } from "../lib/glow";
+import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
 
 let fail = 0;
 function eq(a: unknown, b: unknown, label: string) {
@@ -40,7 +42,7 @@ eq(normalizedString("Nimboo two zero"), "nimbu 20", "two zero + fold");
 eq(normalizedString("N I M B U 20"), "nimbu 20", "spelled letters");
 eq(normalizedString("double zero seven"), "007", "double zero");
 eq(normalizedString("one ninety nine"), "199", "one ninety nine");
-eq(normalizedString("ek sau ninyanve rupaye"), "199 rupis", "ek sau ninyanve");
+eq(normalizedString("ek sau ninyanve rupaye", [], "hi"), "199 rupis", "ek sau ninyanve (Hinglish)");
 eq(normalizedString("₹199"), "199 rupis", "rupee sign");
 eq(normalizedString("20% off"), "20 percent of", "percent");
 eq(normalizedString("nineteen ninety nine"), "1999", "1999");
@@ -48,9 +50,9 @@ eq(normalizedString("two thousand twenty five"), "2025", "2025");
 eq(normalizedString("nimbufresh.example/creator"), "nimbufresh . example / creator", "url");
 eq(normalizedString("nimbufresh dot example slash creator"), "nimbufresh . example / creator", "spoken url");
 eq(normalizedString("நிம்பு இருபது"), "nimbu 20", "tamil-script code");
-eq(normalizedString("ek sau saath"), "160", "saath=60 next to another Hindi number");
-eq(normalizedString("NimbuFresh ke saath"), "nimbufresh ke sath", "saath alone is 'with', not 60");
-eq(normalizedString("nimbu saat"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked)");
+eq(normalizedString("ek sau saath", [], "hi"), "160", "saath=60 next to another Hindi number (Hinglish)");
+eq(normalizedString("NimbuFresh ke saath", [], "hi"), "nimbufresh ke sath", "saath alone is 'with', not 60 (Hinglish)");
+eq(normalizedString("nimbu saat", [], "hi"), "nimbu 7", "saat is still 7 (only English 'sat' is blocked) (Hinglish)");
 eq(normalizedString("Chai42"), "chai 42", "chai is the drink, not Hindi 6 (was 642)");
 eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
 {
@@ -370,6 +372,42 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(judged.every((e) => e.kind === "judge" && e.res.covered.every((c) => isVerbatim(c.evidenceQuote, text))), true, "real sample: every recorded quote is verbatim in her words");
   eq(REAL.takes.every((t, i) => i === 0 || t.start > REAL.takes[i - 1].stop), true, "real sample: takes are in order on the clock");
   eq(r.project.items.filter((i) => i.matchMode === "semantic").every((i) => !!i.short), true, "real sample: every point has a prompter cue");
+}
+
+// --- N1: language packs. One pack per project; packs never mix; Tanglish behaves exactly as before ---
+{
+  const glow = (text: string, id: string, lang: MatchLang) => {
+    const e = new CoverageEngine({ items: GLOW_ITEMS, lang });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(/\s+/).length * 400, isFinal: true });
+    return e.coverage[id]?.status ?? "missing";
+  };
+  eq(normalizedString("tera", [], "hi"), "tera", "N1 Hinglish: 'tera' alone is 'your', not 13");
+  eq(normalizedString("glow pandrah", [], "hi"), "glow 15", "N1 Hinglish: pandrah = 15");
+  eq(normalizedString("glow pandrah", [], "ta"), "glow pandrah", "N1 Tanglish: Hindi pandrah is just a word");
+  eq(normalizedString("glow pandrah", [], "en"), "glow pandrah", "N1 English: Hindi pandrah is just a word");
+  eq(normalizedString("nimbu irupathu", [], "hi"), "nimbu irupathu", "N1 Hinglish: Tamil irupathu is just a word");
+  eq(normalizedString("nimbu irupathu"), "nimbu 20", "N1 default (no language) is Tanglish, as before");
+  eq(normalizedString("ek sau", [], "ta"), "ek sau", "N1 Tanglish: Hindi 'ek sau' is not 100");
+  eq(normalizedString("chaar sau ninyanve rupaye", [], "hi"), "499 rupis", "N1 Hinglish price words + rupaye");
+  eq(normalizedString("rupaye", [], "ta"), "rupaye", "N1 Tanglish: Hindi currency word not mapped");
+  eq(glow("code glow pandrah use karo", "promo", "hi"), "said", "N1 Hinglish code ✓");
+  eq(glow("code glow pandrah use pannunga", "promo", "ta"), "missing", "N1 Tanglish project: a Hindi number can't tick the code");
+  eq(glow("code glow pathinanju use karo", "promo", "hi"), "missing", "N1 Hinglish project: a Tamil number can't tick the code");
+  eq(glow("code glow solah use karo", "promo", "hi"), "maybe", "N1 Hinglish wrong digits (16) → ?");
+  eq(glow("price chaar sau ninyanve hai", "price", "hi"), "said", "N1 Hinglish price with 'price' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "hi"), "said", "N1 Hinglish price cue 'keemat' ✓");
+  eq(glow("chaar sau ninyanve ki keemat", "price", "en"), "missing", "N1 English pack: Hindi price words aren't numbers");
+  eq(isEvidence("sugar free", "NimbuFresh sugar free nahi hai", { textRequired: "sugar free" }, 2, "hi"), false, "N1 Hinglish negator 'nahi' after the claim");
+  eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }, 2, "ta"), false, "N1 Tanglish negator 'illa' after the claim");
+  eq(isEvidence("sugar free", "NimbuFresh sugar free illa", { textRequired: "sugar free" }, 2, "hi"), true, "N1 Hinglish pack doesn't load Tamil negators");
+  eq(isEvidence("sugar free", "it is not sugar free", { textRequired: "sugar free" }, 2, "en"), false, "N1 English negators in every pack");
+  eq(defaultLang(["ta-IN", "en"]), "ta", "N1 default: Tamil browser → Tanglish");
+  eq(defaultLang(["hi-IN", "en-IN"]), "hi", "N1 default: Hindi browser → Hinglish");
+  eq(defaultLang(["en-IN"]), "ta", "N1 default: anything else stays Tanglish (pre-N1 default)");
+  eq(defaultLang(undefined), "ta", "N1 default: no browser languages → Tanglish");
+  eq(projectLang({}), "ta", "N1 a project saved before N1 stays Tanglish");
+  eq(projectLang({ language: "xx" }), "ta", "N1 an unknown language falls back to Tanglish");
+  eq([sttHint("en"), sttHint("ta"), sttHint("hi")].join(" "), "en ta-en hi-en", "N1 speech-to-text hints");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

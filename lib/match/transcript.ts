@@ -5,6 +5,7 @@ import type { TranscriptSegment, Word } from "../types";
 import { wsNorm } from "./normalize";
 import { contentTokens } from "./segments";
 import { ratio } from "./exact";
+import { LEGACY_LANG, langWords, type MatchLang } from "./lang";
 
 /** Words for a segment; estimates timings when the provider gave none. */
 export function segmentWords(seg: TranscriptSegment): Word[] {
@@ -54,15 +55,10 @@ export function isVerbatim(quote: string | undefined | null, text: string): bool
   return q.length > 0 && boundedHits(q, wsNorm(text)).length > 0;
 }
 
-/** Words that flip a claim ("NimbuFresh is NOT sugar free", "guarantee ILLA", "sugar free NAHI hai"). */
-export const NEGATORS = new Set([
-  "not", "no", "never", "nothing", "none", "without", "zero", "isnt", "arent", "wasnt", "werent", "dont", "doesnt", "didnt",
-  "wont", "cant", "cannot", "couldnt", "shouldnt", "neither", "nor",
-  "illa", "illai", "ille", "illaye", "kidayathu", "kidaiyathu", "kidayadhu", "kidaiyadhu", "alla", "venam", "vendam",
-  "nahi", "nahin", "nai", "mat", "bina",
-]);
-/** Negators that come AFTER the words they negate in Tamil and Hindi ("sugar free illa", "free nahi hai"). */
-const POST_NEGATORS = new Set(["illa", "illai", "ille", "illaye", "kidayathu", "kidaiyathu", "kidayadhu", "kidaiyadhu", "alla", "nahi", "nahin", "nai"]);
+/** Words that flip a claim ("NimbuFresh is NOT sugar free", "guarantee ILLA", "sugar free NAHI hai"): per language pack (N1). */
+export function negatorsFor(lang: MatchLang = LEGACY_LANG): Set<string> {
+  return langWords(lang).negators;
+}
 
 /** Lowercase, drop apostrophes and edge punctuation: "Isn't," → "isnt". */
 export function bareWord(w: string): string {
@@ -71,7 +67,8 @@ export function bareWord(w: string): string {
 const endsClause = (w: string) => /[,.;:!?।]$/.test(w);
 
 /** A negator in the same clause, up to `before` words before or `after` words after [at, end) of `t`. */
-function negatedAround(t: string, at: number, end: number, before = 3, after = 2): boolean {
+function negatedAround(t: string, at: number, end: number, lang: MatchLang, before = 3, after = 2): boolean {
+  const { negators: NEGATORS, postNegators: POST_NEGATORS } = langWords(lang);
   const prev = t.slice(0, at).split(" ").filter(Boolean);
   if (at > 0 && t[at - 1] !== " ") prev.pop(); // quote started mid-token (after punctuation): that token is the quote's
   for (let k = prev.length - 1, n = 0; k >= 0 && n < before; k--, n++) {
@@ -89,7 +86,8 @@ function negatedAround(t: string, at: number, end: number, before = 3, after = 2
 }
 
 /** Is any word of `words` a negator that the item's own text doesn't have? (for local script ticks) */
-export function hasNewNegator(words: string[], itemText: string): boolean {
+export function hasNewNegator(words: string[], itemText: string, lang: MatchLang = LEGACY_LANG): boolean {
+  const NEGATORS = langWords(lang).negators;
   const own = new Set(itemText.split(/\s+/).map(bareWord));
   return words.some((w) => {
     const b = bareWord(w);
@@ -134,7 +132,7 @@ export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short
  * - at least one occurrence with no negator in the 3 words before it ("is not sugar free" cropped to "sugar free"),
  *   or a Tamil/Hindi negator right after it ("sugar free illa").
  */
-export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
+export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2, lang: MatchLang = LEGACY_LANG): boolean {
   if (!quote) return false;
   const q = wsNorm(quote);
   const t = wsNorm(text);
@@ -145,7 +143,7 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
   if (qt.length < Math.min(minWords, Math.max(1, it.size))) return false;
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
   if (!overlaps) return false;
-  return hits.some((at) => !negatedAround(t, at, at + q.length));
+  return hits.some((at) => !negatedAround(t, at, at + q.length, lang));
 }
 
 /**

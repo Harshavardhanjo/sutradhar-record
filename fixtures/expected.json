@@ -26,13 +26,24 @@
     "23": { "brand": "said", "disclosure": "said", "claim": "missing_or_maybe" },
     "24": { "brand": "said", "no-coffee": "missing_or_maybe" },
     "25": { "promo": "missing_or_maybe" },
-    "26": { "brand": "said", "claim": "said", "promo": "said", "cta": "said", "url": "said", "disclosure": "said" }
+    "26": { "brand": "said", "claim": "said", "promo": "said", "cta": "said", "url": "said", "disclosure": "said" },
+    "27": { "brand": "said", "promo": "said", "price": "said", "url": "said", "disclosure": "said" },
+    "28": { "promo": "missing_or_maybe", "brand": "missing" },
+    "29": { "promo": "said" },
+    "30": { "promo": "missing_or_maybe" },
+    "31": { "promo": "missing_or_maybe", "brand": "missing", "price": "missing" },
+    "32": { "brand": "said", "url": "missing_or_maybe" },
+    "33": { "brand": "said_or_maybe" },
+    "34": { "price": "missing_or_maybe" },
+    "35": { "price": "missing_or_maybe" },
+    "36": { "brand": "said", "no-guarantee": "missing_or_maybe" }
   },
   "llmOnly": {
     "_note": "Expectations only the AI judge / final pass can meet (a denied claim reads like the phrase to the word matcher). Skipped when the LLM is off.",
     "07": ["no-cure"],
     "15": ["no-cure"],
-    "24": ["no-coffee"]
+    "24": ["no-coffee"],
+    "36": ["no-guarantee"]
   },
   "truthSaid": {
     "_note": "Whether each exact item was truly (correctly) said, for the recall metric.",

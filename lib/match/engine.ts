@@ -6,6 +6,7 @@ import { hitToCoverage, matchExact, prepareExactItem, type PreparedItem } from "
 import { normalizeWords, type Confusion, type NToken, DEFAULT_CONFUSIONS } from "./normalize";
 import { finalWords, hasNewNegator, isEvidence, isVerbatim, locateQuote, transcriptText } from "./transcript";
 import { contentTokens } from "./segments";
+import { LEGACY_LANG, type MatchLang } from "./lang";
 import { ratio } from "./exact";
 
 /** Creator's own script pointer: ticked locally by word overlap (they say close to what they wrote). */
@@ -78,6 +79,8 @@ export class CoverageEngine {
   items: MustSayItem[];
   beats: Beat[];
   confusions: Confusion[];
+  /** N1: the project's language pack (number words, negators, cue words). */
+  lang: MatchLang;
   segments: TranscriptSegment[] = [];
   coverage: Coverage = {};
   currentBeatId: string | null = null;
@@ -122,17 +125,18 @@ export class CoverageEngine {
   /** Script mode: segment changes come from the local SegmentTracker, not the judge. */
   externalBeats = false;
 
-  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn; externalBeats?: boolean }) {
+  constructor(opts: { items: MustSayItem[]; beats?: Beat[]; confusions?: Confusion[]; judge?: JudgeFn; externalBeats?: boolean; lang?: MatchLang }) {
+    this.lang = opts.lang ?? LEGACY_LANG;
     this.externalBeats = !!opts.externalBeats;
     this.items = opts.items.filter((i) => !i.nonSpoken);
     this.beats = opts.beats ?? [];
     this.confusions = [...DEFAULT_CONFUSIONS, ...(opts.confusions ?? [])];
     this.judge = opts.judge;
-    this.prepared = this.items.filter((i) => i.matchMode === "exact").map((i) => prepareExactItem(i, this.confusions));
+    this.prepared = this.items.filter((i) => i.matchMode === "exact").map((i) => prepareExactItem(i, this.confusions, this.lang));
     // Forbidden claims also get a cheap deterministic check on their spoken forms.
     this.forbiddenPrepared = this.items
       .filter((i) => i.matchMode === "forbidden" && i.spokenForms.length)
-      .map((i) => prepareExactItem({ ...i, textRequired: i.spokenForms[0] }, this.confusions));
+      .map((i) => prepareExactItem({ ...i, textRequired: i.spokenForms[0] }, this.confusions, this.lang));
     this.scriptPointers = this.items
       .filter(isScriptPointer)
       .map((item) => ({ item, toks: [...new Set(contentTokens(item.textRequired))] }))
@@ -211,7 +215,7 @@ export class CoverageEngine {
     this.segments.push(seg);
     const prevTokCount = this.toks.length;
     this.words = finalWords(this.segments);
-    this.toks = normalizeWords(this.words.map((w) => w.w), this.confusions);
+    this.toks = normalizeWords(this.words.map((w) => w.w), this.confusions, this.lang);
     const from = Math.max(0, prevTokCount - 6);
     for (const p of this.prepared) {
       if (this.coverage[p.item.id]?.status === "said") continue;
@@ -228,7 +232,7 @@ export class CoverageEngine {
         const rs = this.toks[m.s].s;
         const re = this.toks[m.e - 1].e;
         // "NimbuFresh is NOT sugar free": a negator in (or just before) the matched words → leave it to the AI check
-        if (hasNewNegator(this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w), sp.item.textRequired)) continue;
+        if (hasNewNegator(this.words.slice(Math.max(0, rs - 2), re).map((w) => w.w), sp.item.textRequired, this.lang)) continue;
         const quote = this.words.slice(rs, re).map((w) => w.w).join(" ");
         this.set({
           itemId: sp.item.id,
@@ -258,7 +262,7 @@ export class CoverageEngine {
     const finalText = this.text;
     for (const [id, p] of Object.entries(this.pendingJudge)) {
       const item = this.items.find((i) => i.id === id);
-      if (item && isEvidence(p.quote, finalText, item, this.evidenceMinWords(item))) {
+      if (item && isEvidence(p.quote, finalText, item, this.evidenceMinWords(item), this.lang)) {
         const span = locateQuote(p.quote, this.words, [Math.max(0, this.words.length - 60)]);
         this.set({
           itemId: id,
@@ -288,7 +292,7 @@ export class CoverageEngine {
     if (this.partialJudgedLen > words.length) this.partialJudgedLen = 0; // interim text was replaced
     this.provLocal.clear();
     if (words.length) {
-      const extra = normalizeWords(words, this.confusions);
+      const extra = normalizeWords(words, this.confusions, this.lang);
       const toks = [...this.toks.slice(-8), ...extra];
       for (const p of this.prepared) {
         if (this.coverage[p.item.id]?.status === "said") continue;
@@ -302,7 +306,7 @@ export class CoverageEngine {
         const m = scriptCoverage(sp, T, Math.max(0, T.length - extra.length));
         const full = m.cov >= (sp.toks.length <= 3 ? 1 : SCRIPT_SAID);
         // same rules as on finished text: no provisional ✓ with a "not" in it, or before its code/link is heard
-        const negated = full && hasNewNegator(rawTail.slice(-(words.length + 8)), sp.item.textRequired);
+        const negated = full && hasNewNegator(rawTail.slice(-(words.length + 8)), sp.item.textRequired, this.lang);
         const blocked = this.openEmbedded(sp.item.id).some((x) => !this.provLocal.has(x.id));
         if (full && !negated && !blocked) this.provLocal.add(sp.item.id);
         else if (m.cov >= SCRIPT_HEARING) hearing.add(sp.item.id);
@@ -410,9 +414,9 @@ export class CoverageEngine {
       const item = this.items.find((i) => i.id === c.itemId);
       if (!item || item.matchMode !== "semantic") continue;
       const minWords = this.evidenceMinWords(item);
-      if (!isEvidence(c.evidenceQuote, transcript, item, minWords)) {
+      if (!isEvidence(c.evidenceQuote, transcript, item, minWords, this.lang)) {
         // quote is in the in-progress words only: show it now, confirm when the finished text arrives
-        if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords) && this.coverage[c.itemId]?.status !== "said")
+        if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords, this.lang) && this.coverage[c.itemId]?.status !== "said")
           this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
         continue;
       }
@@ -432,7 +436,7 @@ export class CoverageEngine {
     for (const f of res.forbiddenHits) {
       if (!ids.has(f.itemId)) continue;
       const item = this.items.find((i) => i.id === f.itemId);
-      if (item?.matchMode !== "forbidden" || !isEvidence(f.evidenceQuote, transcript, item, 1)) continue;
+      if (item?.matchMode !== "forbidden" || !isEvidence(f.evidenceQuote, transcript, item, 1, this.lang)) continue;
       const span = locateQuote(f.evidenceQuote, this.words, prefer);
       this.set({ itemId: f.itemId, status: "forbidden", evidenceQuote: f.evidenceQuote, startMs: span?.startMs, endMs: span?.endMs, source: "live_judge" });
     }
@@ -473,7 +477,7 @@ export class CoverageEngine {
         continue;
       }
       if (r.status === "said" || r.status === "forbidden") {
-        if (!isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) continue;
+        if (!isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item), this.lang)) continue;
       } else if (r.status === "maybe" && !isVerbatim(r.evidenceQuote, transcript)) continue;
       if (r.evidenceQuote) {
         const span = locateQuote(r.evidenceQuote, this.words);
