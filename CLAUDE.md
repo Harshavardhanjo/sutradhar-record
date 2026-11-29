@@ -3,6 +3,7 @@
 You are building **Sutradhar Record**, a voice-first record mode for creators, for the "India Runs on Voice" hackathon. A creator pastes or speaks a brand brief, records naturally, and it ticks off every must-say line live and warns about missed ones. The submission deadline is 30 Nov 2026, and the live link must work until 2 Dec 2026. This is a **standalone project**: it shares no code, database or deployment with Sutradhar Director.
 
 ## Read first, in this order
+0. `docs/HANDOFF.md`: where things stand now, how to run it, branches and deploys, what's open (start here if you're new to the repo)
 1. `docs/FOUNDATION.md`: thesis, stack, data model, streaming voice pipeline, working rules
 2. `docs/SPEC.md`: product spec, matcher, milestones B1–B6, test set, demo script
 
