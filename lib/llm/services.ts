@@ -6,6 +6,7 @@ import type { JudgeRequest, JudgeResponse } from "../match/engine";
 import { isVerbatim } from "../match/transcript";
 import { normalizeText } from "../match/normalize";
 import { MODEL_FAST, MODEL_SMART, structured } from "./client";
+import type { CallCtx } from "../budget";
 import { fastJudge, fastJudgeProvider } from "./fastJudge";
 import type { z } from "zod";
 import {
@@ -33,17 +34,19 @@ const digits = (s: string) => normalizeText(s).map((t) => t.t).filter((t) => /^\
 
 export type ExtractResult = { title: string; items: MustSayItem[]; questions: string[]; dropped: number; ms: number };
 
-export async function extractBrief(brief: string): Promise<ExtractResult> {
+export async function extractBrief(brief: string, ctx?: CallCtx): Promise<ExtractResult> {
   const t0 = Date.now();
   const out = await structured({
     model: MODEL_SMART,
     system: briefSystem,
     user: briefUser(brief),
     schema: BriefOut,
-    maxTokens: 8000,
+    maxTokens: 3000, // cost review F1: was 8000; a long brief yields ~15 items ≈ 2.3k tokens (estimated)
     effort: "low",
     label: "brief",
-    timeoutMs: 45_000,
+    timeoutMs: ctx?.timeoutMs ?? 45_000,
+    maxRetries: ctx?.maxRetries,
+    ctx,
   });
   let dropped = 0;
   const items: MustSayItem[] = [];
@@ -105,7 +108,8 @@ function asciHelpers(brief: string, out: BriefOut, items: MustSayItem[]): MustSa
       id: nanoid(8),
       kind: "qualification",
       textRequired: out.category === "investing" ? "State your SEBI registration number" : "State your qualification",
-      matchMode: out.category === "investing" ? "exact" : "semantic",
+      // Semantic for both: an exact item would look for this literal sentence and could never tick (issues L4).
+      matchMode: "semantic",
       spokenForms: [],
       aliases: [],
       required: true,
@@ -129,14 +133,18 @@ function asciHelpers(brief: string, out: BriefOut, items: MustSayItem[]): MustSa
   return helpers;
 }
 
-export async function judgeLive(req: JudgeRequest, opts: { provider?: "claude" | "fast" } = {}): Promise<JudgeResponse & { provider: string }> {
+export async function judgeLive(
+  req: JudgeRequest,
+  opts: { provider?: "claude" | "fast" } = {},
+  ctx?: CallCtx,
+): Promise<JudgeResponse & { provider: string }> {
   const t0 = Date.now();
   const fast = opts.provider === "claude" ? null : fastJudgeProvider();
   let out: z.infer<typeof JudgeOut> | null = null;
   let used = "claude-haiku-5-5";
   if (fast) {
     try {
-      out = await fastJudge(fast, judgeSystem, judgeUser(req));
+      out = await fastJudge(fast, judgeSystem, judgeUser(req), Math.min(3000, ctx?.timeoutMs ?? 3000), ctx);
       used = `${fast.id}/${fast.model}`;
     } catch (e) {
       console.warn(`[judge] ${fast.id} failed, falling back to Claude:`, (e as Error).message);
@@ -151,7 +159,13 @@ export async function judgeLive(req: JudgeRequest, opts: { provider?: "claude" |
     effort: "low",
     noThinking: true, // measured: p50 3.3 s → 1.7 s, accuracy held (scripts/judge-latency.ts)
     label: "judge",
-    timeoutMs: 8000,
+    // Cost review F11: the browser drops a judge answer after ~4 s, so don't pay for one that's later,
+    // and never retry (a retried live answer always arrives too late).
+    timeoutMs: ctx?.timeoutMs ?? 8000,
+    maxRetries: 0,
+    // Cost review F7: judgeSystem + the output schema are identical on every call of every take.
+    cacheSystem: true,
+    ctx,
   });
   const ids = new Set(req.items.map((i) => i.id));
   return {
@@ -163,14 +177,20 @@ export async function judgeLive(req: JudgeRequest, opts: { provider?: "claude" |
   };
 }
 
-export async function finalPass(opts: {
-  items: MustSayItem[];
-  live: Record<string, string>;
-  transcript: string;
-}): Promise<{ results: ItemCoverage[]; brandSegment: { startQuote: string; endQuote: string } | null; ms: number }> {
+export async function finalPass(
+  opts: {
+    items: MustSayItem[];
+    live: Record<string, string>;
+    transcript: string;
+  },
+  ctx?: CallCtx,
+): Promise<{ results: ItemCoverage[]; brandSegment: { startQuote: string; endQuote: string } | null; ms: number }> {
   const t0 = Date.now();
-  const sem = opts.items.filter((i) => i.matchMode !== "exact" && !i.nonSpoken);
-  if (!sem.length || !opts.transcript.trim()) return { results: [], brandSegment: null, ms: 0 };
+  const spoken = opts.items.filter((i) => i.matchMode !== "exact" && !i.nonSpoken);
+  if (!spoken.length || !opts.transcript.trim()) return { results: [], brandSegment: null, ms: 0 };
+  // Cost review F10: items already ticked live are never downgraded (finalSystem), so don't pay Sonnet to
+  // re-check them. The call still runs with an empty checklist when everything is said, for brandSegment.
+  const sem = spoken.filter((i) => opts.live[i.id] !== "said");
   const out = await structured({
     model: MODEL_SMART,
     system: finalSystem,
@@ -179,10 +199,13 @@ export async function finalPass(opts: {
       transcript: opts.transcript,
     }),
     schema: FinalOut,
-    maxTokens: 4000,
+    // Cost review F1: was a flat 4000. ~45 output tokens per item + brand segment + low-effort thinking (estimated).
+    maxTokens: Math.min(3000, 1000 + 50 * sem.length),
     effort: "low",
     label: "final",
-    timeoutMs: 20_000,
+    timeoutMs: ctx?.timeoutMs ?? 20_000,
+    maxRetries: ctx?.maxRetries,
+    ctx,
   });
   const ids = new Map(sem.map((i) => [i.id, i]));
   const results: ItemCoverage[] = [];
@@ -211,13 +234,16 @@ export async function finalPass(opts: {
   return { results, brandSegment, ms: Date.now() - t0 };
 }
 
-export async function planBeats(opts: {
-  idea: string;
-  items: MustSayItem[];
-  placement?: string;
-  previous?: { beats: Beat[]; integrationDraft?: string };
-  instruction?: string;
-}): Promise<{ beats: Beat[]; integrationDraft: string }> {
+export async function planBeats(
+  opts: {
+    idea: string;
+    items: MustSayItem[];
+    placement?: string;
+    previous?: { beats: Pick<Beat, "title" | "cue">[]; integrationDraft?: string };
+    instruction?: string;
+  },
+  ctx?: CallCtx,
+): Promise<{ beats: Beat[]; integrationDraft: string }> {
   const out = await structured({
     model: MODEL_SMART,
     system: planSystem,
@@ -231,10 +257,12 @@ export async function planBeats(opts: {
       instruction: opts.instruction,
     }),
     schema: PlanOut,
-    maxTokens: 3000,
+    maxTokens: 2000, // issues L7: 4–6 short beats + a 20–40 s draft; was 3000
     effort: "low",
     label: "plan",
-    timeoutMs: 30_000,
+    timeoutMs: ctx?.timeoutMs ?? 30_000,
+    maxRetries: ctx?.maxRetries,
+    ctx,
   });
   return {
     beats: out.beats.map((b, i) => ({ id: `b${i + 1}`, title: b.title, cue: b.cue, isIntegration: b.isIntegration })),
@@ -242,7 +270,7 @@ export async function planBeats(opts: {
   };
 }
 
-export async function scriptPointers(segs: { id: string; title: string; text: string }[]): Promise<MustSayItem[]> {
+export async function scriptPointers(segs: { id: string; title: string; text: string }[], ctx?: CallCtx): Promise<MustSayItem[]> {
   const out = await structured({
     model: MODEL_SMART,
     system: scriptSystem,
@@ -251,7 +279,9 @@ export async function scriptPointers(segs: { id: string; title: string; text: st
     maxTokens: 4000,
     effort: "low",
     label: "script",
-    timeoutMs: 40_000,
+    timeoutMs: ctx?.timeoutMs ?? 40_000,
+    maxRetries: ctx?.maxRetries,
+    ctx,
   });
   const items: MustSayItem[] = [];
   for (const s of out.segments) {
@@ -281,7 +311,7 @@ export async function scriptPointers(segs: { id: string; title: string; text: st
 
 export type PrepPart = { id: string; title: string; text?: string; points: { id: string; text: string }[] };
 /** Cues, openers and target times for the shoot (one Sonnet call, before recording, never live). */
-export async function shootPrep(parts: PrepPart[]) {
+export async function shootPrep(parts: PrepPart[], ctx?: CallCtx) {
   const out = await structured({
     model: MODEL_SMART,
     system: prepSystem,
@@ -290,7 +320,9 @@ export async function shootPrep(parts: PrepPart[]) {
     maxTokens: 3000,
     effort: "low",
     label: "prep",
-    timeoutMs: 40_000,
+    timeoutMs: ctx?.timeoutMs ?? 40_000,
+    maxRetries: ctx?.maxRetries,
+    ctx,
   });
   const valid = new Set(parts.flatMap((p) => p.points.map((x) => x.id)));
   return out.parts

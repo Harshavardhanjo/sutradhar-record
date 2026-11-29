@@ -8,6 +8,8 @@ export async function POST(req: Request) {
   const limited = limit(req, "llm");
   if (limited) return limited;
   try {
+    // Refuse oversized uploads before buffering them (same 8 MB limit as below, plus form overhead).
+    if (Number(req.headers.get("content-length") ?? 0) > 9 * 1024 * 1024) return jsonError("File too large (max 8 MB).", 413);
     const form = await req.formData();
     const file = form.get("file");
     if (!(file instanceof File)) return jsonError("No file uploaded.");

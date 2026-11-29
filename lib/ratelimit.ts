@@ -5,7 +5,10 @@ type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
 
 export const LIMITS = {
-  llm: { max: 30, windowMs: 60_000 }, // brief, final, plan
+  llm: { max: 30, windowMs: 60_000 }, // brief, brief-parse, plan, script, prep
+  // Final pass (Sonnet, once per stopped take or pickup). Own bucket so setup calls can't starve it, and so
+  // it can't be looped at the shared 30/min (cost review F1). 10/min leaves room for a few judges on one venue IP.
+  final: { max: 10, windowMs: 60_000 },
   judge: { max: 120, windowMs: 60_000 }, // live judge: per sentence + on in-progress speech (~40–60/min per recording)
   stt: { max: 30, windowMs: 60 * 60_000 }, // recording / voice-input sessions per hour
   share: { max: 10, windowMs: 60 * 60_000 },

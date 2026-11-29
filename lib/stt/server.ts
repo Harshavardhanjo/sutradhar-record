@@ -28,6 +28,15 @@ export function cleanKeyterms(terms: unknown): string[] {
 let dgProjectId: string | null = null;
 
 /**
+ * The "key" fallback below is off by default (cost review F4, issues L9): it needs a Deepgram key with admin
+ * keys:write scope and creates a project key on every call. The bearer grant is verified working (DECISIONS,
+ * 28 Nov). Set DEEPGRAM_KEY_FALLBACK=1 on the server only if the grant ever stops working.
+ */
+export function deepgramKeyFallbackEnabled() {
+  return process.env.DEEPGRAM_KEY_FALLBACK === "1";
+}
+
+/**
  * mode "grant" (default): short-lived JWT from /v1/auth/grant, browser uses subprotocol ['bearer', jwt].
  * mode "key": fallback — a 60 s temporary project key (POST /v1/projects/{id}/keys with
  * time_to_live_in_seconds), browser uses the documented subprotocol ['token', key].
@@ -37,6 +46,7 @@ export async function mintDeepgram(keyterms: string[], languageHint: string, mod
   let token: string;
   let scheme: "bearer" | "token";
   if (mode === "key") {
+    if (!deepgramKeyFallbackEnabled()) throw new Error("deepgram key fallback is disabled");
     if (!dgProjectId) {
       const pr = await fetch("https://api.deepgram.com/v1/projects", { headers: auth });
       if (!pr.ok) throw new Error(`deepgram projects ${pr.status}`);
