@@ -1,6 +1,6 @@
 import { limit } from "@/lib/ratelimit";
 import { customAlphabet } from "nanoid";
-import { db, dbAvailable, ensureProjectRow } from "@/lib/store/server";
+import { db, dbAvailable, ensureProjectRow, writeKeyFrom } from "@/lib/store/server";
 import { parseProject, StoreError } from "@/lib/store/schema";
 import { wavDurationSec } from "@/lib/store/wav";
 import { buildReport, verifyReport } from "@/lib/report";
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     if (!take) return jsonError("Unknown take.");
     // Only the project row is needed for the report's foreign key. The full sync is /api/projects:
     // a part take sends a part-filtered project here, and saving that would drop the other parts' items (L2).
-    await ensureProjectRow(project);
+    await ensureProjectRow(project, writeKeyFrom(req));
     const report = verifyReport(buildReport(project, take), project, take);
     const slug = slugId();
     const c = db();

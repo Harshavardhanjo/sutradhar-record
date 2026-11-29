@@ -4,7 +4,7 @@ import { useState } from "react";
 import { nanoid } from "nanoid";
 import { Button, Card, Disclaimer, KIND_LABEL, Spinner } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
-import { useProject } from "@/lib/store/local";
+import { setLocalOnly, useLocalOnly, useProject } from "@/lib/store/local";
 import { EXACT_KINDS, ITEM_KINDS, type ItemKind, type MustSayItem } from "@/lib/types";
 
 const ORDER: ItemKind[] = [
@@ -134,6 +134,8 @@ export default function ChecklistPage() {
         confusions={project.confusions}
         onChange={(confusions) => update((p) => ({ ...p, confusions }))}
       />
+
+      <DeviceOnlySwitch projectId={project.id} />
 
       <Disclaimer />
 
@@ -270,6 +272,36 @@ function ItemCard({ item, onChange, onRemove }: { item: MustSayItem; onChange: (
           {item.kind === "promo_code" && <p className="text-xs text-zinc-500">Digits must match exactly — &ldquo;nimbu thirty&rdquo; will never tick NIMBU20.</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** H2: sync is on by default; the creator can keep a project on this device only. */
+function DeviceOnlySwitch({ projectId }: { projectId: string }) {
+  const on = useLocalOnly(projectId);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+  const toggle = async () => {
+    setBusy(true);
+    setErr(false);
+    const ok = await setLocalOnly(projectId, !on);
+    setErr(!ok);
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-1 rounded-xl border border-zinc-800 p-3 text-sm">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={on} onChange={toggle} disabled={busy} />
+        <span>
+          <b>Keep this project on this device only</b>
+          <span className="block text-xs text-zinc-400">
+            {on
+              ? "Your brief, checklist and transcripts are no longer saved on our server. Lines are still checked live by AI (Anthropic's Claude) while you record. Share proof still uploads that take's results when you tap it."
+              : "Now: your brief, checklist and transcripts are saved on our server and checked by AI (Anthropic's Claude). Video always stays on this device."}
+          </span>
+        </span>
+      </label>
+      {err && <p className="text-xs text-red-300">Switched on, but we couldn&apos;t delete the copy already on our server. Check your connection, then switch it off and on again.</p>}
     </div>
   );
 }

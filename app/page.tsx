@@ -190,7 +190,7 @@ export default function Home() {
           <span>OnCue · works best on a laptop with your camera plugged in; phones work too.</span>
           <span className="max-w-xl">
             Your video stays on your device. Your voice goes to a speech-to-text service (Deepgram) to be transcribed. Your brief, script and transcripts
-            are saved on our server and checked by AI (Anthropic&apos;s Claude).
+            are saved on our server and checked by AI (Anthropic&apos;s Claude), unless you keep a project on this device only (on its Checklist page).
           </span>
         </footer>
       </div>

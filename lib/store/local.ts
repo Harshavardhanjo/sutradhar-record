@@ -2,7 +2,7 @@
 // Local-first storage: project JSON in localStorage, media blobs in IndexedDB.
 // Supabase sync is best-effort (POST /api/projects) so the app works offline-ish and
 // without a database. The sync sends the brief, script, items and every take's transcript and
-// coverage (not media). Video never leaves the device; audio snippets only on "Share proof".
+// coverage (not media), unless the creator switched the project to "this device only". Video never leaves the device; audio snippets only on "Share proof".
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../types";
@@ -70,12 +70,88 @@ export function useSaveError() {
   return msg;
 }
 
+// ---- per-browser write key (M5): proves to the server that this browser created the project ----
+const WRITE_KEY = "sr:writekey";
+let memKey: string | null = null;
+
+/** Header for every write to /api/projects, /api/takes and /api/share. */
+export function writeHeaders(): Record<string, string> {
+  let k = memKey;
+  try {
+    k = k ?? localStorage.getItem(WRITE_KEY);
+  } catch {}
+  if (!k || !/^[0-9a-f]{32,128}$/.test(k)) {
+    const b = new Uint8Array(32);
+    crypto.getRandomValues(b);
+    k = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    try {
+      localStorage.setItem(WRITE_KEY, k);
+    } catch {}
+  }
+  memKey = k;
+  return { "x-oncue-write-key": k };
+}
+
+// ---- "Keep this project on this device only" (H2): a per-project flag the sync honours ----
+const localOnlyKey = (id: string) => `sr:localonly:${id}`;
+const localOnlyListeners = new Set<() => void>();
+
+export function isLocalOnly(id: string): boolean {
+  try {
+    return localStorage.getItem(localOnlyKey(id)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turn "this device only" on or off. On: cancels any queued sync and deletes the synced copy on the
+ * server (proof pages already shared stay live). Off: syncs the project now.
+ * Resolves to false if the server copy couldn't be deleted (the flag is still set; nothing new is sent).
+ */
+export async function setLocalOnly(id: string, on: boolean): Promise<boolean> {
+  try {
+    if (on) localStorage.setItem(localOnlyKey(id), "1");
+    else localStorage.removeItem(localOnlyKey(id));
+  } catch {}
+  for (const l of localOnlyListeners) l();
+  if (!on) {
+    const p = getProject(id);
+    if (p) scheduleSync(p);
+    return true;
+  }
+  if (syncPending?.id === id) syncPending = null;
+  try {
+    if (syncInFlight) await syncDone?.catch(() => {}); // let a running sync land first, then delete
+    const res = await fetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: writeHeaders() });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function useLocalOnly(id: string | undefined) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    const l = () => setOn(isLocalOnly(id));
+    l();
+    localOnlyListeners.add(l);
+    return () => {
+      localOnlyListeners.delete(l);
+    };
+  }, [id]);
+  return on;
+}
+
 // ---- server sync: debounced, one request at a time, always the newest snapshot (L3) ----
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncPending: Project | null = null;
 let syncInFlight = false;
+let syncDone: Promise<unknown> | null = null;
 
 function scheduleSync(p: Project) {
+  if (isLocalOnly(p.id)) return;
   syncPending = p;
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(flushSync, 1500);
@@ -86,9 +162,11 @@ async function flushSync() {
   if (syncInFlight || !syncPending) return; // the running request picks it up when it finishes
   const p = syncPending;
   syncPending = null;
+  if (isLocalOnly(p.id)) return;
   syncInFlight = true;
   try {
-    await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) });
+    syncDone = fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json", ...writeHeaders() }, body: JSON.stringify(p) });
+    await syncDone;
   } catch {
     // best effort: the next save sends the whole snapshot again
   } finally {
@@ -126,7 +204,7 @@ export async function deleteTakeOnServer(projectId: string, takeId: string): Pro
   syncTimer = null;
   syncPending = null;
   try {
-    const res = await fetch(`/api/takes/${encodeURIComponent(takeId)}?project=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    const res = await fetch(`/api/takes/${encodeURIComponent(takeId)}?project=${encodeURIComponent(projectId)}`, { method: "DELETE", headers: writeHeaders() });
     return res.ok;
   } catch {
     return false;

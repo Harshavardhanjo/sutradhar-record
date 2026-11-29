@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } from "@/components/ui";
 import { Timeline } from "@/components/Timeline";
-import { audioKey, deleteMedia, deleteTakeOnServer, getMedia, useProject, useSaveError, videoKey } from "@/lib/store/local";
+import { audioKey, deleteMedia, deleteTakeOnServer, getMedia, useLocalOnly, useProject, useSaveError, videoKey, writeHeaders } from "@/lib/store/local";
 import { combinedCoverage, pickupsOf } from "@/lib/report";
 import { cutList, decodeBlob, download, itemsForSnippets, markersCsv, wavSnippet } from "@/lib/exports";
 import { fmtMs, segmentText } from "@/lib/match/transcript";
@@ -33,6 +33,7 @@ export default function TakePage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteErr, setDeleteErr] = useState(false);
   const saveError = useSaveError();
+  const localOnly = useLocalOnly(id);
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null);
 
   const take = project?.takes.find((t) => t.id === takeId);
@@ -100,7 +101,7 @@ export default function TakePage() {
           if (wav) fd.append(`snippet_${s.item.id}`, wav, `${s.item.id}.wav`);
         }
       }
-      const res = await fetch("/api/share", { method: "POST", body: fd });
+      const res = await fetch("/api/share", { method: "POST", body: fd, headers: writeHeaders() });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       update((p) => ({ ...p, shareSlug: j.slug }));
@@ -255,6 +256,12 @@ export default function TakePage() {
           <p className="text-sm text-zinc-400">
             The page lists each required line, the timestamp and the exact words heard. Anyone with the link can view it. Video is never uploaded.
           </p>
+          {localOnly && (
+            <p className="text-sm text-amber-200">
+              This project is set to stay on this device. Creating a link uploads this take&apos;s checklist results and quotes (and the clips, if you tick
+              the box) to our server, because the brand&apos;s page needs them. Nothing else is synced.
+            </p>
+          )}
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
             Also upload a 5-second audio clip for each line (so the brand can hear it).

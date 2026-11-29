@@ -71,9 +71,10 @@ async function replaceChildren(c: SupabaseClient, table: string, projectId: stri
  * too (H1), with their pickups, proof pages and snippet files.
  * Returns the share slugs that were removed, so the caller can expire the cached share pages.
  */
-export async function saveProject(p: Project): Promise<{ removedSlugs: string[] }> {
+export async function saveProject(p: Project, writeKey?: string | null): Promise<{ removedSlugs: string[] }> {
   if (!isUuid(p.id)) throw new StoreError("bad project id");
   const c = db();
+  const access = await assertCanWrite(p.id, writeKey);
 
   // A take id is a primary key: never let one project's sync move another project's take (M5).
   const takeIds = p.takes.map((t) => t.id).filter(isUuid);
@@ -83,7 +84,7 @@ export async function saveProject(p: Project): Promise<{ removedSlugs: string[] 
     if ((data ?? []).some((r) => r.project_id !== p.id)) throw new StoreError("A take in this project belongs to another project.", 409);
   }
 
-  await ensureProjectRow(p);
+  await upsertProjectRow(p, access);
 
   await replaceChildren(
     c,
@@ -137,15 +138,23 @@ export async function saveProject(p: Project): Promise<{ removedSlugs: string[] 
 }
 
 /** Make sure the `projects` row exists and is current (title, demo flag, confusions). Nothing else. */
-export async function ensureProjectRow(p: Project) {
+export async function ensureProjectRow(p: Project, writeKey?: string | null) {
   if (!isUuid(p.id)) throw new StoreError("bad project id");
-  const { error } = await db().from("projects").upsert({
-    id: p.id,
-    title: p.title.slice(0, 200),
-    updated_at: new Date().toISOString(),
-    is_demo: !!p.isDemo,
-    confusions: p.confusions ?? [],
-  });
+  await upsertProjectRow(p, await assertCanWrite(p.id, writeKey));
+}
+
+async function upsertProjectRow(p: Project, access: WriteAccess) {
+  const { error } = await db()
+    .from("projects")
+    .upsert({
+      id: p.id,
+      title: p.title.slice(0, 200),
+      updated_at: new Date().toISOString(),
+      is_demo: !!p.isDemo,
+      confusions: p.confusions ?? [],
+      // first writer claims the project; an existing claim is never changed
+      ...(access.enforced ? { write_key_hash: access.hash } : {}),
+    });
   check(error, "projects upsert");
 }
 
@@ -204,4 +213,60 @@ export async function removeSnippets(slug: string) {
     const { error: e } = await bucket.remove(paths);
     check(e, "snippets remove");
   }
+}
+
+// ---------------- per-browser write key (M5) ----------------
+// Each browser keeps a random key in localStorage and sends it as a header. The server stores only its
+// SHA-256 in projects.write_key_hash (migration 0002). The first write claims a project; after that, a
+// write with another key (or none) gets a 403. Until the migration is applied the column doesn't exist,
+// and nothing is enforced, so the live site keeps working either way.
+
+export const WRITE_KEY_HEADER = "x-oncue-write-key";
+const KEY_RE = /^[0-9a-f]{32,128}$/;
+const MISSING_COLUMN = new Set(["42703", "PGRST204"]); // Postgres "undefined column", PostgREST "column not in schema cache"
+
+export const hashWriteKey = (k: string) => createHash("sha256").update(k).digest("hex");
+
+/** The key from a request header, if it looks like one. */
+export function writeKeyFrom(req: Request): string | null {
+  const k = req.headers.get(WRITE_KEY_HEADER)?.trim().toLowerCase() ?? "";
+  return KEY_RE.test(k) ? k : null;
+}
+
+type WriteAccess = { enforced: false } | { enforced: true; hash: string | null };
+
+/** Throws a 403 StoreError when the project is claimed by another browser's key. */
+export async function assertCanWrite(projectId: string, writeKey?: string | null): Promise<WriteAccess> {
+  const { data, error } = await db().from("projects").select("id, write_key_hash").eq("id", projectId).maybeSingle();
+  if (error && MISSING_COLUMN.has((error as { code?: string }).code ?? "")) return { enforced: false };
+  check(error, "projects lookup");
+  const stored = (data?.write_key_hash as string | null | undefined) ?? null;
+  const mine = writeKey ? hashWriteKey(writeKey) : null;
+  if (stored && stored !== mine) throw new StoreError("This project was created in another browser, so it can't be changed from here.", 403);
+  return { enforced: true, hash: stored ?? mine };
+}
+
+/**
+ * "Keep this project on this device only": delete everything the sync stored for it (brief, items,
+ * beats, confusions, takes and their pickups). Proof pages the creator already shared, with their
+ * clips, stay live (the brand has the link) until the take they came from is deleted.
+ */
+export async function forgetProject(projectId: string, writeKey?: string | null) {
+  if (!isUuid(projectId)) throw new StoreError("bad project id");
+  const c = db();
+  const { data: row, error: e0 } = await c.from("projects").select("id").eq("id", projectId).maybeSingle();
+  check(e0, "projects lookup");
+  if (!row) return;
+  await assertCanWrite(projectId, writeKey);
+  for (const table of ["briefs", "must_say_items", "beats", "asr_confusions"]) {
+    const { error } = await c.from(table).delete().eq("project_id", projectId);
+    check(error, `${table} delete`);
+  }
+  const { error: e1 } = await c.from("takes").delete().eq("project_id", projectId).not("parent_take_id", "is", null);
+  check(e1, "pickups delete");
+  const { error: e2 } = await c.from("takes").delete().eq("project_id", projectId);
+  check(e2, "takes delete");
+  // keep the row (shared reports point at it) but drop what it says about the project
+  const { error: e3 } = await c.from("projects").update({ title: "Untitled", confusions: [], updated_at: new Date().toISOString() }).eq("id", projectId);
+  check(e3, "projects update");
 }

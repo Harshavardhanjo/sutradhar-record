@@ -4,30 +4,43 @@ import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Project, Take } from "../types";
 import { parseProject, StoreError } from "./schema";
-import { purgeTakes, saveProject, setDbClientForTests, stableId } from "./server";
+import { assertCanWrite, forgetProject, hashWriteKey, purgeTakes, saveProject, setDbClientForTests, stableId } from "./server";
 import { wavDurationSec } from "./wav";
 
 type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
 
 /** Just enough of supabase-js for lib/store/server.ts: from().select/upsert/delete + eq/in/not, storage list/remove. */
-function fakeDb() {
+function fakeDb(opts: { noWriteKeyColumn?: boolean } = {}) {
   const tables = new Map<string, Row[]>();
   const files = new Set<string>();
   const t = (name: string) => tables.get(name) ?? (tables.set(name, []), tables.get(name)!);
   const get = (r: Row, col: string) => (col.includes("->>") ? (r[col.split("->>")[0]] as Row | null)?.[col.split("->>")[1]] : r[col]);
   function builder(name: string) {
-    let op: "select" | "upsert" | "delete" = "select";
+    let op: "select" | "upsert" | "delete" | "update" = "select";
     let payload: Row[] = [];
+    let single = false;
+    let missingColumn = false;
     const filters: Filter[] = [];
     const b = {
-      select() {
+      select(cols = "*") {
         op = "select";
+        if (opts.noWriteKeyColumn && cols.includes("write_key_hash")) missingColumn = true;
+        return b;
+      },
+      update(row: Row) {
+        op = "update";
+        payload = [row];
+        return b;
+      },
+      maybeSingle() {
+        single = true;
         return b;
       },
       upsert(rows: Row | Row[]) {
         op = "upsert";
         payload = Array.isArray(rows) ? rows : [rows];
+        if (opts.noWriteKeyColumn && payload.some((r) => "write_key_hash" in r)) missingColumn = true;
         return b;
       },
       delete() {
@@ -42,12 +55,16 @@ function fakeDb() {
         filters.push((r) => vs.includes(get(r, col)));
         return b;
       },
-      not(col: string, _op: "in", list: string) {
-        const vs = list.slice(1, -1).split(",");
-        filters.push((r) => !vs.includes(String(get(r, col))));
+      not(col: string, op: "in" | "is", list: string | null) {
+        if (op === "is") filters.push((r) => get(r, col) != null);
+        else {
+          const vs = String(list).slice(1, -1).split(",");
+          filters.push((r) => !vs.includes(String(get(r, col))));
+        }
         return b;
       },
-      then(resolve: (x: { data: Row[] | null; error: null | { message: string } }) => void) {
+      then(resolve: (x: { data: Row[] | Row | null; error: null | { message: string; code?: string } }) => void) {
+        if (missingColumn) return resolve({ data: null, error: { message: "column projects.write_key_hash does not exist", code: "42703" } });
         const rows = t(name);
         const match = (r: Row) => filters.every((f) => f(r));
         if (op === "upsert") {
@@ -60,11 +77,16 @@ function fakeDb() {
           }
           return resolve({ data: null, error: null });
         }
+        if (op === "update") {
+          rows.filter(match).forEach((r) => Object.assign(r, payload[0]));
+          return resolve({ data: null, error: null });
+        }
         if (op === "delete") {
           tables.set(name, rows.filter((r) => !match(r)));
           return resolve({ data: null, error: null });
         }
-        return resolve({ data: rows.filter(match).map((r) => ({ ...r })), error: null });
+        const found = rows.filter(match).map((r) => ({ ...r }));
+        return resolve({ data: single ? (found[0] ?? null) : found, error: null });
       },
     };
     return b;
@@ -242,6 +264,56 @@ async function main() {
     assert.equal(wavDurationSec(wav(2, 16000, 1000)), null, "extra bytes after the data chunk");
     assert.equal(wavDurationSec(new TextEncoder().encode("<html>hello</html>".padEnd(100, " ")).buffer as ArrayBuffer), null);
     assert.equal(wavDurationSec(new ArrayBuffer(10)), null);
+  });
+
+  const KEY_A = "a".repeat(64);
+  const KEY_B = "b".repeat(64);
+
+  await test("M5: write key — first writer claims, another browser gets 403, the owner keeps writing", async () => {
+    const f = fakeDb();
+    setDbClientForTests(f.client);
+    await saveProject(project([take(T1, 1)]), KEY_A);
+    assert.equal(f.t("projects")[0].write_key_hash, hashWriteKey(KEY_A));
+    await assert.rejects(saveProject(project([]), KEY_B), (e) => e instanceof StoreError && e.status === 403);
+    await assert.rejects(saveProject(project([])), (e) => e instanceof StoreError && e.status === 403);
+    await assert.rejects(assertCanWrite(P, KEY_B), StoreError);
+    assert.equal(f.t("takes").length, 1, "nothing deleted by the refused writes");
+    await saveProject(project([take(T1, 1), take(T2, 2)]), KEY_A);
+    assert.equal(f.t("takes").length, 2);
+  });
+
+  await test("M5: a project synced before the migration (no hash) is claimed by the next writer", async () => {
+    const f = fakeDb();
+    setDbClientForTests(f.client);
+    f.t("projects").push({ id: P, title: "old", write_key_hash: null });
+    await saveProject(project([]), KEY_B);
+    assert.equal(f.t("projects")[0].write_key_hash, hashWriteKey(KEY_B));
+  });
+
+  await test("M5: before the migration (no column) nothing is enforced and saves still work", async () => {
+    const f = fakeDb({ noWriteKeyColumn: true });
+    setDbClientForTests(f.client);
+    await saveProject(project([take(T1, 1)]), KEY_A);
+    await saveProject(project([take(T1, 1)]), KEY_B);
+    await saveProject(project([take(T1, 1)]));
+    assert.equal(f.t("projects").length, 1);
+    assert.ok(!("write_key_hash" in f.t("projects")[0]));
+    assert.deepEqual(await assertCanWrite(P, null), { enforced: false });
+  });
+
+  await test("H2: forgetProject deletes the synced copy but keeps shared proof pages", async () => {
+    const f = fakeDb();
+    setDbClientForTests(f.client);
+    f.t("projects").push({ id: OTHER, title: "other" });
+    await saveProject(project([take(T1, 1), take(PICK, 2, { parentTakeId: T1 })]), KEY_A);
+    f.t("reports").push({ id: "r1", project_id: P, share_slug: "abcdefgh23", json: { takeId: T1 } });
+    await assert.rejects(forgetProject(P, KEY_B), StoreError);
+    await forgetProject(P, KEY_A);
+    for (const tbl of ["briefs", "must_say_items", "beats", "asr_confusions", "takes"]) assert.equal(f.t(tbl).filter((r) => r.project_id === P).length, 0, tbl);
+    assert.equal(f.t("reports").length, 1, "shared page stays");
+    const row = f.t("projects").find((r) => r.id === P)!;
+    assert.equal(row.title, "Untitled");
+    await forgetProject("33333333-3333-4333-8333-000000000000", KEY_A); // unknown project: no-op
   });
 
   setDbClientForTests(null);
