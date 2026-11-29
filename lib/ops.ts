@@ -50,8 +50,16 @@ export function pct(xs: number[], p: number): number | null {
 }
 const spread = (xs: number[]): Spread => ({ n: xs.length, p50: pct(xs, 50), p90: pct(xs, 90) });
 
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
-const nums = (v: unknown) => (Array.isArray(v) ? v.map(num).filter((x): x is number => x !== null) : []);
+// take.timing is written by the client, so anything can arrive: a value outside these bounds is dropped, and
+// arrays are read only up to a cap, so one forged take can't swamp the percentiles (review of #8).
+const MAX_TICK_MS = 10 * 60_000;
+const MAX_CALL_MS = 60_000;
+const MAX_ROWS = 500;
+const MAX_TAKE_USD = 5;
+const MAX_TAKE_CALLS = 1_000;
+const num = (v: unknown, max = Infinity) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
+const nums = (v: unknown, max = Infinity) =>
+  Array.isArray(v) ? v.slice(0, MAX_ROWS).map((x) => num(x, max)).filter((x): x is number => x !== null) : [];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Takes in any order; numbered 1..N by start time. Rows with no timing are skipped. */
@@ -67,20 +75,21 @@ export function summarize(rows: OpsRow[]): OpsSummary {
     const t = r.timing;
     if (!isObj(t)) continue;
     const tickMs: number[] = [];
-    for (const x of Array.isArray(t.ticks) ? t.ticks : []) {
+    for (const x of Array.isArray(t.ticks) ? t.ticks.slice(0, MAX_ROWS) : []) {
       if (!isObj(x)) continue;
-      const ms = num(x.ms);
+      const ms = num(x.ms, MAX_TICK_MS);
       const p = typeof x.via === "string" ? pathOf(x.via) : null;
       if (ms === null || !p) continue;
       byPath[p].push(ms);
       tickMs.push(ms);
     }
-    const judge = nums(t.judgeMs);
+    const judge = nums(t.judgeMs, MAX_CALL_MS);
     judgeAll.push(...judge);
-    const finalMs = num(t.finalMs);
+    const finalMs = num(t.finalMs, MAX_CALL_MS);
     if (finalMs !== null) finalAll.push(finalMs);
     const hasUsage = isObj(t.judgeUsage) || isObj(t.finalUsage);
-    const u = hasUsage ? addTally(isObj(t.judgeUsage) ? t.judgeUsage : null, isObj(t.finalUsage) ? t.finalUsage : null) : null;
+    const u0 = hasUsage ? addTally(isObj(t.judgeUsage) ? t.judgeUsage : null, isObj(t.finalUsage) ? t.finalUsage : null) : null;
+    const u = u0 && u0.usd <= MAX_TAKE_USD && u0.calls <= MAX_TAKE_CALLS ? u0 : null;
     if (u) {
       usage = addTally(usage, u);
       usdAll.push(u.usd);

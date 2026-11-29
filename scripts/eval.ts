@@ -313,6 +313,7 @@ async function main() {
   const hardFail =
     unscored ||
     ra.falseTick > 0 ||
+    ra.unlabelledTick > 0 ||
     ra.falseForb > 0 ||
     realFalse > 0 ||
     exactFalseTick > 0 ||
@@ -337,6 +338,8 @@ type RealAudio = {
   total: number;
   ok: number;
   falseTick: number;
+  /** ✓ on a spoken line the clip's label file doesn't cover: can't be checked, so it fails the eval */
+  unlabelledTick: number;
   falseForb: number;
   forbTotal: number;
   forbFlagged: number;
@@ -392,7 +395,7 @@ async function runRealAudio(
   services: typeof import("../lib/llm/services") | null,
 ): Promise<RealAudio> {
   const { list, bad } = realAudioClips();
-  const out: RealAudio = { clips: list.length, ran: 0, skipped: null, bad, rows: [], total: 0, ok: 0, falseTick: 0, falseForb: 0, forbTotal: 0, forbFlagged: 0, trulySaid: 0, trulySaidHit: 0, fails: [] };
+  const out: RealAudio = { clips: list.length, ran: 0, skipped: null, bad, rows: [], total: 0, ok: 0, falseTick: 0, unlabelledTick: 0, falseForb: 0, forbTotal: 0, forbFlagged: 0, trulySaid: 0, trulySaidHit: 0, fails: [] };
   if (!list.length) return out;
   if (!process.env.DEEPGRAM_API_KEY) {
     out.skipped = "DEEPGRAM_API_KEY is not set";
@@ -429,8 +432,17 @@ async function runRealAudio(
     const row: string[] = [];
     for (const item of c.items) {
       const want = c.expected[item.id];
-      if (!want || item.nonSpoken) continue;
+      if (item.nonSpoken) continue;
       const got = engine.coverage[item.id]?.status ?? "missing";
+      if (!want) {
+        // review of #8: an unlabelled line must not hide a ✓ (it could be a false one)
+        // captured clips (rc-*) label every spoken line; the SPEC §10 recordings list only what they test
+        if (got === "said" && /(^|\/)rc-/.test(c.name)) {
+          out.unlabelledTick++;
+          out.fails.push(`  ${c.name} ${item.id}: ✓ on a line the label file doesn't cover. Label it.`);
+        }
+        continue;
+      }
       if (item.matchMode === "semantic" && !services) {
         row.push(`${item.id}:-`);
         continue;
@@ -464,13 +476,14 @@ function printRealAudio(ra: RealAudio) {
   console.log("\n— Real audio (recorded clips → Deepgram nova-3 → same matcher; measured, not simulated) —");
   if (!ra.clips && !ra.bad.length) console.log("0 real-audio clips (add some: fixtures/audio/README.md)");
   else if (!ra.clips) console.log("0 usable real-audio clips");
-  else if (ra.skipped) console.log(`${ra.clips} real-audio clips found, not run: ${ra.skipped}`);
+  else if (ra.skipped) console.log(`WARNING: ${ra.clips} real-audio clips found but NOT RUN (${ra.skipped}). Their false ✓ count is unknown.`);
   else {
     console.log(`${ra.ran} of ${ra.clips} real-audio clips run${ra.ran < ra.clips ? `   FAIL: ${ra.clips - ra.ran} could not be scored (see problems below)` : ""}`);
     for (const r of ra.rows) console.log(r);
     console.log(`Lines as labelled: ${ra.ok}/${ra.total} (${pct(ra.ok, ra.total)})`);
     console.log(`  FALSE ✓ on real audio: ${ra.falseTick}   (target 0)  ${ra.falseTick === 0 ? "PASS" : "FAIL"}`);
     console.log(`  FALSE ⚠ on real audio: ${ra.falseForb}   (target 0)  ${ra.falseForb === 0 ? "PASS" : "FAIL"}`);
+    console.log(`  ✓ on unlabelled lines: ${ra.unlabelledTick}   (target 0)  ${ra.unlabelledTick === 0 ? "PASS" : "FAIL"}`);
     console.log(`  Truly-said lines reaching ✓ or ?: ${ra.trulySaidHit}/${ra.trulySaid} (${pct(ra.trulySaidHit, ra.trulySaid)}, reported, not gated)`);
     if (ra.forbTotal) console.log(`  Forbidden claims flagged: ${ra.forbFlagged}/${ra.forbTotal} (reported, not gated)`);
     if (ra.fails.length) console.log(`\nReal-audio mismatches:\n${ra.fails.join("\n")}`);

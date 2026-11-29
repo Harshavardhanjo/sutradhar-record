@@ -29,8 +29,9 @@ function Panel({ project, take, items, language }: { project: Project; take: Tak
   const [state, setState] = useState<{ busy?: boolean; msg?: string; err?: string }>({});
   const ms = capturedMs();
   const tooLong = captureOverLimit() || ms > MAX_CLIP_MS;
-  const labelled = Object.values(labels).filter(Boolean).length;
-  const ready = agreed && speaker.trim().length > 0 && labelled > 0 && ms > 0 && !tooLong && !state.busy;
+  const labelled = spoken.filter((i) => labels[i.id]).length;
+  // every spoken line labelled: the eval can't check a ✓ on a line with no label (review of #8)
+  const ready = agreed && speaker.trim().length > 0 && labelled === spoken.length && spoken.length > 0 && ms > 0 && !tooLong && !state.busy;
 
   const save = async () => {
     const wav = capturedWav();
@@ -116,7 +117,7 @@ function Panel({ project, take, items, language }: { project: Project; take: Tak
       </div>
       <input className="mt-2 w-full rounded border border-black px-2 py-1" placeholder="Note (room, noise, phone)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="mt-2 w-full rounded border-2 border-black bg-yellow-300 px-3 py-1 font-bold disabled:opacity-40" disabled={!ready} onClick={save}>
-        {state.busy ? "Saving…" : `Save clip (${labelled} labelled)`}
+        {state.busy ? "Saving…" : `Save clip (${labelled} of ${spoken.length} labelled)`}
       </button>
       {state.msg && <p className="mt-1 text-emerald-700">{state.msg}</p>}
       {state.err && <p className="mt-1 text-red-700">{state.err}</p>}

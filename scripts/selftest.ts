@@ -469,6 +469,13 @@ eq(soundCheck([-60, -61]).status, "wait", "sound: waits for enough samples");
   eq(addTally({ calls: 1, usd: 0.1 }, { calls: -3, usd: Number.NaN, in: 5 } as never), { calls: 1, in: 5, out: 0, cacheRead: 0, cacheWrite: 0, usd: 0.1 }, "usage: bad client numbers dropped");
   const key = "k".repeat(24);
   eq([opsKeyOk(key, key), opsKeyOk("wrong", key), opsKeyOk(undefined, key), opsKeyOk("", ""), opsKeyOk("short", "short"), opsKeyOk(key, undefined)], [true, false, false, false, false, false], "ops: key must match a set, long-enough OPS_SECRET");
+  // review of #8: client-written timing can't swamp the stats
+  const forged = summarize([
+    { started_at: "2026-11-29T10:00:00Z", timing: { ticks: [{ itemId: "a", ms: 1e300, via: "live_judge" }, { itemId: "b", ms: 700, via: "live_judge" }], judgeMs: [1e9, 1500], finalMs: 9e9, judgeUsage: { calls: 5e6, usd: 1e6 } } },
+  ]);
+  eq([forged.ticks.ai.n, forged.ticks.ai.p50, forged.judgeMs.n, forged.finalMs.n, forged.withUsage], [1, 700, 1, 0, 0], "ops: absurd client numbers (1e300 ms, $1e6 a take) are dropped");
+}
+
 // --- N1: language packs. One pack per project; packs never mix; Tanglish behaves exactly as before ---
 {
   // a creator's own script line "Paraben free hai", ticked locally (no AI) in a project of `lang`

@@ -11,7 +11,8 @@ import { db, dbAvailable } from "@/lib/store/server";
 // evidence quotes, project titles or ids. Read-only SELECTs.
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Ops — OnCue", robots: { index: false, follow: false } };
+// no-referrer: the key is in the URL, so it must never ride along in a Referer header
+export const metadata: Metadata = { title: "Ops — OnCue", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 /** The most recent takes read per load. A take's timing JSON is a few KB at most. */
 const TAKE_LIMIT = 500;
@@ -37,7 +38,9 @@ const load = unstable_cache(
     const { data, error } = await db()
       .from("takes")
       .select("started_at, timing:coverage->timing")
-      .order("started_at", { ascending: false })
+      // newest by the server-set created_at: started_at comes from the client, so a take synced with a far-future
+      // date would stay "newest" and push every real take out of the window
+      .order("created_at", { ascending: false })
       .limit(TAKE_LIMIT);
     if (error) throw error;
     return { summary: summarize((data ?? []) as OpsRow[]), spend: await readSpend(day), day, generatedAt: new Date().toISOString() };
