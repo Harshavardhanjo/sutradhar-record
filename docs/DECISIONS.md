@@ -491,3 +491,22 @@ Each was merged with `neubrutal` (no force-push), fixed, checked, then squash-me
   - `npm run db:migrate` (0002, 0003);
   - set `OPS_SECRET` (≥ 16 chars), `LOG_IP_SALT`, and provider spend caps;
   - rotate `OPS_SECRET` after the demo.
+
+## 30 Nov 2026: /try is now a long-form video, with points instead of lines (owner's call)
+User: "The try it yourself thing is very bad, like the script, the take part, and everything… this is aimed for creators who do long form content." Then the owner picked these options:
+- **Topic:** "5 money mistakes I made in my 20s", a ~11-minute talking-head video in 7 parts, sponsored by **Paisaurus**, a made-up savings app (`lib/money.ts`).
+- **Shoot size:** the judge shoots 2 parts, one story part and the sponsor part (~3 min). The other five come already shot.
+- **Cues:** short points only (a few words each). Only the brand's must-says are shown exactly.
+
+How it works:
+- **The five other parts are pre-shot.** They are sample takes written for the demo: `preShot: true`, no recording, quotes verbatim, final-checked, and labelled as such on /try, in the shot list and in the report.
+- **One pre-shot part shows a catch.** Mistake 1's first take forgot "six months aside"; the kept retake has it.
+- **Pre-shot lengths are realistic.** Each pre-shot take is about as long as its part's target, with its lines spread across it. The report shows "excerpt of what was said".
+- **The report counts only what the judge shot** in its stats, and lists all 7 parts.
+- **Wording fixes in the report:**
+  - pre-shot quotes read "said", not "you said";
+  - a ? on a talking point no longer claims "the digits didn't match" (that wording is kept for codes and prices).
+- **The dare** is to say "PAISA 15" on the first sponsor take; the verdict shows ? with what was heard.
+- **No openers** for this demo: the judge starts each part however they like.
+- **Sim mode** (`?sim=1`) plays matching takes for parts 3 and 4.
+- **The chai demo stays** for the /sample walkthrough and the eval.

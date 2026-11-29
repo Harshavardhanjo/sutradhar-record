@@ -15,7 +15,8 @@ import { lightingCheck, soundCheck } from "../lib/shootcheck";
 import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
-import { newChaiProject } from "../lib/store/local";
+import { newChaiProject, newMoneyProject } from "../lib/store/local";
+import { MONEY_BRIEF, MONEY_SHOOT } from "../lib/money";
 import { pct, summarize } from "../lib/ops";
 import { opsKeyOk } from "../lib/opsAuth";
 import { addTally } from "../lib/usage";
@@ -78,6 +79,29 @@ eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
   eq(said("use code CHAI 24 for forty two percent off"), "maybe", "CHAI 24 still → ?");
 }
 
+// --- /try demo: "5 money mistakes" × Paisaurus. Five parts pre-shot (honest, verbatim), two for the judge ---
+{
+  const p = newMoneyProject();
+  const pts = (bid: string) => p.items.filter((i) => i.segmentId === bid && !i.nonSpoken && i.matchMode !== "forbidden");
+  const pre = p.takes.filter((t) => t.preShot);
+  eq(p.beats.length, 7, "money demo: 7 parts");
+  eq(p.beats.filter((b) => b.isIntegration).map((b) => b.id), ["s4"], "money demo: the sponsor part is s4");
+  eq(MONEY_SHOOT.every((id) => !p.takes.some((t) => t.partId === id)), true, "money demo: the judge's parts start empty");
+  eq(pre.length === p.takes.length && pre.every((t) => !t.hasVideo && !t.hasAudio && t.finalPassDone), true, "money demo: every demo take is marked pre-shot, no recording");
+  eq(pre.every((t) => Object.values(t.coverage).every((c) => isVerbatim(c.evidenceQuote, t.segments.map((x) => x.text).join(" ")))), true, "money demo: every pre-shot quote is verbatim in its take");
+  eq(p.beats.filter((b) => !MONEY_SHOOT.includes(b.id as never)).every((b) => { const k = p.takes.find((t) => t.partId === b.id && t.keep); return !!k && pts(b.id).every((i) => k.coverage[i.id]?.status === "said"); }), true, "money demo: each pre-shot part has one kept take with every point said");
+  eq(p.takes.filter((t) => t.partId === "s2").map((t) => [t.keep, t.coverage["s2-p3"]?.status ?? "missing"]), [[false, "missing"], [true, "said"]], "money demo: Mistake 1's first take forgot a point, the kept retake has it");
+  eq(p.items.filter((i) => !/^s\d+-/.test(i.id)).every((i) => MONEY_BRIEF.includes(i.sourceQuote)), true, "money demo: every brand line's sourceQuote is in the brief");
+  const promo = p.items.filter((i) => i.id === "promo");
+  const code = (text: string) => {
+    const e = new CoverageEngine({ items: promo });
+    e.addFinal({ id: "s", text, startMs: 0, endMs: text.split(" ").length * 400, isFinal: true });
+    return e.coverage["promo"]?.status ?? "missing";
+  };
+  eq(code("use code PAISA 50 for fifty rupees in your first jar"), "said", "money demo: code PAISA 50 ✓");
+  eq(code("use code paisa fifty"), "said", "money demo: code 'paisa fifty' ✓");
+  eq(code("use code PAISA 15 for fifty rupees in your first jar"), "maybe", "money demo: the dare, PAISA 15 → ?");
+}
 function run(text: string) {
   const e = new CoverageEngine({ items: DEMO_ITEMS });
   const words = text.split(/\s+/);

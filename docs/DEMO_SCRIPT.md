@@ -10,23 +10,17 @@
 
 ## What you'll say on camera (read this first)
 
-The demo video is "The office chai machine: a review", sponsored by ChaiGPT (a made-up AI that answers every question with a chai recipe). You shoot it part by part. **Bold** marks the slip you make on purpose.
+The demo video is a long-form talking-head video, "5 money mistakes I made in my 20s" (about 11 minutes, 7 parts), sponsored by Paisaurus (a made-up savings app). Five parts come already shot (sample takes, no recording); you shoot the other two, part by part, **in your own words** from short points. There is nothing to read. **Bold** marks the slip you make on purpose.
 
-**Part 1: Hook**
-> Okay. We need to talk about the chai machine. Today I'm reviewing the most dangerous thing in my office. It's the chai machine, and nobody has ever cleaned it.
+**Part 3: Mistake 2, every raise went into spending.** Points on screen: *Raises → spending*, *New phone yearly, more delivery*, *Save the raise first*. For example:
+> Mistake two, and this one hurts. Every time I got a raise, it went straight into spending. A new phone every year, way more food delivery. So now, the day a raise comes in, I save it before I get used to it.
 
-**Part 2: The review**
-> So, the review. This machine makes about four hundred cups a day. Everyone swears they never use it. And honestly? It has heard every secret in this office.
+**Part 4: Sponsor** (take 1). Brand lines on screen, exact: *This video is sponsored by Paisaurus*, *PAISA50*, *paisaurus.example/oncue*; in your own words: *Rounds up UPI, saves the change*.
+> Quick break: this video is sponsored by Paisaurus. It rounds up every UPI payment and saves the change for you. Use code **PAISA 15** for fifty rupees in your first jar. The link is in the description: paisaurus dot example slash on cue.
 
-**Part 3: Sponsor** (take 1)
-> Quick break: this video is sponsored by ChaiGPT. It's an AI that answers every question with a chai recipe. Use code **CHAI 24** for forty-two percent off. The link is in the description: chai gpt dot example slash on cue.
+**Part 4: Sponsor** (take 2, the retake OnCue asks for): the same, with **PAISA 50**.
 
-**Part 3: Sponsor** (take 2, the retake OnCue asks for): the same, with **CHAI 42**.
-
-**Part 4: Sign-off**
-> Comment your worst office chai story. And subscribe, before the chai machine finds you.
-
-**Judges on their own** can do exactly this at https://sutradhar-record.vercel.app/try and get a "how your shoot went" report at the end.
+**Judges on their own** can do exactly this at https://sutradhar-record.vercel.app/try. The report at the end covers the whole video: the two parts they shot plus the five already shot (one of which shows OnCue catching a forgotten point).
 
 ---
 

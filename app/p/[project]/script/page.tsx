@@ -9,7 +9,7 @@ import { projectLang, sttHint } from "@/lib/match/lang";
 import { IconX } from "@/components/Icons";
 import { useProject } from "@/lib/store/local";
 import { exactItemsIn, parseScript } from "@/lib/script/parse";
-import { CHAI_SCRIPT } from "@/lib/chai";
+import { MONEY_SCRIPT } from "@/lib/money";
 import type { Beat, MustSayItem, Project } from "@/lib/types";
 
 const uid = () => Math.random().toString(36).slice(2, 8);
@@ -184,7 +184,7 @@ export default function ScriptPage() {
             Make the cards
           </Button>
           {!text && (
-            <Button variant="ghost" onClick={() => setText(CHAI_SCRIPT)}>
+            <Button variant="ghost" onClick={() => setText(MONEY_SCRIPT)}>
               Use a sample script
             </Button>
           )}

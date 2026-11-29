@@ -1417,7 +1417,7 @@ function ShotList({
                 <span className="min-w-0 flex-1">
                   <span className={`block font-semibold ${b.isIntegration ? "text-amber-200" : "text-white"}`}>{b.title}</span>
                   <span className="block truncate text-sm text-zinc-400">
-                    {s.kept && k ? `Kept take ${k.idx} · ${fmtMs(k.durationMs ?? 0)}` : s.takes ? `${s.takes} ${s.takes === 1 ? "take" : "takes"}, none complete yet` : `${pts} ${pts === 1 ? "point" : "points"}${b.targetSec ? ` · ~${b.targetSec}s` : ""}${b.opener ? ` · \u201c${b.opener}\u201d` : ""}`}
+                    {s.kept && k ? `${k.preShot ? "Already shot (sample take)" : `Kept take ${k.idx}`} · ${fmtMs(k.durationMs ?? 0)}` : s.takes ? `${s.takes} ${s.takes === 1 ? "take" : "takes"}, none complete yet` : `${pts} ${pts === 1 ? "point" : "points"}${b.targetSec ? ` · ~${b.targetSec}s` : ""}${b.opener ? ` · \u201c${b.opener}\u201d` : ""}`}
                   </span>
                 </span>
                 {k && (

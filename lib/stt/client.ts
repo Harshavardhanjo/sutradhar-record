@@ -815,19 +815,23 @@ export const SIM_SCRIPT_TAKE = [
   "See you in the next one, and stay hydrated.",
 ];
 export const SIM_PICKUP = ["One more thing, use code NIMBU20 for twenty percent off."];
-/** Part-by-part sim (the chai-machine demo, lib/chai.ts): per part, [first take, retake]. The first review take
- *  skips a point and the first sponsor take says the code wrong, so the verdicts have something to catch. */
+/** Part-by-part sim for the parts the judge shoots in the /try demo (lib/money.ts): per part, [first take, retake].
+ *  The first story take skips a point and the first sponsor take says the code wrong, so the verdicts have
+ *  something to catch. */
 export const SIM_PARTS: Record<string, string[][]> = {
-  s1: [["Okay. We need to talk about the chai machine.", "Today I'm reviewing the most dangerous thing in my office.", "It's the chai machine, and honestly nobody has ever cleaned it."]],
-  s2: [
-    ["So, the review.", "This machine makes about four hundred cups a day.", "And everyone swears they never use it."],
-    ["So, the review.", "This machine makes about four hundred cups a day.", "And everyone swears they never use it.", "And honestly, it has heard every secret in this office."],
-  ],
   s3: [
-    ["Quick break, this video is sponsored by ChaiGPT.", "It answers every question with a chai recipe.", "Use code CHAI 24 for forty two percent off.", "The link is in the description, chai gpt dot example slash on cue."],
-    ["Quick break, this video is sponsored by ChaiGPT.", "It answers every question with a chai recipe.", "Use code CHAI 42 for forty two percent off.", "The link is in the description, chai gpt dot example slash on cue."],
+    ["Mistake two, and this one hurts.", "Every time I got a raise, it went straight into spending.", "New phone every single year, and so much more food delivery."],
+    [
+      "Mistake two, and this one hurts.",
+      "Every time I got a raise, it went straight into spending.",
+      "New phone every single year, and so much more food delivery.",
+      "So now, the day a raise comes in, I save it before I get used to it.",
+    ],
   ],
-  s4: [["Comment your worst office chai story below.", "And subscribe before the chai machine finds you."]],
+  s4: [
+    ["Quick break, this video is sponsored by Paisaurus.", "It rounds up every UPI payment and saves the change for you.", "Use code PAISA 15 for fifty rupees in your first jar.", "The link is in the description, paisaurus dot example slash on cue."],
+    ["Quick break, this video is sponsored by Paisaurus.", "It rounds up every UPI payment and saves the change for you.", "Use code PAISA 50 for fifty rupees in your first jar.", "The link is in the description, paisaurus dot example slash on cue."],
+  ],
 };
 
 /**

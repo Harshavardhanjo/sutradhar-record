@@ -34,7 +34,12 @@ function Report({ project }: { project: Project }) {
   const id = project.id;
   const partTakes = project.takes.filter((t) => t.partId && !t.parentTakeId);
   const parts = project.beats.filter((b) => partTakes.some((t) => t.partId === b.id));
-  if (!parts.length)
+  // /try demo: some parts come already shot (sample takes, no recording). Stats count only what the creator shot.
+  const isPre = (pid: string) => partTakes.filter((t) => t.partId === pid).every((t) => t.preShot);
+  const mine = parts.filter((b) => !isPre(b.id));
+  const preCount = parts.length - mine.length;
+  const myTakes = partTakes.filter((t) => !t.preShot);
+  if (!mine.length)
     return (
       <div className="nb-card space-y-3 p-6">
         <p className="font-display text-xl font-black uppercase">Nothing shot yet</p>
@@ -47,32 +52,32 @@ function Report({ project }: { project: Project }) {
 
   const kept = (pid: string) => partTakes.find((t) => t.partId === pid && t.keep) ?? [...partTakes.filter((t) => t.partId === pid)].sort((a, b) => b.idx - a.idx)[0];
   const itemsOf = (pid: string) => project.items.filter((i) => i.segmentId === pid && !i.nonSpoken && i.matchMode !== "forbidden");
-  const shotItems = parts.flatMap((b) => itemsOf(b.id));
+  const shotItems = mine.flatMap((b) => itemsOf(b.id));
   const said = (t: Take, i: MustSayItem) => t.coverage[i.id]?.status === "said";
-  const keptSaid = parts.flatMap((b) => itemsOf(b.id).filter((i) => said(kept(b.id), i)));
+  const keptSaid = mine.flatMap((b) => itemsOf(b.id).filter((i) => said(kept(b.id), i)));
   const own = shotItems.filter(isOwn);
   const brand = shotItems.filter((i) => !isOwn(i));
   const ownSaid = keptSaid.filter(isOwn).length;
   const brandSaid = keptSaid.filter((i) => !isOwn(i)).length;
   const local = keptSaid.filter((i) => LOCAL.has(kept(i.segmentId!).coverage[i.id]?.source ?? "")).length;
   const ai = keptSaid.filter((i) => AI.has(kept(i.segmentId!).coverage[i.id]?.source ?? "")).length;
-  const ticks = partTakes.flatMap((t) => t.timing?.ticks ?? []).map((x) => x.ms);
+  const ticks = myTakes.flatMap((t) => t.timing?.ticks ?? []).map((x) => x.ms);
   const tickMid = median(ticks);
   const tickBest = ticks.length ? Math.min(...ticks) : null;
-  const cuesWritten = project.items.filter((i) => i.short && i.matchMode === "semantic").length;
+  const cuesWritten = project.items.filter((i) => i.short && i.matchMode === "semantic" && mine.some((b) => b.id === i.segmentId)).length;
   const openers = project.beats.filter((b) => b.opener).length;
 
   // what OnCue caught: points missing (or held at ?) in takes that weren't kept
-  const caught: { part: string; take: number; item: MustSayItem; heard?: string; fixed: boolean }[] = [];
+  const caught: { part: string; take: number; item: MustSayItem; heard?: string; fixed: boolean; pre?: boolean }[] = [];
   for (const t of partTakes) {
     if (t.keep) continue;
     for (const i of itemsOf(t.partId!)) {
       const c = t.coverage[i.id];
-      if (i.required && c?.status !== "said") caught.push({ part: t.partId!, take: t.idx, item: i, heard: c?.status === "maybe" ? c.heard : undefined, fixed: said(kept(t.partId!), i) });
+      if (i.required && c?.status !== "said") caught.push({ part: t.partId!, take: t.idx, item: i, heard: c?.status === "maybe" ? c.heard : undefined, fixed: said(kept(t.partId!), i), pre: t.preShot });
     }
   }
   const forbiddenSaid = partTakes.flatMap((t) => project.items.filter((i) => i.matchMode === "forbidden" && t.coverage[i.id]?.status === "forbidden").map((i) => ({ t, i })));
-  const overruns = parts
+  const overruns = mine
     .map((b) => ({ b, t: kept(b.id) }))
     .filter(({ b, t }) => b.targetSec && (t.durationMs ?? 0) > b.targetSec * 1000 + 3000);
   const title = (pid: string) => project.beats.find((b) => b.id === pid)?.title ?? pid;
@@ -85,7 +90,8 @@ function Report({ project }: { project: Project }) {
         </span>
         <h1 className="font-display mt-4 text-3xl font-black uppercase leading-tight">How your shoot went</h1>
         <p className="mt-2 text-zinc-400">
-          {parts.length} of {project.beats.length} parts shot in {partTakes.length} {partTakes.length === 1 ? "take" : "takes"}.
+          {mine.length} of {project.beats.length} parts shot by you, in {myTakes.length} {myTakes.length === 1 ? "take" : "takes"}
+          {preCount ? `, plus ${preCount} that came already shot (sample takes). The takes below cover the whole video.` : "."}
         </p>
       </header>
 
@@ -100,7 +106,7 @@ function Report({ project }: { project: Project }) {
         <h2 className="font-display text-xl font-black uppercase">How the AI helped you</h2>
         <ul className="mt-4 space-y-3 leading-relaxed">
           <Help>
-            <b>Before you started:</b> it wrote {cuesWritten} short cues and {openers} opening lines, so you glanced instead of reading a script.
+            <b>Before you started:</b> it turned your points into {cuesWritten} short cues{openers ? ` and ${openers} opening lines` : ""}, so you glanced instead of reading a script.
           </Help>
           <Help>
             <b>While you talked:</b> it ticked {keptSaid.length} {keptSaid.length === 1 ? "point" : "points"} live: {local} matched instantly on your device, {ai} judged on meaning by the AI
@@ -109,8 +115,9 @@ function Report({ project }: { project: Project }) {
           {caught.length > 0 ? (
             caught.map((c, k) => (
               <Help key={k} tone="pop">
-                <b>Caught in {title(c.part)}, take {c.take}:</b> {cueOf(c.item)}
-                {c.heard ? ` (heard “${c.heard}”, the digits didn't match)` : " wasn't said"}. {c.fixed ? "You nailed it on the retake." : "You kept the take anyway; your call."}
+                <b>Caught in {title(c.part)}, take {c.take}{c.pre ? " (already shot)" : ""}:</b> {cueOf(c.item)}
+                {c.heard ? ` (heard “${c.heard}”${c.item.matchMode === "exact" ? ", the digits didn't match" : ", not clearly enough to tick"})` : " wasn't said"}.{" "}
+                {c.fixed ? (c.pre ? "The retake has it." : "You nailed it on the retake.") : c.pre ? "That take was kept anyway." : "You kept the take anyway; your call."}
               </Help>
             ))
           ) : (
@@ -136,17 +143,18 @@ function Report({ project }: { project: Project }) {
         {parts.map((b) => {
           const t = kept(b.id);
           const n = partTakes.filter((x) => x.partId === b.id).length;
+          const pre = !!t.preShot;
           return (
             <article key={b.id} className={`nb-card overflow-hidden ${b.isIntegration ? "" : ""}`}>
               <div className={`flex flex-wrap items-baseline justify-between gap-2 border-b-[3px] border-zinc-800 px-5 py-3 ${b.isIntegration ? "bg-amber-400" : "bg-zinc-950"}`}>
                 <p className="font-display text-lg font-black uppercase">{b.title}</p>
                 <p className="font-mono text-sm text-zinc-500">
-                  take {t.idx} kept{n > 1 ? ` of ${n}` : ""} · {fmtMs(t.durationMs ?? 0)}
+                  {pre ? "already shot · " : ""}take {t.idx} kept{n > 1 ? ` of ${n}` : ""} · {fmtMs(t.durationMs ?? 0)}
                   {b.targetSec ? ` / ~${b.targetSec}s` : ""}
                 </p>
               </div>
               <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-                <TakeMedia take={t} />
+                {pre ? <PreShotWords take={t} /> : <TakeMedia take={t} />}
                 <ul className="space-y-2.5">
                   {itemsOf(b.id).map((i) => {
                     const c = t.coverage[i.id];
@@ -160,8 +168,8 @@ function Report({ project }: { project: Project }) {
                           <span className="font-bold">{cueOf(i)}</span>
                           {ok && c?.startMs !== undefined && <span className="ml-2 font-mono text-xs text-zinc-500">{fmtMs(c.startMs)}</span>}
                           <span className="block text-sm text-zinc-400">
-                            {ok && c?.evidenceQuote ? <>you said &ldquo;{c.evidenceQuote}&rdquo;</> : ok ? "said" : c?.status === "maybe" ? `heard “${c.heard ?? ""}”` : `not said: ${pointerText(i)}`}
-                            {ok && c?.source && (LOCAL.has(c.source) ? " · on device" : AI.has(c.source) ? " · AI, on meaning" : "")}
+                            {ok && c?.evidenceQuote ? <>{pre ? "said" : "you said"} &ldquo;{c.evidenceQuote}&rdquo;</> : ok ? "said" : c?.status === "maybe" ? `heard “${c.heard ?? ""}”` : `not said: ${pointerText(i)}`}
+                            {ok && c?.source && !pre && (LOCAL.has(c.source) ? " · on device" : AI.has(c.source) ? " · AI, on meaning" : "")}
                           </span>
                         </span>
                       </li>
@@ -170,7 +178,7 @@ function Report({ project }: { project: Project }) {
                 </ul>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-zinc-800 px-5 py-3">
-                <EditorMarkerButtons project={project} fallback={t} compact />
+                {pre ? <span className="text-sm text-zinc-500">Sample take written for the demo.</span> : <EditorMarkerButtons project={project} fallback={t} compact />}
                 <Link href={`/p/${id}/takes/${t.id}`} className="inline-flex items-center gap-1 font-bold underline decoration-[3px] underline-offset-4">
                   Full take log <IconArrowRight />
                 </Link>
@@ -211,6 +219,18 @@ function Help({ children, tone }: { children: React.ReactNode; tone?: "pop" | "r
       <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full border-2 border-zinc-800 ${dot}`} aria-hidden />
       <span className="text-zinc-300 [&_b]:text-zinc-100">{children}</span>
     </li>
+  );
+}
+
+/** An already-shot sample take (the /try demo): no recording, so show what the creator said. */
+function PreShotWords({ take }: { take: Take }) {
+  return (
+    <div className="rounded-xl border-[3px] border-zinc-800 bg-zinc-950 p-4 text-sm leading-relaxed text-zinc-400">
+      <p className="mb-2 text-xs font-black uppercase tracking-wide text-zinc-500">Already shot · excerpt of what was said</p>
+      {take.segments.map((s) => (
+        <p key={s.id}>{s.text}</p>
+      ))}
+    </div>
   );
 }
 

@@ -5,9 +5,10 @@
 // coverage (not media), unless the creator switched the project to "this device only". Video never leaves the device; audio snippets only on "Share proof".
 
 import { useCallback, useEffect, useState } from "react";
-import type { Project } from "../types";
 import { DEMO_BEATS, DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
 import { CHAI_BRIEF, CHAI_ITEMS, CHAI_PREP, CHAI_SCRIPT } from "../chai";
+import { MONEY_BRIEF, MONEY_ITEMS, MONEY_PREP, MONEY_PRESHOT, MONEY_SCRIPT, MONEY_TITLE, type PreShotTake } from "../money";
+import type { Coverage, Project, Take, TranscriptSegment } from "../types";
 import { parseScript } from "../script/parse";
 
 const INDEX = "sr:projects";
@@ -282,6 +283,73 @@ export function newChaiProject(): Project {
     isDemo: true,
     confirmed: true,
   });
+}
+
+/**
+ * A pre-shot take for the /try demo: the creator's words as transcript segments (estimated timings), and each
+ * covered point with its exact quote. Marked `preShot` (no recording on this device), already final-checked.
+ */
+function preShotTake(projectId: string, partId: string, idx: number, t: PreShotTake, startedAt: Date, targetSec = 60): Take {
+  // The lines are an excerpt of a long-form part: spread them across a take as long as the part's target (a
+  // first take that forgot a point runs a little short), so durations look like the real video.
+  const at = Math.round((targetSec + (t.keep ? 4 : -9)) * 1000);
+  const slot = at / t.lines.length;
+  const segments: TranscriptSegment[] = t.lines.map((text, k) => {
+    const start = Math.round(k * slot + 800);
+    return { id: `pre-${partId}-${idx}-${k}`, text, startMs: start, endMs: Math.min(at, start + text.split(/\s+/).length * 380 + 300), isFinal: true };
+  });
+  const coverage: Coverage = {};
+  for (const [itemId, quote] of Object.entries(t.quotes)) {
+    const seg = segments.find((s) => s.text.includes(quote));
+    coverage[itemId] = { itemId, status: "said", evidenceQuote: quote, startMs: seg?.startMs, endMs: seg?.endMs, confidence: "high", source: "live_judge" };
+  }
+  return {
+    id: uuid(),
+    projectId,
+    idx,
+    partId,
+    startedAt: startedAt.toISOString(),
+    endedAt: new Date(startedAt.getTime() + at).toISOString(),
+    durationMs: at,
+    segments,
+    coverage,
+    hasVideo: false,
+    hasAudio: false,
+    finalPassDone: true,
+    keep: t.keep,
+    preShot: true,
+  };
+}
+
+/**
+ * The judge's own shoot (/try): "5 money mistakes I made in my 20s" × Paisaurus (made up), a ~12-minute
+ * long-form video in 7 parts. Five parts come already shot (MONEY_PRESHOT); the judge shoots MONEY_SHOOT.
+ */
+export function newMoneyProject(): Project {
+  const parsed = parseScript(MONEY_SCRIPT);
+  const brandSeg = parsed.segments.find((s) => s.isIntegration) ?? parsed.segments[0];
+  const p = newProject({
+    title: MONEY_TITLE,
+    mode: "script",
+    script: { rawText: MONEY_SCRIPT, source: "paste" },
+    brief: { rawText: MONEY_BRIEF, source: "paste" },
+    beats: parsed.segments.map((b) => ({ ...b, ...MONEY_PREP.parts[b.id] })),
+    items: [
+      ...parsed.pointers.map((i) => (MONEY_PREP.cues[i.id] ? { ...i, short: MONEY_PREP.cues[i.id] } : i)),
+      ...MONEY_ITEMS.map((i) => ({ ...i, segmentId: i.nonSpoken || i.matchMode === "forbidden" ? undefined : brandSeg.id })),
+    ],
+    isDemo: true,
+    confirmed: true,
+  });
+  // pre-shot takes are dated earlier today, a few minutes apart, in part order
+  let clock = Date.now() - 60 * 60_000;
+  for (const b of p.beats) {
+    (MONEY_PRESHOT[b.id] ?? []).forEach((t, k) => {
+      p.takes.push(preShotTake(p.id, b.id, k + 1, t, new Date(clock), b.targetSec));
+      clock += ((b.targetSec ?? 60) + 120) * 1000;
+    });
+  }
+  return p;
 }
 
 /** React hook: live project state backed by localStorage. */

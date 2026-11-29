@@ -140,6 +140,8 @@ export type Take = {
   partId?: string;
   /** The take the creator keeps for its part (one per part). */
   keep?: boolean;
+  /** Written for the /try demo, not recorded on this device: the parts the judge doesn't shoot (lib/money.ts). */
+  preShot?: boolean;
 };
 
 export type Project = {
