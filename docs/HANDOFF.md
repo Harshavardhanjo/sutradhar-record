@@ -112,7 +112,7 @@ npm run lint
 - **`neubrutal`** = current work, 6 commits ahead of `main`: the restyle, the chai demo and `/try`, the report, the before-take brief, faster AI ticks, and the font. It isn't live yet.
 - **Your work:** branch off `neubrutal` (e.g. `yourname/feature`), push, and open a PR into `neubrutal`. Keep PRs small and focused. The owner's Claude may be working on `neubrutal` at the same time, so pull often and say in the PR which files you touched.
 - **Deploys:** Vercel is **not** connected to GitHub. Pushing deploys nothing. The owner deploys from their machine with the Vercel CLI: first a preview, then production only when the owner says "Promote to live" (fast-forward `main`, push, `vercel deploy --prod`). The free plan allows 100 deploys a day, and we hit that on 28 Nov.
-- **To let someone try your local build**, start a Cloudflare quick tunnel: `cloudflared tunnel --url http://localhost:3110`. `next.config.ts` already allows `*.trycloudflare.com` in dev. The tunnel exposes API routes that spend the server keys, so share the link narrowly and close it afterwards.
+- **To let someone try your local build** (a friend, a phone, a judge), use a Cloudflare quick tunnel. See §4a.
 
 **Rules from `CLAUDE.md` that bind every change:**
 - Never falsely tick.
@@ -130,6 +130,49 @@ npm run lint
 **Content rules:**
 - No real brands as sponsors.
 - A real creator's video only if it's CC BY: YouTube embed, credit, "Not affiliated with or endorsed by the creator".
+
+## 4a. Cloudflare tunnel: share your local build with a public HTTPS link
+
+A Cloudflare *quick tunnel* gives your local dev server (`localhost:3110`) a random public HTTPS address like `https://some-random-words.trycloudflare.com`.
+- It needs no Cloudflare account, no login and no DNS.
+- It's how we test on a real phone, or let a friend try a build before it's deployed.
+- HTTPS matters: browsers only allow the mic and camera on HTTPS or on localhost. A phone on your Wi-Fi opening `http://<your-ip>:3110` gets no mic, but the tunnel link works.
+
+**1. Install `cloudflared` once:**
+
+| OS | Command |
+|---|---|
+| Windows | `winget install --id Cloudflare.cloudflared` (then open a new terminal; the exe lands in `C:\Program Files (x86)\cloudflared\`) |
+| macOS | `brew install cloudflared` |
+| Linux | Use the package from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ |
+
+Check it with `cloudflared --version`.
+
+**2. Start the dev server, then the tunnel** (two terminals):
+
+```bash
+npm run dev                                                  # terminal 1: http://localhost:3110
+cloudflared tunnel --no-autoupdate --url http://localhost:3110   # terminal 2
+```
+
+After a few seconds, terminal 2 prints a box with the `https://….trycloudflare.com` URL. Open it once yourself before you send it.
+
+On Windows, if `cloudflared` isn't on PATH yet, use the full path: `"C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --no-autoupdate --url http://localhost:3110`.
+
+To run it in the background and pick up the URL from a log:
+
+```bash
+cloudflared tunnel --no-autoupdate --url http://localhost:3110 > cf.log 2>&1 &
+grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log
+```
+
+**3. Things that bite:**
+- **Buttons do nothing / the page never hydrates over the tunnel.** Next.js dev blocks scripts and HMR requested from another host unless that host is in `allowedDevOrigins`. `next.config.ts` already has `allowedDevOrigins: ["*.trycloudflare.com"]`. If you ever change that file, restart `npm run dev`; it doesn't hot-reload.
+- **The URL changes every time** you restart `cloudflared`. Send the new one. Restarting the dev server alone keeps the tunnel and URL alive, though anyone mid-take loses their session, so check nobody is recording first (`npx tsx scripts/recent-takes.ts 1`).
+- **It's your dev server.** It's slower than production on first load of each page (Turbopack compiles on demand), and every code change hot-reloads for the visitor too.
+- **It spends real money.** The tunnel exposes `/api/judge`, `/api/stt-token` and the rest, which use the server keys in your `.env.local` (Anthropic, Deepgram, Supabase). Share the link only with people you trust, and stop the tunnel (Ctrl+C, or kill the `cloudflared` process) when you're done. Never post it publicly.
+- **Quick tunnels are for testing only.** Cloudflare offers no uptime guarantee for them. The judge-facing link is always the Vercel site, never a tunnel.
+- Takes recorded through the tunnel sync to the same Supabase as the live site, so they show up in `scripts/recent-takes.ts`. That's how we read real-session tick latency.
 
 ## 5. Where things stand (29 Nov 2026)
 
