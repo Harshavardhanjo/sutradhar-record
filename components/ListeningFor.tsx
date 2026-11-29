@@ -45,7 +45,7 @@ export function ListeningFor({
           <p className="text-zinc-500">{forbidden ? "OnCue warns if it hears" : semantic ? "Also counts (the AI judges the meaning)" : "OnCue listens for"}</p>
           <ul className="flex flex-wrap gap-1.5" aria-label={forbidden ? "Trigger phrases" : "Ways OnCue listens for this line"}>
             {active.map((f) => (
-              <li key={f} className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-sm text-zinc-200">
+              <li key={f} className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-sm text-zinc-100">
                 {f}
                 {removable.has(f) && (
                   <button aria-label={`Stop listening for ${f}`} className="text-zinc-500 hover:text-zinc-200" onClick={() => remove(f)}>
@@ -74,7 +74,7 @@ export function ListeningFor({
               }}
               onKeyDown={(e) => e.key === "Enter" && add()}
               placeholder={item.matchMode === "exact" ? `How you say ${item.textRequired}` : "How you say it"}
-              className="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2 text-sm"
+              className="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-100"
             />
             <Button variant="secondary" className="min-h-10 px-3" onClick={add} disabled={!form.trim()}>
               Add
