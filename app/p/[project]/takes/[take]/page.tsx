@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Disclaimer, ErrorBox, KIND_LABEL, Spinner, StatusIcon } from "@/components/ui";
 import { Timeline } from "@/components/Timeline";
+import { EditorMarkerButtons, KeepTakeControl } from "@/components/PartTakeExport";
 import { ISaidIt } from "@/components/ISaidIt";
 import { audioKey, deleteMedia, deleteTakeOnServer, getMedia, useLocalOnly, useProject, useSaveError, videoKey, writeHeaders } from "@/lib/store/local";
 import { combinedCoverage, pickupsOf } from "@/lib/report";
@@ -11,6 +12,7 @@ import { cutList, decodeBlob, download, itemsForSnippets, markersCsv, wavSnippet
 import { fmtMs, segmentText } from "@/lib/match/transcript";
 import { missingAtStop } from "@/lib/match/engine";
 import { wsNorm } from "@/lib/match/normalize";
+import { keepTake } from "@/lib/takes";
 import type { Coverage, Take } from "@/lib/types";
 
 export default function TakePage() {
@@ -147,6 +149,7 @@ export default function TakePage() {
           {mainTakes.map((t) => (
             <Link key={t.id} href={`/p/${id}/takes/${t.id}`} className={`rounded-full px-3 py-1 ${t.id === main.id ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800 text-zinc-300"}`}>
               Take {t.idx}
+              {t.keep ? " ✓" : ""}
             </Link>
           ))}
         </div>
@@ -165,6 +168,8 @@ export default function TakePage() {
           <span className="text-sm font-semibold text-red-400">{missing.length} not said</span>
         )}
       </div>
+      {/* keep this take for its part (N4): written with the take, like the record screen's "Keep this take anyway" */}
+      <KeepTakeControl project={fullProject ?? project} take={main} onKeep={() => update((p) => keepTake(p, main.id))} />
       {main.markedDoneAnyway && missing.length > 0 && <p className="text-xs text-amber-300">Marked done anyway by you.</p>}
 
       {saveError && <ErrorBox>{saveError}</ErrorBox>}
@@ -252,6 +257,8 @@ export default function TakePage() {
           Share proof with the brand
         </Button>
       </div>
+
+      {main.partId && <EditorMarkerButtons project={fullProject ?? project} fallback={main} />}
 
       {askShare && (
         <Card className="space-y-3">

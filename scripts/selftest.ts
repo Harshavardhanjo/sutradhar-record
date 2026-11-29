@@ -16,6 +16,9 @@ import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
 import { newChaiProject } from "../lib/store/local";
+// N4/N5 unit tests (golden strings, nudge timing): they assert and print one ok line each.
+import "../lib/editorExport.test";
+import "../lib/offscript.test";
 import { parseProject } from "../lib/store/schema";
 import { GLOW_ITEMS } from "../lib/glow";
 import { defaultLang, projectLang, sttHint, type MatchLang } from "../lib/match/lang";
