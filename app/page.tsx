@@ -11,7 +11,7 @@ import { browserDefaultLang } from "@/lib/match/lang";
 import { BRAND } from "@/lib/samples/brand";
 import type { Project } from "@/lib/types";
 
-const TICKER = ["Plan your parts", "Check your shot", "Shoot one part at a time", "Ticks as you talk", "Brand lines, exactly", "A verdict after every take", "No more reshoots"];
+const TICKER = ["India runs on voice", "Plan your parts", "Check your shot", "Shoot one part at a time", "Ticks as you talk", "Brand lines, exactly", "A verdict after every take", "No more reshoots"];
 
 const PROBLEMS = [
   { n: "01", t: "You forget a point", b: "Mid-take you drift, skip the line you planned, and only notice in the edit.", bg: "bg-[var(--color-pop)]" },
@@ -43,8 +43,11 @@ export default function Home() {
   return (
     <main className="min-h-dvh overflow-x-hidden">
       <div className="mx-auto max-w-[1280px] px-5 pt-4 safe-top lg:px-10">
-        <nav className="flex items-center justify-between py-2">
-          <Logo />
+        <nav className="flex items-center justify-between gap-3 py-2">
+          <span className="flex items-center gap-3">
+            <Logo />
+            <span className="sticker -rotate-2 hidden bg-[var(--color-pop)] text-sm text-zinc-100 sm:inline-flex">India Runs on Voice</span>
+          </span>
           <div className="flex items-center gap-2 text-sm">
             <Link href="/test" className="hidden min-h-11 items-center rounded-xl px-3 font-semibold text-zinc-400 hover:text-zinc-100 sm:flex">
               Mic check
@@ -58,8 +61,12 @@ export default function Home() {
         {/* hero */}
         <section className="grid items-center gap-12 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14 lg:py-16">
           <div>
-            <span className="sticker -rotate-3 bg-zinc-100 text-sm text-zinc-950">
-              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden /> A teleprompter that listens
+            <span className="flex flex-wrap items-center gap-3">
+              <span className="sticker -rotate-3 bg-zinc-100 text-sm text-zinc-950">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden /> A teleprompter that listens
+              </span>
+              {/* on phones the header has no room for it */}
+              <span className="sticker rotate-2 bg-[var(--color-pop)] text-sm text-zinc-100 sm:hidden">India Runs on Voice</span>
             </span>
             <h1 className="font-display mt-6 text-[2.25rem] font-extrabold leading-[1.05] text-balance sm:text-[3.4rem] lg:text-[min(calc(5.6vw-8px),4rem)]">
               <span className="block">Shoot your script.</span>
@@ -84,7 +91,7 @@ export default function Home() {
                 <IconCheck className="h-3.5 w-3.5" /> No sign-up
               </span>
               <span className="sticker -rotate-1 bg-sky-400 text-zinc-100">Runs in your browser</span>
-              <span className="sticker rotate-1 bg-amber-400 text-zinc-100">English + Tanglish</span>
+              <span className="sticker rotate-1 bg-amber-400 text-zinc-100">English · Tanglish · Hinglish</span>
             </div>
             <p className="mt-6 text-sm text-zinc-500">
               Got your own plan?{" "}
@@ -188,7 +195,12 @@ export default function Home() {
         )}
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-zinc-100 py-6 text-sm font-semibold text-zinc-500">
-          <span>OnCue · works best on a laptop with your camera plugged in; phones work too.</span>
+          <span className="flex flex-col gap-1">
+            <span>OnCue · works best on a laptop with your camera plugged in; phones work too.</span>
+            <span>
+              Made for <b className="text-zinc-100">India Runs on Voice</b>, the Scaler × Wispr Flow hackathon: a voice-first tool for India&apos;s creators.
+            </span>
+          </span>
           <span className="max-w-xl">
             Your video stays on your device. Your voice goes to a speech-to-text service (Deepgram) to be transcribed. Your brief, script and transcripts
             are saved on our server and checked by AI (Anthropic&apos;s Claude), unless you keep a project on this device only (on its Checklist page).
