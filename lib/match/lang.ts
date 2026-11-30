@@ -61,7 +61,7 @@ const PRICE_TA = ["vilai"];
 const PRICE_HI = ["keemat", "kimat", "daam", "dam"];
 
 /** Spoken symbols and currency words → the token the matcher uses. */
-const SYM_EN: Record<string, string> = { dot: ".", daat: ".", slash: "/", forwardslash: "/", rs: "rupees", rupee: "rupees", percentage: "percent", parsent: "percent" };
+const SYM_EN: Record<string, string> = { dot: ".", daat: ".", slash: "/", forwardslash: "/", hyphen: "dash", haifan: "dash", rs: "rupees", rupee: "rupees", percentage: "percent", parsent: "percent" };
 const SYM_TA: Record<string, string> = { rooba: "rupees", ruba: "rupees", rubai: "rupees", roobai: "rupees" };
 const SYM_HI: Record<string, string> = { rupaye: "rupees", rupay: "rupees", rupiya: "rupees", rupaiya: "rupees", rupaiye: "rupees", pratishat: "percent" };
 

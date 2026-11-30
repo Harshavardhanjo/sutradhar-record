@@ -63,7 +63,7 @@ export function scriptCoverage(p: ScriptPointer, toks: string[], fromToken = 0):
 }
 
 export type JudgeRequest = {
-  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean }[];
+  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean; topic?: string }[];
   beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
@@ -98,6 +98,8 @@ export class CoverageEngine {
   /** The AI's pick for the point to make next (any order): an open item of the part, or null. */
   suggestedNext: string | null = null;
   private nextSeq = 0;
+  /** A different pick seen once: it replaces the shown one only if the next check picks it again (no flicker). */
+  private pendingPick: string | null = null;
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
   /** Sum of the judge calls' tokens and estimated $ this take (N6, /ops). */
@@ -424,7 +426,7 @@ export class CoverageEngine {
     // judge the finished words plus the in-progress words (quotes may come from either)
     const transcript = partial.length ? `${finalText} ${partial.join(" ")}`.trim() : finalText;
     const req: JudgeRequest = {
-      items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, own: isScriptPointer(i) })),
+      items: open.map((i) => ({ id: i.id, kind: i.kind, textRequired: i.textRequired, matchMode: i.matchMode, own: isScriptPointer(i), topic: isScriptPointer(i) ? i.short : undefined })),
       beats: this.beats.map((b) => ({ id: b.id, title: b.title, cue: b.cue, text: b.text?.slice(0, 300) })),
       newText: [...newWords.map((w) => w.w), ...partial].join(" "),
       context: ctxWords.map((w) => w.w).join(" "),
@@ -508,8 +510,16 @@ export class CoverageEngine {
     // the AI's pick for what to say next; an older check that finished late doesn't override a newer pick
     if (res.nextItemId !== undefined && seq >= this.nextSeq) {
       if (seq !== Infinity) this.nextSeq = seq;
-      const pick = res.nextItemId ? this.items.find((i) => i.id === res.nextItemId) : undefined;
-      this.suggestedNext = pick && pick.matchMode !== "forbidden" && this.coverage[pick.id]?.status !== "said" ? pick.id : null;
+      const item = res.nextItemId ? this.items.find((i) => i.id === res.nextItemId) : undefined;
+      const pick = item && item.matchMode !== "forbidden" && this.coverage[item.id]?.status !== "said" ? item.id : null;
+      const shown = this.suggestedNext && this.coverage[this.suggestedNext]?.status !== "said" ? this.suggestedNext : null;
+      // Stable on screen: a new pick must come back on two checks in a row before it replaces what's shown,
+      // and "no pick" keeps the current one. One stray answer never reshuffles the topics.
+      if (!pick || pick === shown) this.pendingPick = null;
+      else if (pick === this.pendingPick) {
+        this.suggestedNext = pick;
+        this.pendingPick = null;
+      } else this.pendingPick = pick;
     }
     // an older check that finished late doesn't move the beat back
     if (res.currentBeatId && this.beats.some((b) => b.id === res.currentBeatId) && seq >= this.beatSeq) {

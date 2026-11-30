@@ -78,10 +78,10 @@ Click **Retake**.
 
 Celebrate when it ticks → Space → all 3 said → **Next**.
 
-## Part 5: Close (~20 s)
-Topics: *Slips caught early · Privacy · India Runs on Voice*
+## Part 5: Close (~30 s)
+Topics: *Slips caught early · A 2-day MVP · Where it goes next · India Runs on Voice*
 
-> "So every slip gets caught before you pack up, not in the edit. Your video never leaves your device. OnCue, made for India Runs on Voice. And this whole pitch? One OnCue shoot. No edits… okay, two retakes. It caught me both times."
+> "So every slip gets caught before you pack up, not in the edit. Now, honestly: this is an MVP I built in two days, so it can still make mistakes. But if we build this together over the long run, it becomes a proper product, for every creator, in every Indian language. OnCue, made for India Runs on Voice. And this whole pitch? One OnCue shoot. No edits… okay, two retakes. It caught me both times."
 
 Space → **See how your shoot went**.
 

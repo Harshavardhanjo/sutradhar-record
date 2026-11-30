@@ -30,7 +30,8 @@ The brand's must-says go here.
 
 ## Close
 - Every slip is caught before you pack up
-- Your video stays on your device
+- This is an MVP built in two days, so it can make mistakes
+- With more time, it becomes a proper product
 - Made for India Runs on Voice`;
 
 export const PITCH_BRIEF = `BRAND BRIEF — OnCue (the product itself) · closing call to action · 20–30 sec
@@ -56,7 +57,13 @@ export const PITCH_ITEMS: MustSayItem[] = [
     kind: "url",
     textRequired: LIVE_LINK,
     matchMode: "exact",
-    spokenForms: ["oncue app dot vercel dot app", "on cue app dot vercel dot app", "oncue dash app dot vercel dot app", "on queue app dot vercel dot app"],
+    spokenForms: [
+      "oncue app dot vercel dot app",
+      "on cue app dot vercel dot app",
+      "oncue dash app dot vercel dot app",
+      "on queue app dot vercel dot app",
+      "on queue dash app dot vercel dot app",
+    ],
     aliases: [],
     required: true,
     sourceQuote: LIVE_LINK,
@@ -81,7 +88,7 @@ export const PITCH_PREP: { parts: Record<string, { targetSec: number }>; cues: R
     s2: { targetSec: 25 },
     s3: { targetSec: 30 },
     s4: { targetSec: 20 },
-    s5: { targetSec: 20 },
+    s5: { targetSec: 30 },
   },
   // Topic labels (what to cover next), never lines to read out.
   cues: {
@@ -97,7 +104,8 @@ export const PITCH_PREP: { parts: Record<string, { targetSec: number }>; cues: R
     "s3-p3": "Live ticking",
     "s3-p4": "Indian languages",
     "s5-p1": "Slips caught early",
-    "s5-p2": "Privacy",
-    "s5-p3": "India Runs on Voice",
+    "s5-p2": "A 2-day MVP",
+    "s5-p3": "Where it goes next",
+    "s5-p4": "India Runs on Voice",
   },
 };

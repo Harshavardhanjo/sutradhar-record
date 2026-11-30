@@ -533,3 +533,17 @@ What changed:
 - **The AI picks the topic to cover next** (`nextItemId` in the judge answer): the open point the creator's latest speech leads into. The prompter shows it under "cover next", with the other open topics as "also left"; the corner checklist puts it on top with an arrow. Before the first check, or when the pick is already ✓, plan order is the fallback.
 - **Cues are topic labels.** The prep prompt now asks for a 1–4 word topic ("Indian languages"), never words to say. The /pitch and /try demo cues were rewritten the same way.
 - **Laptops and desktops get 1080p by default** (no touch screen → ideal 1920×1080); phones and tablets stay at 720p. 1080p takes are saved at 4 Mbps instead of 1.5.
+
+## 30 Nov 2026: topics judged by topic, a steady "cover next", spoken "hyphen"; the demo's close drops privacy for an honest MVP line
+From the owner's demo shoot (project db3c50dc, 7 takes):
+- **"Indian languages" never ticked live.** Said: "works in all Indian languages, Hindi, Tamil". The AI judged it against the plan's wording ("English, Tanglish and Hinglish") with the every-part rule, so it stayed open until the final pass.
+- **"Points, not scripts" only ticked when the cue was read out.** The explanation ("not gonna give you the entire script… small points") was missed.
+- **The link was missed entirely:** "on queue hyphen app dot vercel.app".
+- **The topics reshuffled a lot**, because each AI check (every 1–2 s) could pick a different next topic, and the chips re-sorted as topics were covered.
+
+Changes:
+- **Own points are judged as topics.** The AI gets the topic label with the plan's wording, and is told a YOUR SCRIPT topic is covered once the creator clearly talked about it and made its main idea: the plan's details, examples or lists aren't required. The every-part rule now applies to BRAND items only (live and final pass). Replayed on the owner's real lines, both now tick live; a line that only mentions English in passing still doesn't.
+- **A steady "cover next".** A new pick replaces the shown topic only if two checks in a row agree; "no pick" or a stray pick keeps it. The AI is told to follow the plan order unless the speech has clearly moved into another topic. The chips stay in plan order and only tick; they never move.
+- **"hyphen" is spoken "-"** (`SYM_EN`: hyphen/haifan → dash), and /pitch's link also accepts "on queue dash app dot vercel dot app". The planned "apps" slip still shows "?".
+- **The demo's close** (owner): the privacy point is dropped ("it's not a real product yet") and two honest points are added: "This is an MVP built in two days, so it can make mistakes" and "With more time, it becomes a proper product".
+- **Eval note:** the first eval run after this change passed every false-tick target (0 false ✓) but failed one forbidden check: clip 24, "ChaiGPT is **not** better than coffee", came back ⚠ once. That path is untouched by this change (it passed in the run before), and a direct repro on the live judge and final pass got it right 3 out of 3 ("negates the forbidden claim"). Treated as one-off model noise; deployed, with a full eval rerun afterwards.

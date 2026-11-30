@@ -286,9 +286,9 @@ export function PartPrompter(props: PartHudProps) {
   const f = target ? Math.min(1, elapsedMs / target) : 0;
   const over = target > 0 && elapsedMs > target;
   const covered = own.length - left.length;
-  // the other topics as chips: still open first (in the order they're suggested), then the covered ones
+  // the other topics as chips, always in plan order: a chip never moves, it only ticks when covered
   const isDone = (id: string) => coverage[id]?.status === "said";
-  const chips = live ? [...left.filter((i) => i !== say), ...own.filter((i) => isDone(i.id) || !i.required)] : [];
+  const chips = live ? own.filter((i) => i !== say) : [];
   const sz = inFrame
     ? {
         box: "w-[64cqw] rounded-[1.4cqw] px-[2cqw] pt-[1cqw] pb-[1.3cqw]",

@@ -114,6 +114,7 @@ eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
     return e.coverage["url"]?.status ?? "missing";
   };
   eq(link("try it at oncue app dot vercel dot app"), "said", "pitch: the live link said in words ✓");
+  eq(link("you can find this product on on queue hyphen app dot vercel.app. So that is where"), "said", "pitch: 'hyphen' and 'on queue' (owner's real take) ✓");
   eq(link("try it at oncue apps dot vercel dot app"), "maybe", "pitch: one wrong letter in the link → ?");
 }
 
@@ -739,7 +740,13 @@ eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items:
   e.addFinal({ id: "a", text: said, startMs: 0, endMs: 4000, isFinal: true });
   e.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned just slips away", confidence: "high" }], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, e.text);
   eq(e.coverage["s2-p2"]?.status, "said", "context: own point made in context (no shared word) + sure AI → ✓");
-  eq(e.suggestedNext, "s2-p3", "context: AI's next-topic pick is kept");
+  eq(e.suggestedNext, null, "steady: one pick alone doesn't change the topic on screen");
+  e.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, e.text);
+  eq(e.suggestedNext, "s2-p3", "steady: the same pick on two checks in a row is shown");
+  e.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "b1" }, e.text);
+  eq(e.suggestedNext, "s2-p3", "steady: one stray different pick doesn't reshuffle");
+  e.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: null }, e.text);
+  eq(e.suggestedNext, "s2-p3", "steady: 'no pick' keeps the shown topic");
   const m = new CoverageEngine({ items: [own] });
   m.addFinal({ id: "a", text: said, startMs: 0, endMs: 4000, isFinal: true });
   m.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned just slips away", confidence: "medium" }], forbiddenHits: [], currentBeatId: null }, m.text);
@@ -757,11 +764,12 @@ eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items:
   neg.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned does not slip away", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, neg.text);
   eq(neg.coverage["s2-p2"]?.status === "said", false, "context: a negated in-context quote never ticks");
   e.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p2" }, e.text);
-  eq(e.suggestedNext, null, "context: a pick that is already ✓ is dropped");
+  eq(e.suggestedNext, "s2-p3", "context: a pick that is already ✓ is ignored");
   const all = new CoverageEngine({ items: [own, other] });
   const seen: (string | null)[] = [];
   all.onChange((_c, _p, next) => seen.push(next));
   all.addFinal({ id: "a", text: "so you fumble the sponsor line", startMs: 0, endMs: 2000, isFinal: true });
+  all.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, all.text);
   all.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, all.text);
   eq(seen[seen.length - 1], "s2-p3", "context: the next-topic pick reaches the screen");
 }

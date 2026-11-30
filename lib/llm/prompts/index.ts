@@ -71,23 +71,23 @@ Rules:
 - Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language).
 - Points come in ANY order, and a point is often made over several sentences or by referring back ("that's exactly why…", "this one feature…"). Read the context and the new speech together, as one stretch of talk, and judge what the creator means in context, not word by word.
 - Judge meaning, not wording: Tamil or Tanglish words and English synonyms count exactly like the English words in the item. Do not downgrade because a specific English word was not used. Paraphrase is fine; partial coverage is not "high".
-- For a talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
+- For a BRAND talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
 - evidenceQuote MUST be copied exactly from the transcript text (an exact substring, same spelling, no fixes). Keep it to the shortest span that proves coverage, at least two words, and never crop off a nearby "not"/"no"/"illa"/"nahi": a denied claim is not covered. If you cannot quote it exactly, do not report it.
 - "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
 - forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee illa" / "no guarantee" is not a hit).
 - currentBeatId: which planned beat the latest speech belongs to, or null if none fits.
-- nextItemId: of the items still uncovered after this check (never FORBIDDEN ones, never ones you just marked "high"), the one the creator would most naturally make next, given where their latest speech is heading. Prefer the point their last sentence leads into; otherwise the one that follows best. null if none are left.
-- YOUR SCRIPT items are the creator's own planned points, a reminder rather than a contract. Mark them "high" when the main idea was clearly said, even if worded differently, partly misheard by speech recognition (e.g. "summon" for "summer"), spread over two sentences, or missing a minor detail (e.g. "in the comments"). Use "medium" only if the main idea itself is unclear.
+- nextItemId: of the items still uncovered after this check (never FORBIDDEN ones, never ones you just marked "high"), the one to cover next. Follow the order the items are listed in, unless the latest speech has clearly started moving into a different uncovered topic: then pick that one. Don't jump around. null if none are left.
+- YOUR SCRIPT items are TOPICS in the creator's own plan (a topic label plus the plan's wording), a reminder rather than a contract. Mark one "high" as soon as the creator has clearly talked about that topic and made its main idea, in any words. The details, examples or lists in the plan's wording are NOT required: plan "It works in English, Tanglish and Hinglish" (topic "Indian languages") is high for "it works in Indian languages like Hindi and Tamil"; plan "Talking points, not a script to read" is high for "it doesn't give you the whole script, just small points". Speech-recognition mishearings (e.g. "summon" for "summer") and a point spread over several sentences are fine. Use "medium" only if it's unclear the creator was on that topic at all.
 - BRAND items are what a sponsor paid for: be strict. A false "covered" is far worse than a miss.
 ${DATA_RULE}`;
 
 export const judgeUser = (r: {
-  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean }[];
+  items: { id: string; kind: string; textRequired: string; matchMode: string; own?: boolean; topic?: string }[];
   beats: { id: string; title: string; cue: string; text?: string }[];
   newText: string;
   context: string;
 }) =>
-  `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${esc(i.textRequired)}`).join("\n")}
+  `Items to check (still uncovered):\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${topicOf(i)}${esc(i.textRequired)}`).join("\n")}
 
 Planned beats / script segments:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${esc(b.title)}: ${esc(b.cue)}${b.text ? ` — script: "${esc(b.text.replace(/\s+/g, " ").slice(0, 240))}"` : ""}`).join("\n") : "(none)"}
 
@@ -119,14 +119,17 @@ For each item given, decide:
 - "missing": not said. evidenceQuote null.
 - "forbidden": only for FORBIDDEN items that were actually asserted. Exact evidenceQuote.
   For FORBIDDEN items that were not said, use "missing".
-YOUR SCRIPT items are the creator's own planned points: "said" when the main idea was clearly made, even with different wording, speech-recognition mishearings, or a missing minor detail. Never downgrade a YOUR SCRIPT item that the live state already has as "said" unless it clearly wasn't said. BRAND items: be strict.
+YOUR SCRIPT items are topics in the creator's own plan: "said" when the creator clearly talked about the topic and made its main idea, in any words, even with speech-recognition mishearings; the details, examples or lists in the plan's wording are not required (plan "works in English, Tanglish and Hinglish" is said for "works in Indian languages like Hindi and Tamil"). "All parts needed" applies to BRAND items only. Never downgrade a YOUR SCRIPT item that the live state already has as "said" unless it clearly wasn't said. BRAND items: be strict.
 Every evidenceQuote MUST be copied character-for-character from the transcript. Never fix spelling. If unsure about a BRAND item, prefer "maybe" over "said".
 
 brandSegment: the stretch of the transcript that is the brand integration (from where the sponsor is first brought up to where the brand talk ends). Give startQuote = the first 3–8 words of that stretch and endQuote = the last 3–8 words, both exact substrings. null if there is no brand talk.
 ${DATA_RULE}`;
 
-export const finalUser = (r: { items: { id: string; kind: string; textRequired: string; matchMode: string; live?: string; own?: boolean }[]; transcript: string }) =>
-  `Checklist:\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${esc(i.textRequired)}${i.live ? ` (live state: ${i.live})` : ""}`).join("\n")}
+/** A YOUR SCRIPT item's topic label, shown before the plan's wording: `topic "Indian languages": `. */
+const topicOf = (i: { own?: boolean; topic?: string }) => (i.own && i.topic ? `topic "${esc(i.topic)}": ` : "");
+
+export const finalUser = (r: { items: { id: string; kind: string; textRequired: string; matchMode: string; live?: string; own?: boolean; topic?: string }[]; transcript: string }) =>
+  `Checklist:\n${r.items.map((i) => `- id=${i.id} [${i.matchMode === "forbidden" ? "FORBIDDEN" : i.own ? "YOUR SCRIPT" : `BRAND ${i.kind}`}] ${topicOf(i)}${esc(i.textRequired)}${i.live ? ` (live state: ${i.live})` : ""}`).join("\n")}
 
 Transcript:\n<transcript>${esc(r.transcript)}</transcript>`;
 

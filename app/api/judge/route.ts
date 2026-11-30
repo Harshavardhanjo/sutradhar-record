@@ -8,7 +8,7 @@ export const maxDuration = 15;
 // Cost review F2: a real call is ≈ 3–5 KB (estimated); this used to accept 300k characters per call.
 const JudgeIn = z.object({
   items: z
-    .array(z.object({ id: str(80), kind: str(40), textRequired: clip(LIMITS.itemTextChars), matchMode: str(20), own: z.boolean().optional() }))
+    .array(z.object({ id: str(80), kind: str(40), textRequired: clip(LIMITS.itemTextChars), matchMode: str(20), own: z.boolean().optional(), topic: clip(160).optional() }))
     .max(LIMITS.maxItems),
   beats: z.array(z.object({ id: str(80), title: clip(160), cue: clip(400), text: clip(400).optional() })).max(LIMITS.maxBeats),
   newText: tail(1200), // speech since the last check; normally a sentence or two
