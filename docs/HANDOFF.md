@@ -39,7 +39,9 @@ npm run dev                   # http://localhost:3110
 | `ANTHROPIC_API_KEY` | Brief parsing, prep (cues/openers), live judge, final pass |
 | `STT_PROVIDER` (`deepgram`) + `DEEPGRAM_API_KEY` | Streaming speech-to-text. The browser gets a short-lived token from `/api/stt-token`. |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Synced projects and takes, share pages, proof audio snippets |
-| `SUPABASE_DB_URL` | Only for `npm run db:migrate` (schema is already applied; don't re-run casually) |
+| `SUPABASE_DB_URL` | Only for `npm run db:migrate` (migrations 0001–0003 are applied to the live database as of 30 Nov; don't re-run casually) |
+| `OPS_SECRET` | The key for `/ops?key=…` (tick speed and cost per take). Set on Vercel production; unset or under 16 characters → `/ops` is a 404 |
+| `LOG_IP_SALT` | Salt for the hashed IPs in the per-call logs. Set on Vercel production |
 | `SUPABASE_JWKS_URL`, `VERCEL_OIDC_TOKEN` | May be in the file; the code doesn't use them |
 
 Optional ones are documented in `.env.example`: ElevenLabs, a faster judge via Cerebras/Groq, and `LLM_LOG`.
