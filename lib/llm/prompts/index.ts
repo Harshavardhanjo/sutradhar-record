@@ -118,7 +118,9 @@ For each item given, decide:
 - "maybe": probably or partly said. Give an exact evidenceQuote and a short reason ("only sugar-free mentioned, electrolytes missing").
 - "missing": not said. evidenceQuote null.
 - "forbidden": only for FORBIDDEN items that were actually asserted. Exact evidenceQuote.
-  For FORBIDDEN items that were not said, use "missing".
+  For FORBIDDEN items that were not said, use "missing". A denial is not an assertion: when the creator says the
+  opposite ("not better than coffee", "no guarantee", "guarantee illa"), never "forbidden"; use "maybe" with the
+  quote and a short reason, so a person can check it.
 YOUR SCRIPT items are topics in the creator's own plan: "said" when the creator clearly talked about the topic and made its main idea, in any words, even with speech-recognition mishearings; the details, examples or lists in the plan's wording are not required (plan "works in English, Tanglish and Hinglish" is said for "works in Indian languages like Hindi and Tamil"). "All parts needed" applies to BRAND items only. Never downgrade a YOUR SCRIPT item that the live state already has as "said" unless it clearly wasn't said. BRAND items: be strict.
 Every evidenceQuote MUST be copied character-for-character from the transcript. Never fix spelling. If unsure about a BRAND item, prefer "maybe" over "said".
 
