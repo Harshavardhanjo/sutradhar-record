@@ -83,7 +83,7 @@ export default function PitchPage() {
               </ul>
               {b.isIntegration && (
                 <p className="px-5 pb-4 text-sm font-semibold text-zinc-500">
-                  OnCue is the brand here: its name and the link must be said exactly (&ldquo;sutradhar record dot vercel dot app&rdquo;).
+                  OnCue is the brand here: its name and the link must be said exactly (&ldquo;oncue app dot vercel dot app&rdquo;).
                 </p>
               )}
             </li>

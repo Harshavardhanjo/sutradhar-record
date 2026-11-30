@@ -7,8 +7,8 @@
 
 - **Status:** second product in the Sutradhar family. Sutradhar Director is the Round 2 hackathon submission; Record is kept live for the finale and the roadmap.
 - **Track:** Small business. Creators doing brand deals are micro-businesses.
-- **Live link:** https://sutradhar-record.vercel.app
-- **Demo video:** _not recorded yet._ The flow to film is [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md); try it yourself at [/try](https://sutradhar-record.vercel.app/try).
+- **Live link:** https://oncue-app.vercel.app
+- **Demo video:** _not recorded yet._ The flow to film is [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md); try it yourself at [/try](https://oncue-app.vercel.app/try).
 
 ## The problem
 
@@ -28,12 +28,12 @@ The creator is already talking to the camera. Typing a checklist mid-shoot is im
 
 _The current demo is the chai-machine review sponsored by the made-up ChaiGPT. Steps 1–4 below describe it; the full script is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md)._
 
-1. Open https://sutradhar-record.vercel.app/try → **Start shooting**. The chai-machine script loads, split into parts, with a ChaiGPT sponsor part (fictional brand).
+1. Open https://oncue-app.vercel.app/try → **Start shooting**. The chai-machine script loads, split into parts, with a ChaiGPT sponsor part (fictional brand).
 2. **Record →**, then allow the mic. Talk through the script in English or Tanglish. The screen follows your segment and ticks pointers.
 3. Skip the promo code. Hit stop: "Brand · NIMBU20 not said yet".
 4. **Record a pickup**, say "code nimbu irupathu" → ✓. Then open the take log and tap **Share proof**.
 
-No mic? Open [/sample](https://sutradhar-record.vercel.app/sample) (**Start the walkthrough** on the home page). It needs no mic and no API calls.
+No mic? Open [/sample](https://oncue-app.vercel.app/sample) (**Start the walkthrough** on the home page). It needs no mic and no API calls.
 
 The full judge path is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 

@@ -6,7 +6,7 @@
 import type { MustSayItem } from "./types";
 
 export const PITCH_TITLE = "OnCue: the demo video (shot in OnCue)";
-export const LIVE_LINK = "sutradhar-record.vercel.app";
+export const LIVE_LINK = "oncue-app.vercel.app";
 
 export const PITCH_SCRIPT = `## The problem
 - Creators shoot long videos part by part
@@ -54,7 +54,7 @@ export const PITCH_ITEMS: MustSayItem[] = [
     kind: "url",
     textRequired: LIVE_LINK,
     matchMode: "exact",
-    spokenForms: ["sutradhar record dot vercel dot app", "sutradhar dash record dot vercel dot app", "sutra dhar record dot vercel dot app"],
+    spokenForms: ["oncue app dot vercel dot app", "on cue app dot vercel dot app", "oncue dash app dot vercel dot app", "on queue app dot vercel dot app"],
     aliases: [],
     required: true,
     sourceQuote: LIVE_LINK,

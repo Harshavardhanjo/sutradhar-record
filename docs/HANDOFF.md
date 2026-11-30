@@ -17,7 +17,7 @@ A voice-first "record mode" for video creators who do brand deals.
 
 The core promise: **never falsely say "done."** Codes and prices must match digit for digit ("CHAI 24" never ticks CHAI42). When unsure it shows **?** and what it heard.
 
-- **Live site:** https://sutradhar-record.vercel.app (runs `main`).
+- **Live site:** https://oncue-app.vercel.app (runs `main`). The original https://sutradhar-record.vercel.app still works: both are production domains of the same Vercel project.
 - **Hackathon:** "India Runs on Voice" (Scaler × Wispr Flow). Our team's Round 2 submission is the sister project, **Sutradhar Director**. OnCue is kept live for the finale and the roadmap. The live link must keep working until 2 Dec 2026. Rules: `docs/HACKATHON.md`.
 - **Languages:** English and Tanglish (Tamil in Latin script). Tamil script is never shown.
 

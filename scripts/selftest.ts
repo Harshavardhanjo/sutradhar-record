@@ -113,8 +113,8 @@ eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
     e.addFinal({ id: "a", text, startMs: 0, endMs: 4000, isFinal: true });
     return e.coverage["url"]?.status ?? "missing";
   };
-  eq(link("try it at sutradhar record dot vercel dot app"), "said", "pitch: the live link said in words ✓");
-  eq(link("try it at sutradhar records dot vercel dot app"), "maybe", "pitch: one wrong letter in the link → ?");
+  eq(link("try it at oncue app dot vercel dot app"), "said", "pitch: the live link said in words ✓");
+  eq(link("try it at oncue apps dot vercel dot app"), "maybe", "pitch: one wrong letter in the link → ?");
 }
 
 function run(text: string) {

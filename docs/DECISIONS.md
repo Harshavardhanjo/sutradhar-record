@@ -510,3 +510,6 @@ How it works:
 - **No openers** for this demo: the judge starts each part however they like.
 - **Sim mode** (`?sim=1`) plays matching takes for parts 3 and 4.
 - **The chai demo stays** for the /sample walkthrough and the eval.
+
+## 30 Nov 2026: the live link is now https://oncue-app.vercel.app
+User: "Why is OnCue still hosted on sutradhar-record.vercel.app… it should be on OnCue." `oncue.vercel.app` and `getoncue.vercel.app` belong to someone else, so `oncue-app.vercel.app` was added as a production domain of the same Vercel project. Every production deploy updates it. `sutradhar-record.vercel.app` keeps working, so links already shared don't break (the form needs the live link to work until 2 Dec). README, DEMO_SCRIPT, HANDOFF and /pitch (whose exact brand line is the live link) now use the new name.

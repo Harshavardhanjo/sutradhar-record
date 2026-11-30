@@ -1,8 +1,8 @@
 # OnCue: demo script (about 2½ minutes)
 
-**Live link:** https://sutradhar-record.vercel.app. No login needed.
+**Live link:** https://oncue-app.vercel.app. No login needed.
 
-**Judges on their own:** send them to https://sutradhar-record.vercel.app/sample. It opens with a 2-minute "read this first" brief (the problem and how to read the walkthrough), then a hands-on walkthrough they drive with Continue, clicking what the creator would and trying the checks themselves. Sample 1 is a real creator's unedited video (CC BY), shot as three part takes with a verdict after each; sample 2 is a sponsored part with brand lines, a wrong promo code and a retake. No mic, no camera, no login.
+**Judges on their own:** send them to https://oncue-app.vercel.app/sample. It opens with a 2-minute "read this first" brief (the problem and how to read the walkthrough), then a hands-on walkthrough they drive with Continue, clicking what the creator would and trying the checks themselves. Sample 1 is a real creator's unedited video (CC BY), shot as three part takes with a verdict after each; sample 2 is a sponsored part with brand lines, a wrong promo code and a retake. No mic, no camera, no login.
 
 **Best setup:** a laptop in Chrome with a webcam (or a camera through a capture card) and a mic. Phones work too.
 
@@ -20,7 +20,7 @@ The demo video is a long-form talking-head video, "5 money mistakes I made in my
 
 **Part 4: Sponsor** (take 2, the retake OnCue asks for): the same, with **PAISA 50**.
 
-**Judges on their own** can do exactly this at https://sutradhar-record.vercel.app/try. The report at the end covers the whole video: the two parts they shot plus the five already shot (one of which shows OnCue catching a forgotten point).
+**Judges on their own** can do exactly this at https://oncue-app.vercel.app/try. The report at the end covers the whole video: the two parts they shot plus the five already shot (one of which shows OnCue catching a forgotten point).
 
 ---
 
