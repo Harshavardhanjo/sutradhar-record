@@ -1,0 +1,5 @@
+# keep the demo video and exported files out of Vercel uploads (on top of Vercel defaults)
+*.mov
+*.mp4
+/OnCue-*.pdf
+/OnCue-youtube-thumbnail.jpg
