@@ -8,7 +8,9 @@
 
 ---
 
-## The submission video: shot in OnCue (about 2 minutes)
+## The submission video: shot in OnCue (about 2½ minutes)
+
+**The full script, part by part, with the planned slip and the retake: [`docs/DEMO_VIDEO_SCRIPT.md`](DEMO_VIDEO_SCRIPT.md).**
 
 Open https://oncue-app.vercel.app/pitch on a laptop in Chrome. It sets up a 5-part pitch of OnCue, and OnCue cues you through it and ticks every point as you make it. Part 4 treats OnCue as the brand: say the name and the link exactly (“oncue app dot vercel dot app”).
 

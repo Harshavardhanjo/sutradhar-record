@@ -16,6 +16,14 @@ const isOwn = (i: MustSayItem) => /^s\d+-/.test(i.id);
 const LOCAL = new Set(["exact", "script_match"]);
 const AI = new Set(["live_judge", "final_pass"]);
 
+/** Why a heard line didn't tick, in the words that fit the line. */
+function mismatch(i: MustSayItem) {
+  if (i.matchMode !== "exact") return "not clearly enough to tick";
+  if (i.kind === "promo_code" || i.kind === "price_offer") return "the digits didn't match";
+  if (i.kind === "url") return "the link didn't match letter for letter";
+  return "it didn't match exactly";
+}
+
 function median(xs: number[]) {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -116,7 +124,7 @@ function Report({ project }: { project: Project }) {
             caught.map((c, k) => (
               <Help key={k} tone="pop">
                 <b>Caught in {title(c.part)}, take {c.take}{c.pre ? " (already shot)" : ""}:</b> {cueOf(c.item)}
-                {c.heard ? ` (heard “${c.heard}”${c.item.matchMode === "exact" ? ", the digits didn't match" : ", not clearly enough to tick"})` : " wasn't said"}.{" "}
+                {c.heard ? ` (heard “${c.heard.replace(/[.,]$/, "")}”, ${mismatch(c.item)})` : " wasn't said"}.{" "}
                 {c.fixed ? (c.pre ? "The retake has it." : "You nailed it on the retake.") : c.pre ? "That take was kept anyway." : "You kept the take anyway; your call."}
               </Help>
             ))

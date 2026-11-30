@@ -44,6 +44,17 @@ export default function PitchPage() {
           You pitch OnCue to the camera. OnCue cues you through it and ticks every point as you make it. Record your screen while you shoot, and the video
           shows both: your pitch, and the product listening to it.
         </p>
+        <p className="mt-3 text-sm font-semibold text-zinc-500">
+          The full script, part by part, with a planned slip for OnCue to catch on camera:{" "}
+          <a
+            href="https://github.com/Harshavardhanjo/sutradhar-record/blob/main/docs/DEMO_VIDEO_SCRIPT.md"
+            target="_blank"
+            rel="noreferrer"
+            className="text-zinc-100 underline decoration-[3px] underline-offset-4"
+          >
+            DEMO_VIDEO_SCRIPT.md
+          </a>
+        </p>
       </header>
 
       <ol className="mt-8 grid gap-3 sm:grid-cols-2">
