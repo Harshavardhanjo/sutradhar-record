@@ -335,6 +335,9 @@ function skeleton(w: string): string {
     .replace(/(.)\1+/g, "$1");
 }
 
+/** Content words a loose (own-point, in-context) quote needs: enough to carry an idea, not a stray phrase. */
+export const LOOSE_MIN_WORDS = 3;
+
 export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short?: string };
 
 /**
@@ -347,8 +350,8 @@ export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short
  * - no claim-flipping negator inside the quote itself ("is not sugar free", "sugar free illa") unless the
  *   item's own wording has it ("zero sugar"-style words pass only when the item is itself a negative claim). For forbidden items this is the same rule: a negated claim is not an assertion.
  */
-export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
-  return evidenceCheck(quote, text, item, minWords) === "ok";
+export function isEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2, loose = false): boolean {
+  return evidenceCheck(quote, text, item, minWords, loose) === "ok";
 }
 
 /**
@@ -356,11 +359,16 @@ export function isEvidence(quote: string | undefined | null, text: string, item:
  * real denial ("is not sugar free") or an idiom ("don't forget to check the link", "no joke", "bhoolna nahi"),
  * so the caller shows ? with what was heard instead of ✗: unsure, never ✓.
  */
-export function negatedEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2): boolean {
-  return evidenceCheck(quote, text, item, minWords) === "negated";
+export function negatedEvidence(quote: string | undefined | null, text: string, item: EvidenceItem, minWords = 2, loose = false): boolean {
+  return evidenceCheck(quote, text, item, minWords, loose) === "negated";
 }
 
-function evidenceCheck(quote: string | undefined | null, text: string, item: EvidenceItem, minWords: number): "ok" | "negated" | "no" {
+/**
+ * `loose`: the creator's OWN talking point, judged "high" by the AI. A point made in context ("that's why I
+ * stopped", "this one feature") shares no word with the point's text, so the word-overlap rule is waived; the
+ * quote must still be verbatim, at least LOOSE_MIN_WORDS content words, and not negated. Never for brand lines.
+ */
+function evidenceCheck(quote: string | undefined | null, text: string, item: EvidenceItem, minWords: number, loose = false): "ok" | "negated" | "no" {
   if (!quote) return "no";
   const q = wsNorm(quote);
   const t = wsNorm(text);
@@ -378,7 +386,7 @@ function evidenceCheck(quote: string | undefined | null, text: string, item: Evi
     if (!(absence && qt.length + 1 >= need)) return "no";
   }
   const overlaps = qt.some((w) => it.has(w) || [...it].some((x) => (x.length >= 5 && w.length >= 4 && ratio(w, x) >= 0.84) || sameStem(w, x) || sameStem(skeleton(w), skeleton(x), 3)));
-  if (!overlaps) return "no";
+  if (!overlaps && !(loose && qt.length >= LOOSE_MIN_WORDS)) return "no";
   const phrases = [item.textRequired, ...(item.spokenForms ?? []), item.short ?? ""];
   const itemText = phrases.join(" ");
   const negativeClaim = isNegativeClaim(phrases);

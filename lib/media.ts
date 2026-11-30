@@ -50,6 +50,11 @@ export function isExternalCamera(label: string) {
   return !/front|back|rear|facing|user|environment/i.test(label) && label.length > 0;
 }
 
+/** A laptop or desktop: no touch screen (phones and tablets report touch points). */
+function isDesktop() {
+  return typeof navigator !== "undefined" && navigator.maxTouchPoints === 0;
+}
+
 export async function getMedia(opts: { video: boolean; facing?: "user" | "environment"; videoId?: string; audioId?: string }): Promise<MediaResult> {
   if (typeof window !== "undefined" && !window.isSecureContext)
     return { ok: false, reason: "insecure", message: "The mic needs a secure (https) page." };
@@ -58,10 +63,13 @@ export async function getMedia(opts: { video: boolean; facing?: "user" | "enviro
   if (opts.video) {
     try {
       const audio = opts.audioId ? { ...AUDIO, deviceId: { exact: opts.audioId } } : AUDIO;
-      // A chosen camera (webcam / capture card / virtual cam) gets up to 1080p; phone cameras stay at 720p.
+      // A chosen camera (webcam / capture card / virtual cam) and laptop or desktop cameras get up to 1080p;
+      // phone and tablet cameras stay at 720p, so a mid-range Android phone isn't overloaded.
+      const hd = !!opts.videoId || isDesktop();
+      const size = hd ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
       const video: MediaTrackConstraints = opts.videoId
-        ? { deviceId: { exact: opts.videoId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }
-        : { facingMode: opts.facing ?? "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+        ? { deviceId: { exact: opts.videoId }, ...size, frameRate: { ideal: 30, max: 30 } }
+        : { facingMode: opts.facing ?? "user", ...size, frameRate: { ideal: 30, max: 30 } };
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio, video });

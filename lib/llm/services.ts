@@ -174,6 +174,7 @@ export async function judgeLive(
     covered: out.covered.filter((c) => ids.has(c.itemId) && isVerbatim(c.evidenceQuote, req.transcript)),
     forbiddenHits: out.forbiddenHits.filter((f) => ids.has(f.itemId) && isVerbatim(f.evidenceQuote, req.transcript)),
     currentBeatId: out.currentBeatId,
+    nextItemId: out.nextItemId && ids.has(out.nextItemId) ? out.nextItemId : null,
     ms: Date.now() - t0,
     provider: used,
   };

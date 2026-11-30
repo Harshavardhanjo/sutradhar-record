@@ -62,18 +62,21 @@ export const JudgeOut = z.object({
   covered: z.array(z.object({ itemId: z.string(), evidenceQuote: z.string(), confidence: z.enum(["high", "medium"]) })),
   forbiddenHits: z.array(z.object({ itemId: z.string(), evidenceQuote: z.string() })),
   currentBeatId: z.string().nullable(),
+  nextItemId: z.string().nullable(),
 });
 
 export const judgeSystem = `You check, live, whether a creator has covered brand-deal talking points while recording. The speech is English or Tanglish (Tamil + English; Tamil words are transliterated to Latin script) from speech recognition, so expect mishearings and odd spellings of Tamil words.
 
 Rules:
 - Only judge the items given. An item is covered when the creator conveyed its meaning in their own words (any language).
+- Points come in ANY order, and a point is often made over several sentences or by referring back ("that's exactly why…", "this one feature…"). Read the context and the new speech together, as one stretch of talk, and judge what the creator means in context, not word by word.
 - Judge meaning, not wording: Tamil or Tanglish words and English synonyms count exactly like the English words in the item. Do not downgrade because a specific English word was not used. Paraphrase is fine; partial coverage is not "high".
 - For a talking point with several parts (e.g. "sugar-free" AND "electrolytes"), "high" needs every part; one part only → "medium".
 - evidenceQuote MUST be copied exactly from the transcript text (an exact substring, same spelling, no fixes). Keep it to the shortest span that proves coverage, at least two words, and never crop off a nearby "not"/"no"/"illa"/"nahi": a denied claim is not covered. If you cannot quote it exactly, do not report it.
 - "high" = clearly said. "medium" = probably said but unclear or incomplete. Otherwise omit.
 - forbiddenHits: forbidden items the creator actually asserted (not when they deny it, e.g. "guarantee illa" / "no guarantee" is not a hit).
 - currentBeatId: which planned beat the latest speech belongs to, or null if none fits.
+- nextItemId: of the items still uncovered after this check (never FORBIDDEN ones, never ones you just marked "high"), the one the creator would most naturally make next, given where their latest speech is heading. Prefer the point their last sentence leads into; otherwise the one that follows best. null if none are left.
 - YOUR SCRIPT items are the creator's own planned points, a reminder rather than a contract. Mark them "high" when the main idea was clearly said, even if worded differently, partly misheard by speech recognition (e.g. "summon" for "summer"), spread over two sentences, or missing a minor detail (e.g. "in the comments"). Use "medium" only if the main idea itself is unclear.
 - BRAND items are what a sponsor paid for: be strict. A false "covered" is far worse than a miss.
 ${DATA_RULE}`;
@@ -88,11 +91,11 @@ export const judgeUser = (r: {
 
 Planned beats / script segments:\n${r.beats.length ? r.beats.map((b) => `- id=${b.id} ${esc(b.title)}: ${esc(b.cue)}${b.text ? ` — script: "${esc(b.text.replace(/\s+/g, " ").slice(0, 240))}"` : ""}`).join("\n") : "(none)"}
 
-Earlier context (last ~20 s):\n<context>${esc(r.context) || "(none)"}</context>
+Earlier context (last ~45 s):\n<context>${esc(r.context) || "(none)"}</context>
 
 New speech since last check:\n<new>${esc(r.newText)}</new>
 
-Judge the NEW speech (use context only to understand it). Quotes may come from context or new speech.`;
+Judge the context and the new speech together (a point may start in the context and finish in the new speech). Quotes may come from either.`;
 
 // ---------- Final pass (SPEC §5.5, §5.7) ----------
 
@@ -186,7 +189,7 @@ export const prepSystem = `You help a creator get ready to shoot their OWN video
 For each part:
 - opener: one natural spoken line (≤ 12 words) that leads INTO this part, like a transition a creator would say ("So here's my routine."), not the first point read out. In their voice and language (English or Tanglish in Latin script). No hype, no emojis, no new claims. For a sponsor part, the opener is the sponsor disclosure.
 - targetSec: a sensible length for this part in seconds (roughly 6–10 s per point, minimum 10).
-- cues: for EVERY point id given, a 2–4 word cue (≤ 28 characters) they can read in a glance mid-sentence: keywords, not a sentence ("6 AM · 2 hrs batting"). Keep names, numbers, codes and links exactly as written.
+- cues: for EVERY point id given, a 1–4 word TOPIC label (≤ 28 characters) naming what the point is about, like a heading in a talk outline ("Morning routine", "Batting practice", "Why I quit sugar"). It tells the creator which topic to cover, never words to say: not a sentence, not a line to read out. Keep names, numbers, codes and links exactly as written when the topic needs them ("The ₹4 lakh loss").
 
 Never add, remove or reorder points. Never change what a point means.
 ${DATA_RULE}`;

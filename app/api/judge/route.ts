@@ -12,7 +12,7 @@ const JudgeIn = z.object({
     .max(LIMITS.maxItems),
   beats: z.array(z.object({ id: str(80), title: clip(160), cue: clip(400), text: clip(400).optional() })).max(LIMITS.maxBeats),
   newText: tail(1200), // speech since the last check; normally a sentence or two
-  context: tail(2000), // last ~20 s
+  context: tail(3000), // last ~45 s
   transcript: str(LIMITS.transcriptChars), // only used to verify quotes server-side, never sent to the model
 });
 

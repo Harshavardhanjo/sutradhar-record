@@ -33,6 +33,14 @@ export type HudProps = {
   segId: string | null;
   live: boolean;
   inFrame?: boolean;
+  /** The AI's pick for the topic to cover next (any order), from the live check. */
+  nextId?: string | null;
+};
+
+/** Topics still to cover, the AI's pick first, the rest in plan order. Points can be covered in any order. */
+export const pickFirst = <T extends MustSayItem>(left: T[], nextId?: string | null) => {
+  const pick = nextId ? left.find((i) => i.id === nextId) : undefined;
+  return pick ? [pick, ...left.filter((i) => i !== pick)] : left;
 };
 
 export function hudState({ beats, items, coverage, segId }: HudProps) {
@@ -71,7 +79,7 @@ export function PrompterLine(props: HudProps & { offScript: boolean }) {
   const { coverage, hearing, segId, live, offScript, inFrame } = props;
   const { curIdx, cur, next, unsaid, brandIdx, brand, brandLeft, segItems } = hudState(props);
   if (!cur) return null;
-  const left = unsaid(cur.id);
+  const left = pickFirst(unsaid(cur.id), props.nextId);
   const say = left[0];
   const then = left[1];
   let kicker = `${cur.title} · ${curIdx + 1} of ${props.beats.length}`;
@@ -221,22 +229,28 @@ export type PartHudProps = {
   elapsedMs: number;
   offScript?: boolean;
   inFrame?: boolean;
+  /** The AI's pick for the topic to cover next (any order), from the live check. */
+  nextId?: string | null;
 };
 
-function partInfo({ beats, items, coverage, partId }: Pick<PartHudProps, "beats" | "items" | "coverage" | "partId">) {
+function partInfo({ beats, items, coverage, partId, nextId }: Pick<PartHudProps, "beats" | "items" | "coverage" | "partId" | "nextId">) {
   const idx = Math.max(0, beats.findIndex((b) => b.id === partId));
   const part = beats[idx];
   const next = beats[idx + 1];
   const own = inSayOrder(items.filter((i) => i.segmentId === partId));
-  const left = own.filter((i) => i.required && coverage[i.id]?.status !== "said");
+  const left = pickFirst(
+    own.filter((i) => i.required && coverage[i.id]?.status !== "said"),
+    nextId,
+  );
   const done = own.filter((i) => coverage[i.id]?.status === "said").length;
   return { idx, part, next, own, left, done };
 }
 
 /**
- * The part prompter: one strip under the lens. Before the take: how to open the part. During: the next point as
- * a glanceable cue, the one after in grey, progress dots and time against the part's target. When the part is
- * covered: "that's the part" and what comes next.
+ * The part prompter: one panel under the lens, so the eyes never leave the camera. Before the take: how to open
+ * the part. During: a label ("Cover next"), the topic to cover next in big type (the AI's pick, any order), and
+ * every other topic of the part as chips: open ones bright, covered ones ticked and faded. Time against the
+ * part's target runs along the bottom edge. When the part is covered: "that's the part" and what comes next.
  */
 export function PartPrompter(props: PartHudProps) {
   const { beats, coverage, hearing, provisional, live, elapsedMs, offScript, inFrame } = props;
@@ -244,81 +258,111 @@ export function PartPrompter(props: PartHudProps) {
   if (!part) return null;
   const brand = !!part.isIntegration;
   let tone: Tone = brand ? "brand" : "say";
-  let kicker = `${part.title}`;
+  let label = "";
   let line: string;
   let sub = "";
   const say = left[0];
   if (!live) {
-    kicker = `Up next · ${part.title}`;
+    label = "Up next";
     line = part.opener ? `“${part.opener}”` : say ? cueOf(say) : part.title;
-    sub = part.opener ? "Open with this, then talk it through" : `${own.length} ${own.length === 1 ? "point" : "points"}`;
+    sub = part.opener ? "Open with this, then cover the topics" : `${own.length} ${own.length === 1 ? "topic" : "topics"}, any order`;
   } else if (offScript && say) {
     tone = "back";
-    kicker = "Off script";
-    line = `Back to: ${cueOf(say)}`;
+    label = "Back to";
+    line = cueOf(say);
   } else if (say) {
+    label = say.matchMode === "exact" ? "Say exactly" : brand ? "Brand line next" : "Cover next";
     line = cueOf(say);
     const c = coverage[say.id];
     if (c?.status === "maybe" && c.heard && say.matchMode === "exact") sub = `Heard “${c.heard}”. Say it again, exactly.`;
-    else sub = left[1] ? `then ${cueOf(left[1])}` : "last point in this part";
   } else {
     tone = "done";
-    kicker = `✓ ${part.title} covered`;
+    label = "Part covered";
     line = "That’s the part. Stop when you’re ready.";
-    sub = next ? `Next: ${next.title}${next.opener ? ` — “${next.opener}”` : ""}` : "That’s the last part.";
+    sub = next ? `Next: ${next.title}` : "That’s the last part.";
   }
   const heard = say && hearing.has(say.id) && coverage[say.id]?.status !== "said";
   const target = part.targetSec ? part.targetSec * 1000 : 0;
   const f = target ? Math.min(1, elapsedMs / target) : 0;
   const over = target > 0 && elapsedMs > target;
+  const covered = own.length - left.length;
+  // the other topics as chips: still open first (in the order they're suggested), then the covered ones
+  const isDone = (id: string) => coverage[id]?.status === "said";
+  const chips = live ? [...left.filter((i) => i !== say), ...own.filter((i) => isDone(i.id) || !i.required)] : [];
   const sz = inFrame
     ? {
-        box: "w-[64cqw] rounded-[1.4cqw] px-[2cqw] pt-[1.1cqw] pb-[1.3cqw]",
+        box: "w-[64cqw] rounded-[1.4cqw] px-[2cqw] pt-[1cqw] pb-[1.3cqw]",
         meta: "text-[clamp(8px,1.2cqw,18px)] gap-[1cqw]",
-        line: line.length > 34 ? "text-[clamp(13px,2.6cqw,46px)] mt-[0.5cqw]" : "text-[clamp(15px,3.3cqw,58px)] mt-[0.5cqw]",
+        label: "text-[clamp(7px,1.05cqw,16px)] px-[0.7cqw] py-[0.15cqw] mt-[0.6cqw]",
+        line: line.length > 34 ? "text-[clamp(13px,2.6cqw,46px)] mt-[0.4cqw]" : "text-[clamp(15px,3.3cqw,58px)] mt-[0.4cqw]",
         sub: "text-[clamp(9px,1.45cqw,24px)] mt-[0.3cqw]",
-        dot: "h-[0.7cqw] w-[0.7cqw] min-h-1 min-w-1",
+        chips: "mt-[0.8cqw] gap-[0.5cqw]",
+        chip: "text-[clamp(8px,1.2cqw,18px)] px-[0.8cqw] py-[0.2cqw]",
       }
     : {
-        box: "w-[min(92vw,62rem)] rounded-2xl px-6 pt-3 pb-4 lg:px-8",
+        box: "w-[min(94vw,62rem)] rounded-2xl px-5 pt-3 pb-4 lg:px-8 lg:pt-4 lg:pb-5",
         meta: "text-sm lg:text-base gap-3",
-        line: "mt-1 text-[1.7rem] lg:text-[clamp(2.2rem,3.6vw,3.8rem)]",
+        label: "text-xs lg:text-sm px-2.5 py-0.5 mt-2",
+        line: "mt-1 text-[1.8rem] lg:text-[clamp(2.4rem,3.8vw,4rem)]",
         sub: "mt-1 text-base lg:text-xl",
-        dot: "h-2 w-2",
+        chips: "mt-3 gap-2",
+        chip: "text-sm lg:text-base px-3 py-1",
       };
-  const kickerTone = tone === "brand" || tone === "back" ? "text-amber-300" : tone === "done" ? "text-emerald-300" : "text-zinc-300";
-  // N5: off script in part mode → the whole strip turns amber, "Back to: <next point>"
-  const offTone = tone === "back" ? "bg-amber-400/25 ring-4 ring-amber-400" : "";
+  const labelTone =
+    tone === "brand" ? "bg-amber-400 text-zinc-950" : tone === "back" ? "bg-sky-400 text-zinc-950" : tone === "done" ? "bg-emerald-400 text-zinc-950" : "bg-white text-zinc-950";
+  // N5: off script in part mode → the whole panel turns blue-ringed, "Back to: <topic>"
+  const ring = tone === "back" ? "ring-4 ring-sky-400" : tone === "brand" && live ? "ring-2 ring-amber-400/70" : "";
   return (
-    <div className={`glass relative mx-auto overflow-hidden text-center ${sz.box} ${offTone}`} role="status" aria-live="polite">
+    <div className={`glass relative mx-auto overflow-hidden text-center ${sz.box} ${ring}`} role="status" aria-live="polite">
       <div className={`flex items-center justify-between font-semibold ${sz.meta}`}>
-        <span className={`flex min-w-0 items-center gap-[0.6em] ${kickerTone}`}>
-          <span className="font-mono text-zinc-500">{idx + 1}/{beats.length}</span>
-          <span className="truncate">{kicker}</span>
-        </span>
-        {live && (
-          <span className="flex items-center gap-[0.35em]" aria-label={`${own.length - left.length} of ${own.length} points said`}>
-            {own.map((i) => (
-              <span
-                key={i.id}
-                className={`rounded-full ${sz.dot} ${
-                  coverage[i.id]?.status !== "said" ? "bg-white/25" : provisional?.has(i.id) ? "animate-pulse border border-dashed border-emerald-400" : "bg-emerald-400"
-                }`}
-              />
-            ))}
+        <span className="flex min-w-0 items-center gap-[0.6em] text-zinc-300">
+          <span className="tabular text-zinc-500">
+            {idx + 1}/{beats.length}
           </span>
-        )}
-        <span className={`font-mono tabular ${over ? "text-amber-300" : "text-zinc-400"}`}>
+          <span className="truncate">{part.title}</span>
+        </span>
+        <span className={`shrink-0 tabular ${over ? "text-amber-300" : "text-zinc-400"}`}>
+          {live && own.length > 0 && (
+            <span className="mr-[0.9em] text-emerald-300">
+              {covered}/{own.length} covered
+            </span>
+          )}
           {live ? `${Math.floor(elapsedMs / 1000)}s${target ? ` / ${part.targetSec}s` : ""}` : target ? `~${part.targetSec}s` : ""}
         </span>
       </div>
-      <p key={line} className={`rise font-semibold leading-[1.1] tracking-[-0.02em] text-white ${sz.line}`} style={{ textWrap: "balance" }}>
+      <p className={`mx-auto inline-block rounded-full font-bold uppercase tracking-[0.12em] ${labelTone} ${sz.label}`}>{label}</p>
+      <p key={line} className={`rise font-semibold leading-[1.08] tracking-[-0.02em] text-white ${sz.line}`} style={{ textWrap: "balance" }}>
         <span className={heard || (brand && live && tone === "brand") ? "highlight" : ""}>{line}</span>
       </p>
-      {sub && <p className={`line-clamp-1 text-zinc-400 ${sz.sub}`}>{sub}</p>}
+      {sub && <p className={`line-clamp-1 text-zinc-300 ${sz.sub}`}>{sub}</p>}
+      {chips.length > 0 && (
+        <ul className={`flex flex-wrap justify-center ${sz.chips}`} aria-label="Other topics in this part">
+          {chips.map((i) => {
+            const d = isDone(i.id);
+            const prov = d && !!provisional?.has(i.id);
+            return (
+              <li
+                key={`${i.id}-${d}-${prov}`}
+                className={`rounded-full border font-medium ${sz.chip} ${
+                  prov
+                    ? "animate-pulse border-dashed border-emerald-400 text-emerald-200"
+                    : d
+                      ? "border-transparent bg-emerald-400/15 text-emerald-300/80"
+                      : i.matchMode === "exact"
+                        ? "border-amber-400/70 bg-amber-400/10 text-amber-100"
+                        : "border-white/25 bg-white/10 text-zinc-100"
+                }`}
+              >
+                {d ? "✓ " : ""}
+                {cueOf(i)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {live && target > 0 && (
-        <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10" aria-hidden>
-          <span className={`block h-full transition-[width] duration-500 ${over ? "bg-amber-400" : "bg-white/70"}`} style={{ width: `${f * 100}%` }} />
+        <span className="absolute inset-x-0 bottom-0 h-[4px] bg-white/10" aria-hidden>
+          <span className={`block h-full transition-[width] duration-500 ${over ? "bg-amber-400" : "bg-emerald-400/80"}`} style={{ width: `${f * 100}%` }} />
         </span>
       )}
     </div>
@@ -329,9 +373,9 @@ export function PartPrompter(props: PartHudProps) {
  * Part mode rails: the shot list (left) only between takes; during a take just a small checklist of this
  * part's cues in the bottom-right corner, done ones folding away.
  */
-export function PartRails(props: PartHudProps & { status: Record<string, PartStatus>; onPick?: (id: string) => void }) {
-  const { beats, coverage, hearing, provisional, partId, inFrame, status, onPick, live } = props;
-  const { own } = partInfo(props);
+export function PartRails(props: PartHudProps & { status: Record<string, PartStatus>; onPick?: (id: string) => void; liveList?: boolean }) {
+  const { beats, coverage, hearing, provisional, partId, inFrame, status, onPick, live, liveList = true } = props;
+  const { own, left } = partInfo(props);
   const pos = inFrame
     ? {
         left: "left-[2.2cqw] top-1/2 -translate-y-1/2 w-[19cqw] p-[0.9cqw] hidden @2xl:block",
@@ -348,7 +392,14 @@ export function PartRails(props: PartHudProps & { status: Record<string, PartSta
         icon: "scale-90 origin-left",
       };
   const done = (id: string) => Number(coverage[id]?.status === "said" && !provisional?.has(id));
-  const ordered = [...own].sort((a, b) => done(a.id) - done(b.id));
+  // the topic to cover next on top, then the rest still open, covered ones folding to the bottom
+  const rank = (id: string) => {
+    if (done(id)) return left.length + 1;
+    const k = left.findIndex((i) => i.id === id);
+    return k >= 0 ? k : left.length; // being heard (provisional ✓): after the open topics, before the covered ones
+  };
+  const ordered = [...own].sort((a, b) => rank(a.id) - rank(b.id));
+  const upNext = left[0]?.id;
   return (
     <>
       {!live && (
@@ -371,7 +422,7 @@ export function PartRails(props: PartHudProps & { status: Record<string, PartSta
           })}
         </nav>
       )}
-      {live && own.length > 0 && (
+      {live && liveList && own.length > 0 && (
         <ul aria-label="Points in this part" className={`glass absolute z-10 rounded-xl opacity-90 ${pos.right}`}>
           {ordered.map((i) => {
             const st = coverage[i.id]?.status ?? "missing";
@@ -382,7 +433,10 @@ export function PartRails(props: PartHudProps & { status: Record<string, PartSta
                 <span className={pos.icon}>
                   <TickIcon status={st} provisional={prov} />
                 </span>
-                <span className={`truncate ${st === "said" && !prov ? "text-zinc-400 line-through decoration-zinc-600" : h ? "highlight font-semibold" : "font-medium text-zinc-100"}`}>{cueOf(i)}</span>
+                <span className={`truncate ${st === "said" && !prov ? "text-zinc-400 line-through decoration-zinc-600" : h || i.id === upNext ? "highlight font-semibold" : "font-medium text-zinc-100"}`}>
+                  {i.id === upNext && st !== "said" ? "→ " : ""}
+                  {cueOf(i)}
+                </span>
               </li>
             );
           })}

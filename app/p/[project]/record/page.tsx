@@ -118,6 +118,8 @@ function Recorder() {
   const [segId, setSegId] = useState<string | null>(null);
   const [hearing, setHearing] = useState<Set<string>>(new Set());
   const [provisional, setProvisional] = useState<Set<string>>(new Set());
+  /** The AI's pick for the topic to cover next, from the live check (any order). */
+  const [nextId, setNextId] = useState<string | null>(null);
   const lastPartialEnd = useRef<number | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
   const tracker = useRef<SegmentTracker | null>(null);
@@ -519,9 +521,11 @@ function Recorder() {
     setOffScript(false);
     setHearing(new Set());
     let prevSaid = new Set<string>();
-    e.onChange((confirmed, prov) => {
+    setNextId(null);
+    e.onChange((confirmed, prov, next) => {
       setCoverage(confirmed);
       setProvisional(prov);
+      setNextId(next);
       // what the creator sees: confirmed ticks + provisional ticks from in-progress speech
       const c: Coverage = { ...confirmed };
       for (const id of prov) c[id] = { ...(c[id] ?? { itemId: id }), itemId: id, status: "said", source: c[id]?.source ?? "provisional" };
@@ -643,7 +647,9 @@ function Recorder() {
     const hasVideo = s.getVideoTracks().length > 0;
     try {
       const mime = pickMime(hasVideo);
-      const main = new MediaRecorder(s, mime ? { mimeType: mime, videoBitsPerSecond: 1_500_000 } : undefined);
+      // 1080p takes (laptops, chosen webcams) get a higher bitrate so the saved take stays sharp
+      const full = (s.getVideoTracks()[0]?.getSettings().height ?? 0) >= 1000;
+      const main = new MediaRecorder(s, mime ? { mimeType: mime, videoBitsPerSecond: full ? 4_000_000 : 1_500_000 } : undefined);
       main.ondataavailable = (ev) => ev.data.size && chunks.current.main.push(ev.data);
       recorders.current.main = main;
       if (hasVideo) {
@@ -918,9 +924,9 @@ function Recorder() {
           </span>
         </div>
         {partMode && partId ? (
-          phase !== "setup" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} partId={partId} live={isLive} elapsedMs={elapsed} offScript={isLive && offScript} />
+          phase !== "setup" && phase !== "done" && <PartPrompter beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} partId={partId} live={isLive} elapsedMs={elapsed} offScript={isLive && offScript} nextId={nextId} />
         ) : scriptMode && (!canShootParts || oneTake) ? (
-          <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} offScript={isLive && offScript} />
+          <PrompterLine beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} offScript={isLive && offScript} nextId={nextId} />
         ) : (
           hudBody("compact")
         )}
@@ -1127,6 +1133,7 @@ function Recorder() {
 
       {/* wide screens: parts of the video on the left edge, this part's points on the right edge */}
       {partMode && partId ? (
+        phase !== "done" && (
         <PartRails
           beats={project.beats}
           items={hudItems}
@@ -1136,9 +1143,12 @@ function Recorder() {
           partId={partId}
           live={isLive}
           elapsedMs={elapsed}
+          nextId={nextId}
           status={partStatus(project.beats, project.takes)}
           onPick={phase === "setup" ? setPartId : undefined}
+          liveList={false}
         />
+        )
       ) : (
         scriptMode && (!canShootParts || oneTake) && <SideRails beats={project.beats} items={hudItems} coverage={liveCoverage} hearing={hearing} provisional={provisional} segId={segId} live={isLive} onJump={jumpTo} />
       )}
@@ -1484,49 +1494,78 @@ function PartVerdict({
   const next = [...project.beats.slice(at + 1), ...project.beats.slice(0, Math.max(0, at))].find((b) => !st[b.id]?.kept) ?? null;
   const ok = missing.length === 0 && forbidden.length === 0;
   const long = part?.targetSec && (take.durationMs ?? 0) > part.targetSec * 1000 * 1.25;
+  const partIdx = project.beats.findIndex((b) => b.id === take.partId);
+  const spoken = items.filter((i) => i.matchMode !== "forbidden");
+  const coveredItems = spoken.filter((i) => !missing.includes(i));
+  const secondary = "min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-zinc-200 hover:bg-white/10";
   return (
-    <div className="absolute inset-0 z-20 flex items-end bg-black/70 lg:items-center lg:justify-center">
-      <div className="glass w-full space-y-4 rounded-t-2xl p-6 safe-bottom lg:max-w-xl lg:rounded-2xl">
-        <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">
-          {part?.title} · take {take.idx} · {fmtMs(take.durationMs ?? 0)}
-          {long ? ` · ${Math.round((take.durationMs ?? 0) / 1000 - (part?.targetSec ?? 0))}s over` : ""}
-        </p>
-        {ok ? (
-          <p className="text-3xl font-semibold tracking-tight">
-            <span className="text-emerald-400">✓</span> {said === 1 ? "The point" : `All ${said} points`} said
-          </p>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-2xl font-semibold text-amber-300">
-              {missing.length ? `${missing.length} ${missing.length === 1 ? "point" : "points"} missing` : "A ruled-out line was said"}
+    <div className="absolute inset-0 z-20 flex items-end bg-black/75 backdrop-blur-[2px] lg:items-center lg:justify-center">
+      <div className="glass w-full space-y-5 rounded-t-3xl p-6 safe-bottom lg:max-w-xl lg:rounded-3xl lg:p-7" role="dialog" aria-label={`How ${part?.title ?? "the take"} went`}>
+        <header className="flex items-center gap-3">
+          <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold tabular text-zinc-300">
+            Part {partIdx + 1} of {project.beats.length}
+          </span>
+          <h2 className="min-w-0 flex-1 truncate text-lg font-semibold text-white">{part?.title}</h2>
+          <span className={`shrink-0 text-sm tabular ${long ? "text-amber-300" : "text-zinc-400"}`}>
+            Take {take.idx} · {fmtMs(take.durationMs ?? 0)}
+            {long ? ` · ${Math.round((take.durationMs ?? 0) / 1000 - (part?.targetSec ?? 0))}s over` : ""}
+          </span>
+        </header>
+
+        <div className="flex items-center gap-4">
+          <span
+            className={`grid h-14 w-14 shrink-0 place-items-center rounded-full text-2xl font-bold ${ok ? "bg-emerald-400 text-zinc-950" : "bg-amber-400 text-zinc-950"}`}
+            aria-hidden
+          >
+            {ok ? "✓" : "!"}
+          </span>
+          <div>
+            <p className="text-2xl font-semibold tracking-tight text-white lg:text-3xl">
+              {ok
+                ? said === 1
+                  ? "The topic is covered"
+                  : `All ${said} topics covered`
+                : missing.length
+                  ? `${missing.length} ${missing.length === 1 ? "topic" : "topics"} missing`
+                  : "A ruled-out line was said"}
             </p>
-            <ul className="space-y-2">
-              {missing.map((i) => {
-                const c = take.coverage[i.id];
-                return (
-                  <li key={i.id} className="flex items-start gap-2">
-                    <StatusIcon status={c?.status ?? "missing"} />
-                    <span>
-                      <span className="block font-semibold">{cueOf(i)}</span>
-                      <span className="block text-sm text-zinc-400">
-                        {c?.status === "maybe" && c.heard ? `Heard \u201c${c.heard}\u201d` : pointerText(i)}
-                        {!/^s\d+-/.test(i.id) && i.matchMode === "exact" ? " · brand line, must be exact" : ""}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-              {forbidden.map((i) => (
-                <li key={i.id} className="text-sm text-red-300">
-                  Ruled out by the brand: {shortLabel(i)}
-                </li>
-              ))}
-            </ul>
+            <p className="text-sm text-zinc-400">{ok ? "Nothing to fix. On to the next part." : "Fix it now, while the camera is still set up."}</p>
           </div>
-        )}
+        </div>
+
+        <ul className="space-y-2 rounded-2xl bg-black/30 p-3">
+          {missing.map((i) => {
+            const c = take.coverage[i.id];
+            return (
+              <li key={i.id} className="flex items-start gap-3">
+                <StatusIcon status={c?.status ?? "missing"} />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-white">{cueOf(i)}</span>
+                  <span className="block text-sm text-zinc-400">
+                    {c?.status === "maybe" && c.heard ? `Heard “${c.heard}”` : pointerText(i)}
+                    {!/^sd+-/.test(i.id) && i.matchMode === "exact" ? " · brand line, must be exact" : ""}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+          {forbidden.map((i) => (
+            <li key={i.id} className="flex items-start gap-3 text-red-200">
+              <StatusIcon status="forbidden" />
+              <span>Ruled out by the brand: {shortLabel(i)}</span>
+            </li>
+          ))}
+          {coveredItems.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 text-zinc-400">
+              <StatusIcon status="said" />
+              <span className="truncate">{cueOf(i)}</span>
+            </li>
+          ))}
+        </ul>
+
         {checking && <Spinner label="Double-checking the take…" />}
         {saveNote && <p className="rounded-lg bg-red-900/70 px-3 py-2 text-sm text-red-100">{saveNote}</p>}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           {ok ? (
             next ? (
               <Button onClick={() => onNext(next.id)} className="min-h-14 text-lg">
@@ -1542,22 +1581,22 @@ function PartVerdict({
               <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden /> Retake {part?.title}
             </Button>
           )}
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
+          <div className="grid grid-cols-3 gap-2">
             {ok ? (
-              <button className="px-2 py-2 text-zinc-300" onClick={onRetake}>
+              <button className={secondary} onClick={onRetake}>
                 Retake anyway
               </button>
             ) : take.keep ? (
-              <span className="px-2 py-2 text-zinc-400">Kept for this part</span>
+              <span className={`${secondary} grid place-items-center text-zinc-400`}>Kept</span>
             ) : (
-              <button className="px-2 py-2 text-zinc-300" onClick={onKeep}>
-                Keep this take anyway
+              <button className={secondary} onClick={onKeep}>
+                Keep anyway
               </button>
             )}
-            <button className="px-2 py-2 text-zinc-400" onClick={onShotList}>
+            <button className={secondary} onClick={onShotList}>
               Shot list
             </button>
-            <button className="px-2 py-2 text-zinc-400" onClick={onOpenLog}>
+            <button className={secondary} onClick={onOpenLog}>
               Take log
             </button>
           </div>
@@ -1605,19 +1644,22 @@ function PreShootCheck({
   const avoid = part?.isIntegration ? project.items.filter((i) => i.matchMode === "forbidden") : [];
   const total = project.beats.reduce((n, b) => n + (b.targetSec ?? 0), 0);
   return (
-    <section aria-label="This take" className="nb-card mx-auto max-h-[52dvh] w-full max-w-2xl overflow-y-auto bg-zinc-950 p-0 text-left lg:max-h-none lg:overflow-visible">
-      <header className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b-[3px] border-zinc-100 px-4 py-2.5 ${part?.isIntegration ? "bg-amber-400 text-zinc-950" : "bg-zinc-900"}`}>
-        <span className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${part?.isIntegration ? "bg-zinc-950 text-amber-400" : "bg-zinc-100 text-zinc-950"}`}>
-          {part ? `PART ${idx + 1} OF ${project.beats.length}` : "ONE TAKE"}
+    <section
+      aria-label="This take"
+      className={`glass mx-auto max-h-[52dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-0 text-left lg:max-h-none lg:overflow-visible ${part?.isIntegration ? "ring-2 ring-amber-400/70" : ""}`}
+    >
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 px-5 py-3">
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular ${part?.isIntegration ? "bg-amber-400 text-zinc-950" : "bg-white/10 text-zinc-300"}`}>
+          {part ? `Part ${idx + 1} of ${project.beats.length}` : "One take"}
         </span>
-        <h2 className="font-display text-lg font-black lg:text-xl">{part ? part.title : "The whole video"}</h2>
-        {part?.isIntegration && <span className="text-xs font-bold uppercase">Brand paid for this</span>}
-        <span className="ml-auto font-mono text-sm font-semibold opacity-80">
+        <h2 className="text-lg font-semibold text-white lg:text-xl">{part ? part.title : "The whole video"}</h2>
+        {part?.isIntegration && <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">Brand paid for this</span>}
+        <span className="ml-auto text-sm tabular text-zinc-400">
           {part?.targetSec ? `~${part.targetSec}s` : total ? `~${Math.round(total / 6) / 10} min` : ""}
         </span>
       </header>
 
-      <div className="space-y-3 px-4 py-3 lg:px-5">
+      <div className="space-y-4 px-5 py-4">
         {part ? (
           <>
             {part.opener && (
@@ -1628,16 +1670,16 @@ function PreShootCheck({
             )}
             {pts.length > 0 && (
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                  Then say {pts.length === 1 ? "this" : `these ${pts.length}`}, in your own words
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  {pts.length === 1 ? "Cover this topic" : `Cover these ${pts.length} topics, in any order`}
                 </p>
-                <ol className="mt-1.5 space-y-1.5">
-                  {pts.map((it, k) => (
-                    <li key={it.id} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-zinc-100 font-mono text-xs font-bold">{k + 1}</span>
+                <ul className="mt-2 space-y-2">
+                  {pts.map((it) => (
+                    <li key={it.id} className="flex items-start gap-3">
+                      <span className={`mt-[0.6em] h-2 w-2 shrink-0 rounded-full ${it.matchMode === "exact" ? "bg-amber-400" : "bg-emerald-400"}`} aria-hidden />
                       {it.matchMode === "exact" ? (
                         <span className="text-base text-zinc-300 lg:text-lg">
-                          <span className="mr-1.5 rounded-md border-2 border-zinc-950 bg-amber-400 px-1.5 font-bold text-zinc-950">{it.textRequired}</span>
+                          <span className="mr-1.5 rounded-md bg-amber-400 px-1.5 font-bold text-zinc-950">{it.textRequired}</span>
                           <span className="text-xs font-bold uppercase tracking-wide text-amber-300">say it exactly</span>
                         </span>
                       ) : (
@@ -1648,7 +1690,7 @@ function PreShootCheck({
                       )}
                     </li>
                   ))}
-                </ol>
+                </ul>
               </div>
             )}
             {avoid.length > 0 && (
@@ -1667,7 +1709,7 @@ function PreShootCheck({
         )}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t-2 border-zinc-800 bg-zinc-900/70 px-4 py-2 text-sm">
+      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/10 px-5 py-2.5 text-sm">
         {rows.map(([k, r]) => (
           <button
             key={k}

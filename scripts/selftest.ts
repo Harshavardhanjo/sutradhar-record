@@ -728,5 +728,43 @@ eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items:
   eq(ev("my coach told me drink water. Or water is not enough.", W), true, "not-family: 'is not enough' restates the line's own 'isn't enough' → accepted");
 }
 
+// --- Context and order: an own point made in context ticks on a sure AI call; brand lines stay strict;
+//     the AI's pick for the next topic is kept only while that topic is open ---
+{
+  const own: MustSayItem = { id: "s2-p2", kind: "talking_point", textRequired: "Halfway through, you forget a point", short: "Forgotten points", matchMode: "semantic", spokenForms: [], aliases: [], required: true, sourceQuote: "x", segmentId: "s2", fromScript: true };
+  const other: MustSayItem = { ...own, id: "s2-p3", textRequired: "Or you fumble a line the brand paid for", short: "Paid-line slips" };
+  const brandLine: MustSayItem = { ...own, id: "b1", kind: "talking_point", textRequired: "NimbuFresh has electrolytes", short: undefined, segmentId: undefined, fromScript: false };
+  const said = "ten minutes in my mind just goes blank and that thing I planned just slips away";
+  const e = new CoverageEngine({ items: [own, other, brandLine] });
+  e.addFinal({ id: "a", text: said, startMs: 0, endMs: 4000, isFinal: true });
+  e.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned just slips away", confidence: "high" }], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, e.text);
+  eq(e.coverage["s2-p2"]?.status, "said", "context: own point made in context (no shared word) + sure AI → ✓");
+  eq(e.suggestedNext, "s2-p3", "context: AI's next-topic pick is kept");
+  const m = new CoverageEngine({ items: [own] });
+  m.addFinal({ id: "a", text: said, startMs: 0, endMs: 4000, isFinal: true });
+  m.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned just slips away", confidence: "medium" }], forbiddenHits: [], currentBeatId: null }, m.text);
+  eq(m.coverage["s2-p2"]?.status, "missing", "context: unsure AI on a no-overlap quote → no tick");
+  const short = new CoverageEngine({ items: [own] });
+  short.addFinal({ id: "a", text: "and then it happens", startMs: 0, endMs: 2000, isFinal: true });
+  short.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "it happens", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, short.text);
+  eq(short.coverage["s2-p2"]?.status, "missing", "context: a stray 2-word quote never ticks a point");
+  const b = new CoverageEngine({ items: [brandLine] });
+  b.addFinal({ id: "a", text: "it keeps you going in the summer heat all day", startMs: 0, endMs: 3000, isFinal: true });
+  b.applyJudge({ covered: [{ itemId: "b1", evidenceQuote: "keeps you going in the summer heat", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, b.text);
+  eq(b.coverage["b1"]?.status, "missing", "context: brand line without its words never ticks, even on a sure AI call");
+  const neg = new CoverageEngine({ items: [own] });
+  neg.addFinal({ id: "a", text: "and honestly that thing I planned does not slip away", startMs: 0, endMs: 3000, isFinal: true });
+  neg.applyJudge({ covered: [{ itemId: "s2-p2", evidenceQuote: "that thing I planned does not slip away", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, neg.text);
+  eq(neg.coverage["s2-p2"]?.status === "said", false, "context: a negated in-context quote never ticks");
+  e.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p2" }, e.text);
+  eq(e.suggestedNext, null, "context: a pick that is already ✓ is dropped");
+  const all = new CoverageEngine({ items: [own, other] });
+  const seen: (string | null)[] = [];
+  all.onChange((_c, _p, next) => seen.push(next));
+  all.addFinal({ id: "a", text: "so you fumble the sponsor line", startMs: 0, endMs: 2000, isFinal: true });
+  all.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, all.text);
+  eq(seen[seen.length - 1], "s2-p3", "context: the next-topic pick reaches the screen");
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

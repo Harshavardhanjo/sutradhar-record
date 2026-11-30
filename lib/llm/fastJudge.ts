@@ -20,7 +20,7 @@ export function fastJudgeProvider(): Provider | null {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["covered", "forbiddenHits", "currentBeatId"],
+  required: ["covered", "forbiddenHits", "currentBeatId", "nextItemId"],
   properties: {
     covered: {
       type: "array",
@@ -41,6 +41,7 @@ const SCHEMA = {
       },
     },
     currentBeatId: { type: ["string", "null"] },
+    nextItemId: { type: ["string", "null"] },
   },
 };
 

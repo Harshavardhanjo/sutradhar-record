@@ -73,6 +73,8 @@ export type JudgeResponse = {
   covered: { itemId: string; evidenceQuote: string; confidence: "high" | "medium" }[];
   forbiddenHits: { itemId: string; evidenceQuote: string }[];
   currentBeatId: string | null;
+  /** The still-open point the creator would most naturally make next, given what they just said (AI's pick). */
+  nextItemId?: string | null;
   ms?: number;
   /** Tokens and estimated $ for this call (N6, /ops). */
   usage?: Partial<UsageTally>;
@@ -93,6 +95,9 @@ export class CoverageEngine {
   segments: TranscriptSegment[] = [];
   coverage: Coverage = {};
   currentBeatId: string | null = null;
+  /** The AI's pick for the point to make next (any order): an open item of the part, or null. */
+  suggestedNext: string | null = null;
+  private nextSeq = 0;
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
   /** Sum of the judge calls' tokens and estimated $ this take (N6, /ops). */
@@ -133,7 +138,7 @@ export class CoverageEngine {
   private beatSeq = 0;
   private lastJudgeAt = 0;
   private judge?: JudgeFn;
-  private listeners: ((c: Coverage, provisional: Set<string>) => void)[] = [];
+  private listeners: ((c: Coverage, provisional: Set<string>, next: string | null) => void)[] = [];
 
   /** Script mode: segment changes come from the local SegmentTracker, not the judge. */
   externalBeats = false;
@@ -198,7 +203,12 @@ export class CoverageEngine {
     return i.matchMode === "forbidden" || isScriptPointer(i) ? 1 : 2;
   }
 
-  onChange(cb: (c: Coverage, provisional: Set<string>) => void) {
+  /** An own point the AI is sure of may be made in context, without reusing its words (see evidenceCheck). */
+  private loose(i: MustSayItem, sure: boolean) {
+    return sure && isScriptPointer(i);
+  }
+
+  onChange(cb: (c: Coverage, provisional: Set<string>, next: string | null) => void) {
     this.listeners.push(cb);
   }
   private emit() {
@@ -210,7 +220,8 @@ export class CoverageEngine {
         .map(([id]) => id),
     ]);
     const prov = new Set(this.provisional);
-    for (const l of this.listeners) l(snap, prov);
+    const next = this.suggestedNext && this.coverage[this.suggestedNext]?.status !== "said" ? this.suggestedNext : null;
+    for (const l of this.listeners) l(snap, prov, next);
   }
 
   get text() {
@@ -297,7 +308,7 @@ export class CoverageEngine {
     const finalText = this.text;
     for (const [id, p] of Object.entries(this.pendingJudge)) {
       const item = this.items.find((i) => i.id === id);
-      if (item && isEvidence(p.quote, finalText, item, this.evidenceMinWords(item))) {
+      if (item && isEvidence(p.quote, finalText, item, this.evidenceMinWords(item), this.loose(item, p.confidence === "high"))) {
         const span = locateQuote(p.quote, this.words, [Math.max(0, this.words.length - 60)]);
         this.set({
           itemId: id,
@@ -406,7 +417,7 @@ export class CoverageEngine {
     const partialSentFrom = this.partialJudgedLen;
     const newStart = newWords[0]?.startMs ?? 0;
     this.lastJudgedStartMs = newStart;
-    const ctxWords = this.words.slice(0, this.judgedUpToWord).filter((w) => w.startMs >= newStart - 20000);
+    const ctxWords = this.words.slice(0, this.judgedUpToWord).filter((w) => w.startMs >= newStart - 45000);
     // where the judged words start (new words first, then context): quotes are placed there, not at an earlier repeat
     const prefer = [this.judgedUpToWord, this.judgedUpToWord - ctxWords.length];
     const finalText = this.text;
@@ -452,11 +463,12 @@ export class CoverageEngine {
       const item = this.items.find((i) => i.id === c.itemId);
       if (!item || item.matchMode !== "semantic") continue;
       const minWords = this.evidenceMinWords(item);
-      if (!isEvidence(c.evidenceQuote, transcript, item, minWords)) {
+      const loose = this.loose(item, c.confidence === "high");
+      if (!isEvidence(c.evidenceQuote, transcript, item, minWords, loose)) {
         // quote is in the in-progress words only: show it now, confirm when the finished text arrives
-        if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords) && this.coverage[c.itemId]?.status !== "said")
+        if (withPartial && !isVerbatim(c.evidenceQuote, transcript) && isEvidence(c.evidenceQuote, withPartial, item, minWords, loose) && this.coverage[c.itemId]?.status !== "said")
           this.pendingJudge[c.itemId] = { quote: c.evidenceQuote, confidence: c.confidence, finalsSeen: 0 };
-        else if (negatedEvidence(c.evidenceQuote, transcript, item, minWords)) {
+        else if (negatedEvidence(c.evidenceQuote, transcript, item, minWords, loose)) {
           const span = locateQuote(c.evidenceQuote, this.words, prefer);
           // set() never lowers a ✓ already earned elsewhere
           this.set({
@@ -492,6 +504,12 @@ export class CoverageEngine {
       if (item?.matchMode !== "forbidden" || !isEvidence(f.evidenceQuote, transcript, item, 1)) continue;
       const span = locateQuote(f.evidenceQuote, this.words, prefer);
       this.set({ itemId: f.itemId, status: "forbidden", evidenceQuote: f.evidenceQuote, startMs: span?.startMs, endMs: span?.endMs, source: "live_judge" });
+    }
+    // the AI's pick for what to say next; an older check that finished late doesn't override a newer pick
+    if (res.nextItemId !== undefined && seq >= this.nextSeq) {
+      if (seq !== Infinity) this.nextSeq = seq;
+      const pick = res.nextItemId ? this.items.find((i) => i.id === res.nextItemId) : undefined;
+      this.suggestedNext = pick && pick.matchMode !== "forbidden" && this.coverage[pick.id]?.status !== "said" ? pick.id : null;
     }
     // an older check that finished late doesn't move the beat back
     if (res.currentBeatId && this.beats.some((b) => b.id === res.currentBeatId) && seq >= this.beatSeq) {
@@ -529,8 +547,9 @@ export class CoverageEngine {
         };
         continue;
       }
-      if (r.status === "said" && cur?.status !== "said" && item.matchMode === "semantic" && !isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
-        if (negatedEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) {
+      const loose = this.loose(item, r.status === "said");
+      if (r.status === "said" && cur?.status !== "said" && item.matchMode === "semantic" && !isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item), loose)) {
+        if (negatedEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item), loose)) {
           const span = locateQuote(r.evidenceQuote!, this.words);
           this.coverage[r.itemId] = this.capEmbedded({
             itemId: r.itemId,
@@ -547,7 +566,7 @@ export class CoverageEngine {
         continue;
       }
       if (r.status === "said" || r.status === "forbidden") {
-        if (!isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item))) continue;
+        if (!isEvidence(r.evidenceQuote, transcript, item, this.evidenceMinWords(item), loose)) continue;
       } else if (r.status === "maybe" && !isVerbatim(r.evidenceQuote, transcript)) continue;
       if (r.evidenceQuote) {
         const span = locateQuote(r.evidenceQuote, this.words);

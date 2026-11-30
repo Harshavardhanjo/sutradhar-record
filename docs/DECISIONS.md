@@ -516,3 +516,20 @@ User: "Why is OnCue still hosted on sutradhar-record.vercel.app… it should be 
 
 ## 30 Nov 2026: hackathon track confirmed: Small business
 Owner: "in the Wispr Flow hackathon it should come under the small businesses category." OnCue's framing for the track: every creator is a small business, with brand deals as revenue and reshoots as cost. The pitch deck's cover and users slide say so.
+
+## 30 Nov 2026: points tick in context and in any order; the prompter shows the topic to cover next
+Owner, after a test shoot of the demo video: "I was contextually talking about the next point, but it was not actually ticking it… the order also shouldn't matter… it should tell me what topic I should cover next."
+
+What was wrong:
+- **Paraphrases were dropped silently.** A live AI tick needed its quote to share a word (or stem) with the point's text. A point made in context ("that thing I planned just slips away" for "you forget a point") failed that check, even when the AI was sure.
+- **The AI only judged the newest sentence,** with the last 20 s as background, so a point built over several sentences was often missed.
+- **The prompter always showed the next point in plan order,** so covering point 3 before point 2 left the cue pointing at the wrong thing.
+- **Cues read like lines to say** ("Every tick is live"), not topics to cover.
+
+What changed:
+- **Own points can be made in context.** For the creator's OWN talking points only, a "high" AI call no longer needs a shared word (`evidenceCheck(..., loose)`). The quote must still be verbatim, at least 3 content words, and not negated. A "medium" AI call, a 2-word quote, or any negator near it still never ticks.
+- **Brand lines are unchanged and stay strict:** they still need their own words, and codes and links still match exactly on the device. This keeps the "never falsely say done" rule where it matters, for what a sponsor paid for.
+- **The AI reads the context and the new speech together** (last ~45 s instead of ~20 s), and is told that points come in any order and are often made across sentences or by referring back.
+- **The AI picks the topic to cover next** (`nextItemId` in the judge answer): the open point the creator's latest speech leads into. The prompter shows it under "cover next", with the other open topics as "also left"; the corner checklist puts it on top with an arrow. Before the first check, or when the pick is already ✓, plan order is the fallback.
+- **Cues are topic labels.** The prep prompt now asks for a 1–4 word topic ("Indian languages"), never words to say. The /pitch and /try demo cues were rewritten the same way.
+- **Laptops and desktops get 1080p by default** (no touch screen → ideal 1920×1080); phones and tablets stay at 720p. 1080p takes are saved at 4 Mbps instead of 1.5.
