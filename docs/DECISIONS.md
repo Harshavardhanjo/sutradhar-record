@@ -513,3 +513,6 @@ How it works:
 
 ## 30 Nov 2026: the live link is now https://oncue-app.vercel.app
 User: "Why is OnCue still hosted on sutradhar-record.vercel.app… it should be on OnCue." `oncue.vercel.app` and `getoncue.vercel.app` belong to someone else, so `oncue-app.vercel.app` was added as a production domain of the same Vercel project. Every production deploy updates it. `sutradhar-record.vercel.app` keeps working, so links already shared don't break (the form needs the live link to work until 2 Dec). README, DEMO_SCRIPT, HANDOFF and /pitch (whose exact brand line is the live link) now use the new name.
+
+## 30 Nov 2026: hackathon track confirmed: Small business
+Owner: "in the Wispr Flow hackathon it should come under the small businesses category." OnCue's framing for the track: every creator is a small business, with brand deals as revenue and reshoots as cost. The pitch deck's cover and users slide say so.
