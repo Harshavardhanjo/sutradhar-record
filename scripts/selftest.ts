@@ -15,7 +15,8 @@ import { lightingCheck, soundCheck } from "../lib/shootcheck";
 import { Replay } from "../lib/replay";
 import { BRAND as NIMBU } from "../lib/samples/brand";
 import { REAL } from "../lib/samples/real";
-import { newChaiProject, newMoneyProject } from "../lib/store/local";
+import { newChaiProject, newMoneyProject, newPitchProject } from "../lib/store/local";
+import { PITCH_BRIEF } from "../lib/pitch";
 import { MONEY_BRIEF, MONEY_SHOOT } from "../lib/money";
 import { pct, summarize } from "../lib/ops";
 import { opsKeyOk } from "../lib/opsAuth";
@@ -102,6 +103,20 @@ eq(normalizedString("chai forty two"), "chai 42", "chai forty two");
   eq(code("use code paisa fifty"), "said", "money demo: code 'paisa fifty' ✓");
   eq(code("use code PAISA 15 for fifty rupees in your first jar"), "maybe", "money demo: the dare, PAISA 15 → ?");
 }
+// --- /pitch: the demo video shot in OnCue. OnCue is the brand: its name and the live link must be exact ---
+{
+  const p = newPitchProject();
+  const brand = p.items.filter((i) => !/^s\d+-/.test(i.id));
+  eq(brand.every((i) => PITCH_BRIEF.includes(i.sourceQuote)), true, "pitch: every brand line's sourceQuote is in the brief");
+  const link = (text: string) => {
+    const e = new CoverageEngine({ items: brand, lang: "en" });
+    e.addFinal({ id: "a", text, startMs: 0, endMs: 4000, isFinal: true });
+    return e.coverage["url"]?.status ?? "missing";
+  };
+  eq(link("try it at sutradhar record dot vercel dot app"), "said", "pitch: the live link said in words ✓");
+  eq(link("try it at sutradhar records dot vercel dot app"), "maybe", "pitch: one wrong letter in the link → ?");
+}
+
 function run(text: string) {
   const e = new CoverageEngine({ items: DEMO_ITEMS });
   const words = text.split(/\s+/);

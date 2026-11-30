@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DEMO_BEATS, DEMO_BRIEF, DEMO_CONFUSIONS, DEMO_ITEMS, DEMO_PREP, DEMO_SCRIPT } from "../demo";
 import { CHAI_BRIEF, CHAI_ITEMS, CHAI_PREP, CHAI_SCRIPT } from "../chai";
 import { MONEY_BRIEF, MONEY_ITEMS, MONEY_PREP, MONEY_PRESHOT, MONEY_SCRIPT, MONEY_TITLE, type PreShotTake } from "../money";
+import { PITCH_BRIEF, PITCH_ITEMS, PITCH_PREP, PITCH_SCRIPT, PITCH_TITLE } from "../pitch";
 import type { Coverage, Project, Take, TranscriptSegment } from "../types";
 import { parseScript } from "../script/parse";
 
@@ -350,6 +351,26 @@ export function newMoneyProject(): Project {
     });
   }
   return p;
+}
+
+/** The submission's demo video, shot in OnCue (/pitch): five parts pitching OnCue, OnCue as the brand. */
+export function newPitchProject(): Project {
+  const parsed = parseScript(PITCH_SCRIPT);
+  const brandSeg = parsed.segments.find((s) => s.isIntegration) ?? parsed.segments[0];
+  return newProject({
+    title: PITCH_TITLE,
+    mode: "script",
+    script: { rawText: PITCH_SCRIPT, source: "paste" },
+    brief: { rawText: PITCH_BRIEF, source: "paste" },
+    beats: parsed.segments.map((b) => ({ ...b, ...PITCH_PREP.parts[b.id] })),
+    items: [
+      ...parsed.pointers.map((i) => (PITCH_PREP.cues[i.id] ? { ...i, short: PITCH_PREP.cues[i.id] } : i)),
+      ...PITCH_ITEMS.map((i) => ({ ...i, segmentId: brandSeg.id })),
+    ],
+    language: "en",
+    isDemo: true,
+    confirmed: true,
+  });
 }
 
 /** React hook: live project state backed by localStorage. */
