@@ -8,6 +8,15 @@
 
 ---
 
+## The submission video: shot in OnCue (about 2 minutes)
+
+Open https://oncue-app.vercel.app/pitch on a laptop in Chrome. It sets up a 5-part pitch of OnCue, and OnCue cues you through it and ticks every point as you make it. Part 4 treats OnCue as the brand: say the name and the link exactly (“oncue app dot vercel dot app”).
+
+1. Start a screen recording of the browser window with your mic on: Windows Win + Alt + R (Game Bar), Mac Cmd + Shift + 5. OnCue saves only the camera, so the screen recording is what shows the ticks.
+2. Press **Start the shoot**, allow the camera and mic, and shoot each part with Space. Talk from the points; don’t read.
+3. If a verdict says a point is missing, retake it on camera. That’s the product working; don’t cut it.
+4. After the last verdict, open the report for a few seconds, then stop the recording. That file is the demo video.
+
 ## What you'll say on camera (read this first)
 
 The demo video is a long-form talking-head video, "5 money mistakes I made in my 20s" (about 11 minutes, 7 parts), sponsored by Paisaurus (a made-up savings app). Five parts come already shot (sample takes, no recording); you shoot the other two, part by part, **in your own words** from short points. There is nothing to read. **Bold** marks the slip you make on purpose.
