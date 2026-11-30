@@ -55,3 +55,9 @@ next-env.d.ts
 !/fixtures/audio/.gitkeep
 !/fixtures/audio/README.md
 !/fixtures/audio/consented/
+
+# demo video and exported deck/thumbnail: never committed or deployed
+*.mov
+*.mp4
+/OnCue-*.pdf
+/OnCue-youtube-thumbnail.jpg
