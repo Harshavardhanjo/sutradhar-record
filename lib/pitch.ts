@@ -1,7 +1,7 @@
 // The submission's demo video, shot in OnCue itself (/pitch): the creator pitches OnCue to camera while OnCue
 // cues them through five short parts and ticks each point. Screen-record the browser while shooting, and the
 // video shows both the pitch and the live ticks. Part 4 treats OnCue as the brand: its name and the live link
-// must be said exactly. About 2 minutes.
+// must be said exactly. Under 3 minutes in all (talk ~2 min plus verdicts).
 // Every sourceQuote below is an exact substring of PITCH_BRIEF.
 import type { MustSayItem } from "./types";
 
@@ -87,8 +87,8 @@ export const PITCH_PREP: { parts: Record<string, { targetSec: number }>; cues: R
     s1: { targetSec: 15 },
     s2: { targetSec: 25 },
     s3: { targetSec: 30 },
-    s4: { targetSec: 20 },
-    s5: { targetSec: 30 },
+    s4: { targetSec: 15 },
+    s5: { targetSec: 25 },
   },
   // Topic labels (what to cover next), never lines to read out.
   cues: {
