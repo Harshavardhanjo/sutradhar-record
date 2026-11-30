@@ -1,5 +1,5 @@
 "use client";
-// Home: neubrutalist studio. The product plays in the hero (the brand-deal sample, on its own, looping).
+// Home: neubrutalist studio. The product plays in the hero: the real-creator sample (CC BY footage), muted, looping.
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import { SampleFrame, usePlayer } from "@/components/SampleFrame";
 import { IconArrowRight, IconCheck, IconPlay, IconRec } from "@/components/Icons";
 import { listProjects, newProject, saveProject } from "@/lib/store/local";
 import { browserDefaultLang } from "@/lib/match/lang";
-import { BRAND } from "@/lib/samples/brand";
+import { REAL } from "@/lib/samples/real";
 import type { Project } from "@/lib/types";
 
 const TICKER = ["India runs on voice", "Plan your parts", "Check your shot", "Shoot one part at a time", "Ticks as you talk", "Brand lines, exactly", "A verdict after every take", "No more reshoots"];
@@ -30,8 +30,9 @@ export default function Home() {
   const router = useRouter();
   const [recent, setRecent] = useState<Project[]>([]);
   useEffect(() => setRecent(listProjects()), []);
-  // the hero plays the brand-deal sample by itself, on a loop, muted, with no narration
-  const { replay, snap } = usePlayer(BRAND, { autoplay: true, loop: true });
+  // the hero plays the real-creator sample by itself, on a loop, muted (so it can autoplay), with no narration.
+  // (The animated brand-deal sample is hidden until it is rebuilt from a real shoot.)
+  const { replay, snap, yt } = usePlayer(REAL, { autoplay: true, loop: true });
 
   const startNew = () => {
     const p = newProject({ mode: "script", title: "My video", language: browserDefaultLang() });
@@ -104,16 +105,20 @@ export default function Home() {
           <div className="relative">
             <Link href="/sample" aria-label="See the walkthrough" className="block rotate-[1.2deg] transition-transform hover:rotate-0">
               <div className="nb-card stage overflow-hidden !rounded-[22px] p-2.5" style={{ boxShadow: "10px 10px 0 #111", borderColor: "#111" }}>
-                <SampleFrame snap={snap} replay={replay} />
+                <SampleFrame snap={snap} replay={replay} ytRef={yt} muted />
               </div>
             </Link>
             <span className="sticker wobble pointer-events-none absolute -left-4 -top-5 bg-emerald-500 text-sm text-zinc-100" style={{ ["--r" as string]: "-7deg" }}>
               <IconCheck className="h-3.5 w-3.5" /> ticks as she talks
             </span>
             <span className="sticker wobble pointer-events-none absolute -bottom-5 right-6 bg-amber-400 text-sm text-zinc-100" style={{ ["--r" as string]: "5deg" }}>
-              catches &ldquo;CHAI 24&rdquo;!
+              catches a missed point!
             </span>
             <span className="sticker pointer-events-none absolute -right-3 top-1/3 hidden rotate-6 bg-zinc-900 text-xs text-zinc-100 lg:inline-flex">her screen, live</span>
+            <p className="mt-9 text-xs text-zinc-500">
+              Real creator footage: &ldquo;My First YouTube Video&rdquo; by Michelle Manuel (CC BY), with OnCue&apos;s overlay. Not affiliated with or endorsed by
+              the creator.
+            </p>
           </div>
         </section>
       </div>

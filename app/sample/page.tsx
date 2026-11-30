@@ -2,7 +2,7 @@
 // The guided, hands-on walkthrough for judges. No mic, no camera, no login.
 //   0. Read this first: the problem, what OnCue does, how to read the walkthrough.
 //   1. A real creator: a real, unedited CC BY YouTube video, three part takes.
-//   2. A brand deal: an animated NimbuFresh shoot (made-up brand), with a wrong promo code and a retake.
+//   (2. A brand deal, the animated sample, is hidden for now: see SAMPLES.)
 // The viewer drives it: it stops at every step until they press Continue, they click what the creator would
 // click (fix the light, start the take, next part / retake), and they try the checks themselves.
 // See lib/replay.ts for what is real and what is recorded.
@@ -16,12 +16,12 @@ import { IconArrowLeft, IconArrowRight, IconPause, IconPlay, IconRec, IconReplay
 import { cueOf } from "@/components/hud";
 import type { SampleDef } from "@/lib/replay";
 import { REAL } from "@/lib/samples/real";
-import { BRAND } from "@/lib/samples/brand";
 import { fmtMs } from "@/lib/match/transcript";
 import { newProject, saveProject } from "@/lib/store/local";
 import { browserDefaultLang } from "@/lib/match/lang";
 
-const SAMPLES = [REAL, BRAND];
+// The animated brand-deal sample (lib/samples/brand.ts) is hidden until it is rebuilt from a real shoot (owner, 30 Nov).
+const SAMPLES = [REAL];
 const BRIEFED = "oncue:briefed";
 
 export default function SamplePage() {
@@ -41,7 +41,7 @@ export default function SamplePage() {
         <Link href="/" aria-label="OnCue home">
           <Logo />
         </Link>
-        {briefed && (
+        {briefed && SAMPLES.length > 1 && (
           <div className="nb-flat flex items-center gap-1 bg-zinc-900 p-1 text-sm" role="tablist" aria-label="Samples">
             {SAMPLES.map((s, i) => (
               <button
@@ -156,20 +156,23 @@ function ReadFirst({ onStart }: { onStart: () => void }) {
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl font-black uppercase">Two samples, about 3 minutes each</h2>
+        <h2 className="font-display text-xl font-black uppercase">The sample, about 3 minutes</h2>
         <ul className="space-y-2 leading-relaxed text-zinc-300">
           <li>
-            <b className="text-zinc-100">1 · A real creator.</b> A real, unedited YouTube video (Creative Commons): Michelle, a singer from Calcutta,
+            <b className="text-zinc-100">A real creator.</b> A real, unedited YouTube video (Creative Commons): Michelle, a singer from Calcutta,
             introducing her channel. Her plan is three parts; OnCue cues her through each and judges every take.
           </li>
           <li>
-            <b className="text-zinc-100">2 · A brand deal.</b> An animated creator shoots a sponsored part for a made-up brand, says the promo code wrong,
-            and OnCue catches it before she packs up.
+            <b className="text-zinc-100">Brand lines and a caught slip?</b> Shoot it yourself at{" "}
+            <Link href="/try" className="font-semibold text-zinc-100 underline decoration-[3px] underline-offset-4">
+              /try
+            </Link>
+            : a sponsor part where every digit of the promo code must match.
           </li>
         </ul>
         <p className="text-sm leading-relaxed text-zinc-500">
           What&apos;s real: every tick comes from OnCue&apos;s real matcher running on the creator&apos;s words; lines judged on meaning replay answers recorded
-          from the real AI judge, so the walkthrough plays the same every time and needs no mic. The creator in sample 2 is an illustration.
+          from the real AI judge, so the walkthrough plays the same every time and needs no mic.
         </p>
       </section>
 

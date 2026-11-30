@@ -151,7 +151,7 @@ export function usePlayer(def: SampleDef, opts: { autoplay?: boolean; loop?: boo
 }
 
 /** YouTube's own embedded player, filling the frame; clicks go to OnCue's controls, not YouTube's. */
-function YouTubeBackground({ videoId, startMs, ytRef }: { videoId: string; startMs: number; ytRef: RefObject<YTPlayer | null> }) {
+function YouTubeBackground({ videoId, startMs, ytRef, muted }: { videoId: string; startMs: number; ytRef: RefObject<YTPlayer | null>; muted?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let p: YTPlayer | null = null;
@@ -169,6 +169,8 @@ function YouTubeBackground({ videoId, startMs, ytRef }: { videoId: string; start
         playerVars: { controls: 0, rel: 0, cc_load_policy: 0, playsinline: 1, disablekb: 1, iv_load_policy: 3, fs: 0, modestbranding: 1, start: Math.floor(startMs / 1000) },
         events: {
           onReady: (e) => {
+            // muted: browsers only autoplay muted video, and the overlay follows the video clock (the home hero)
+            if (muted) e.target.mute();
             ytRef.current = e.target;
             e.target.unloadModule?.("captions"); // OnCue shows its own cues; hide YouTube's captions
           },
@@ -186,7 +188,7 @@ function YouTubeBackground({ videoId, startMs, ytRef }: { videoId: string; start
       p?.destroy();
       if (box) box.replaceChildren();
     };
-  }, [videoId, startMs, ytRef]);
+  }, [videoId, startMs, ytRef, muted]);
   return (
     <>
       <div ref={host} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
@@ -227,6 +229,7 @@ export function SampleFrame({
   onPlay,
   showPlay,
   controls,
+  muted,
 }: {
   snap: Snapshot;
   replay: Replay;
@@ -234,6 +237,8 @@ export function SampleFrame({
   onPlay?: () => void;
   showPlay?: boolean;
   controls?: FrameControls;
+  /** start the real footage muted, so it can autoplay (the home hero) */
+  muted?: boolean;
 }) {
   const { project, def } = replay;
   const live = snap.phase === "live";
@@ -245,7 +250,7 @@ export function SampleFrame({
   const firstVideoMs = def.takes[0].videoOffset !== undefined ? def.takes[0].start - def.takes[0].videoOffset : 0;
   return (
     <div className={`stage @container relative aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${def.video ? "" : "grain"}`}>
-      {def.video ? <YouTubeBackground videoId={def.video.id} startMs={firstVideoMs} ytRef={ytRef ?? fallback} /> : <Creator level={snap.level} speaking={snap.speaking} />}
+      {def.video ? <YouTubeBackground videoId={def.video.id} startMs={firstVideoMs} ytRef={ytRef ?? fallback} muted={muted} /> : <Creator level={snap.level} speaking={snap.speaking} />}
       {def.video && <div className="pointer-events-none absolute inset-0 z-[6] bg-gradient-to-b from-black/60 via-transparent to-black/25" />}
       <div className="vf-corners pointer-events-none absolute inset-[2.2cqw] z-[7]" />
 
