@@ -26,6 +26,51 @@ const STEPS = [
   { t: "Verdict", b: "After every take: all said, or exactly what's missing. Retake just that part. The editor gets a shot list." },
 ];
 
+/** The full demo (8½ min, normal speed), shot inside OnCue. The 3-minute sped-up cut is only for the form. */
+const DEMO_VIDEO_ID = "T04fQE8NxbA";
+
+/** The team, and how to reach them. Add a link only once its owner has agreed to show it. */
+const TEAM: { name: string; role: string; links: { label: string; href: string }[] }[] = [
+  {
+    name: "Harshavardhan",
+    role: "Product and core build: the recording flow, the matcher and the live AI judge.",
+    links: [{ label: "Email", href: "mailto:harshavardhanjo@gmail.com" }],
+  },
+  {
+    name: "Divyansh Bhatia",
+    role: "Reliability and languages: the Hinglish and Tanglish packs, editor export, the ops dashboard.",
+    links: [],
+  },
+];
+
+/** Click to play: a poster until pressed, then the YouTube player (no-cookie host), so nothing loads up front. */
+function DemoVideo() {
+  const [play, setPlay] = useState(false);
+  return (
+    <div className="nb-card relative aspect-video overflow-hidden bg-black p-0">
+      {play ? (
+        <iframe
+          className="absolute inset-0 h-full w-full"
+          src={`https://www.youtube-nocookie.com/embed/${DEMO_VIDEO_ID}?autoplay=1&rel=0`}
+          title="OnCue demo video, shot inside OnCue"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+        />
+      ) : (
+        <button type="button" onClick={() => setPlay(true)} className="group absolute inset-0 h-full w-full" aria-label="Play the OnCue demo video (8 and a half minutes)">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/demo-poster.jpg" alt="" className="h-full w-full object-cover" />
+          <span className="absolute inset-y-0 right-0 grid w-[58%] place-items-center">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full border-[3px] border-zinc-100 bg-[var(--color-pop)] text-3xl text-white shadow-[4px_4px_0_#111] transition-transform group-hover:scale-105">
+              ▶
+            </span>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Home() {
   const router = useRouter();
   const [recent, setRecent] = useState<Project[]>([]);
@@ -165,6 +210,21 @@ export default function Home() {
           </ol>
         </section>
 
+        {/* the demo video, shot inside OnCue */}
+        <section className="pb-16">
+          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">Watch the demo</h2>
+          <p className="mt-2 max-w-2xl text-zinc-400">
+            8½ minutes, shot inside OnCue itself: every tick on screen is live. Also on{" "}
+            <a className="font-semibold text-zinc-100 underline underline-offset-4" href={`https://www.youtube.com/watch?v=${DEMO_VIDEO_ID}`} target="_blank" rel="noopener noreferrer">
+              YouTube
+            </a>
+            .
+          </p>
+          <div className="mt-6 max-w-4xl">
+            <DemoVideo />
+          </div>
+        </section>
+
         {/* call to action */}
         <section className="pb-16">
           <div className="nb-card flex flex-col items-start gap-6 bg-zinc-100 p-8 text-zinc-950 lg:flex-row lg:items-center lg:justify-between lg:p-10" style={{ boxShadow: "8px 8px 0 var(--color-pop)" }}>
@@ -176,6 +236,37 @@ export default function Home() {
               Start the walkthrough <IconArrowRight />
             </Link>
           </div>
+        </section>
+
+        {/* the team, and how to reach them */}
+        <section className="pb-16">
+          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">Built by</h2>
+          <p className="mt-2 max-w-2xl text-zinc-400">A two-person team. OnCue is a two-day MVP: if you&apos;re a creator, a talent manager or a brand and want to try it properly, get in touch.</p>
+          <ul className="mt-6 grid gap-6 sm:grid-cols-2">
+            {TEAM.map((m) => (
+              <li key={m.name} className="nb-card p-6">
+                <p className="font-display text-2xl font-black">{m.name}</p>
+                <p className="mt-2 leading-relaxed text-zinc-400">{m.role}</p>
+                {m.links.length ? (
+                  <p className="mt-4 flex flex-wrap gap-3">
+                    {m.links.map((l) => (
+                      <a
+                        key={l.label}
+                        href={l.href}
+                        target={l.href.startsWith("mailto:") ? undefined : "_blank"}
+                        rel="noopener noreferrer"
+                        className="nb-btn flex min-h-11 items-center bg-amber-400 px-4 text-[#111]"
+                      >
+                        {l.label}
+                      </a>
+                    ))}
+                  </p>
+                ) : (
+                  <p className="mt-4 text-sm font-semibold text-zinc-500">Contact details coming soon.</p>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
 
         {recent.length > 0 && (
