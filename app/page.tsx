@@ -50,8 +50,7 @@ const TEAM: { name: string; role: string; links: { label: string; href: string }
 ];
 
 /** Click to play: a poster until pressed, then the YouTube player (no-cookie host), so nothing loads up front. */
-function DemoVideo() {
-  const [play, setPlay] = useState(false);
+function DemoVideo({ play, setPlay }: { play: boolean; setPlay: (v: boolean) => void }) {
   return (
     <div className="nb-card relative aspect-video overflow-hidden bg-black p-0">
       {play ? (
@@ -91,6 +90,12 @@ export default function Home() {
     router.push(`/p/${p.id}/script`);
   };
   const tryVoice = () => router.push("/try");
+  // The demo video comes first: the hero button and the header scroll to it and start it.
+  const [playDemo, setPlayDemo] = useState(false);
+  const watchDemo = () => {
+    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPlayDemo(true);
+  };
 
   return (
     <main className="min-h-dvh overflow-x-hidden">
@@ -104,9 +109,12 @@ export default function Home() {
             <Link href="/test" className="hidden min-h-11 items-center rounded-xl px-3 font-semibold text-zinc-400 hover:text-zinc-100 sm:flex">
               Mic check
             </Link>
-            <Link href="/sample" className="nb-btn flex min-h-11 items-center gap-2 bg-amber-400 px-4 text-zinc-100">
-              <IconPlay /> Walkthrough
+            <Link href="/sample" className="hidden min-h-11 items-center rounded-xl px-3 font-semibold text-zinc-400 hover:text-zinc-100 sm:flex">
+              Walkthrough
             </Link>
+            <button type="button" onClick={watchDemo} className="nb-btn flex min-h-11 items-center gap-2 bg-amber-400 px-4 text-zinc-100">
+              <IconPlay /> Watch the demo
+            </button>
           </div>
         </nav>
 
@@ -131,9 +139,9 @@ export default function Home() {
               wrap until every line the brand paid for has landed.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Link href="/sample" className="nb-btn flex min-h-14 items-center gap-2 bg-[var(--color-pop)] px-6 text-lg text-zinc-100">
-                <IconPlay /> See it in action
-              </Link>
+              <button type="button" onClick={watchDemo} className="nb-btn flex min-h-14 items-center gap-2 bg-[var(--color-pop)] px-6 text-lg text-zinc-100">
+                <IconPlay /> Watch the demo
+              </button>
               <button onClick={tryVoice} className="nb-btn flex min-h-14 items-center gap-2 bg-zinc-900 px-6 text-lg text-zinc-100">
                 <IconRec className="h-4 w-4 text-red-500" /> Try it with your voice
               </button>
@@ -189,8 +197,25 @@ export default function Home() {
       </div>
 
       <div className="mx-auto max-w-[1280px] px-5 lg:px-10">
+        {/* the demo video, shot inside OnCue: first thing after the hero */}
+        <section id="demo" className="scroll-mt-4 py-16">
+          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">
+            Watch the <span className="highlight">demo</span>
+          </h2>
+          <p className="mt-2 max-w-2xl text-zinc-400">
+            8½ minutes, shot inside OnCue itself: every tick on screen is live. Also on{" "}
+            <a className="font-semibold text-zinc-100 underline underline-offset-4" href={`https://www.youtube.com/watch?v=${DEMO_VIDEO_ID}`} target="_blank" rel="noopener noreferrer">
+              YouTube
+            </a>
+            .
+          </p>
+          <div className="mt-6 max-w-5xl">
+            <DemoVideo play={playDemo} setPlay={setPlayDemo} />
+          </div>
+        </section>
+
         {/* the problem */}
-        <section className="py-16">
+        <section className="pb-16">
           <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">
             The reshoot <span className="highlight">problem</span>
           </h2>
@@ -217,21 +242,6 @@ export default function Home() {
               </li>
             ))}
           </ol>
-        </section>
-
-        {/* the demo video, shot inside OnCue */}
-        <section className="pb-16">
-          <h2 className="font-display text-3xl font-black uppercase leading-tight lg:text-4xl">Watch the demo</h2>
-          <p className="mt-2 max-w-2xl text-zinc-400">
-            8½ minutes, shot inside OnCue itself: every tick on screen is live. Also on{" "}
-            <a className="font-semibold text-zinc-100 underline underline-offset-4" href={`https://www.youtube.com/watch?v=${DEMO_VIDEO_ID}`} target="_blank" rel="noopener noreferrer">
-              YouTube
-            </a>
-            .
-          </p>
-          <div className="mt-6 max-w-4xl">
-            <DemoVideo />
-          </div>
         </section>
 
         {/* call to action */}
