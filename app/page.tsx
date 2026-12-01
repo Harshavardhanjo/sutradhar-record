@@ -34,12 +34,18 @@ const TEAM: { name: string; role: string; links: { label: string; href: string }
   {
     name: "Harshavardhan",
     role: "Product and core build: the recording flow, the matcher and the live AI judge.",
-    links: [{ label: "Email", href: "mailto:harshavardhanjo@gmail.com" }],
+    links: [
+      { label: "Email", href: "mailto:harshavardhanjo@gmail.com" },
+      { label: "LinkedIn", href: "https://www.linkedin.com/in/harshavardhan-jothi-kumar-259ba8185/" },
+    ],
   },
   {
     name: "Divyansh Bhatia",
     role: "Reliability and languages: the Hinglish and Tanglish packs, editor export, the ops dashboard.",
-    links: [],
+    links: [
+      { label: "Email", href: "mailto:divyanshbhatiajm19@gmail.com" },
+      { label: "LinkedIn", href: "https://www.linkedin.com/in/divyansh-bhatia-956914199/" },
+    ],
   },
 ];
 
