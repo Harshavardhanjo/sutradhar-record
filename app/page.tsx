@@ -32,7 +32,7 @@ const DEMO_VIDEO_ID = "T04fQE8NxbA";
 /** The team, and how to reach them. Add a link only once its owner has agreed to show it. */
 const TEAM: { name: string; role: string; links: { label: string; href: string }[] }[] = [
   {
-    name: "Harshavardhan",
+    name: "Harshavardhan J",
     role: "Product and core build: the recording flow, the matcher and the live AI judge.",
     links: [
       { label: "Email", href: "mailto:harshavardhanjo@gmail.com" },
