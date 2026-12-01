@@ -246,7 +246,7 @@ function postStatesAbsence(qw: string[], k: number, phrases: string[]): boolean 
  * ("sugar-free", "sugarless"), or a lone "free"/"less" right after one ("sugar free"; not "gluten, free from ...",
  * not "sugar but free delivery").
  */
-function statesAbsence(qw: string[], phrases: string[]): boolean {
+function statesAbsence(qw: string[], phrases: string[], reach = 0): boolean {
   const absent = absentWords(phrases);
   const isAbsent = (w: string) => contentTokens(bareWord(w)).some((x) => [...absent].some((y) => y === x || sameStem(x, y)));
   return qw.some((w, k) => {
@@ -254,7 +254,15 @@ function statesAbsence(qw: string[], phrases: string[]): boolean {
     if (NEGATORS.has(negKey(w))) {
       const after = qw.slice(k + 1, k + 5);
       const h = negHead(after);
-      return h >= 0 && !isFreeMarker(after[h]) && isAbsent(after[h]);
+      if (h >= 0 && !isFreeMarker(after[h]) && isAbsent(after[h])) return true;
+      // `reach` (the creator's own talking points only): the absent thing may come a few words on, in the same
+      // clause: "not AN ENTIRE script", "not GOING TO GIVE YOU an entire script" for "points, not a script".
+      // Brand lines keep reach 0: "no added sugar" must be restated right there.
+      for (const x of qw.slice(k + 1, k + 1 + reach)) {
+        if (isAbsent(x)) return true;
+        if (endsClause(x)) break;
+      }
+      return false;
     }
     const parts = w.toLowerCase().split("-").map(bareWord).filter(Boolean);
     if (parts.length >= 2 && /^(free|less)$/.test(parts[parts.length - 1])) return parts.slice(0, -1).some(isAbsent);
@@ -337,6 +345,8 @@ function skeleton(w: string): string {
 
 /** Content words a loose (own-point, in-context) quote needs: enough to carry an idea, not a stray phrase. */
 export const LOOSE_MIN_WORDS = 3;
+/** Own talking points: how many words after a "not" the negated thing may come ("not going to give you an entire script"). */
+export const LOOSE_NEG_REACH = 8;
 
 export type EvidenceItem = { textRequired: string; spokenForms?: string[]; short?: string };
 
@@ -400,7 +410,7 @@ function evidenceCheck(quote: string | undefined | null, text: string, item: Evi
   // A negative claim ("no added sugar", "not sticky", "gluten-free") needs its absence in the quote: "added sugar"
   // alone states the opposite. A "free" after a clause break ("gluten, free from preservatives") doesn't count.
   const ownNeg = itemText.split(/\s+/).some((w) => NEGATORS.has(negKey(w)));
-  if ((negativeClaim || ownNeg) && !postAbsent.size && !statesAbsence(qw, phrases)) return "negated";
+  if ((negativeClaim || ownNeg) && !postAbsent.size && !statesAbsence(qw, phrases, loose ? LOOSE_NEG_REACH : 0)) return "negated";
   return hits.some((at) => !negatedAround(t, at, at + q.length)) ? "ok" : "negated";
 }
 

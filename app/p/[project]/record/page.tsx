@@ -729,7 +729,7 @@ function Recorder() {
       sttProvider: sess?.provider ?? provider,
       offsetMs,
       beatEvents: e.beatEvents,
-      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies], judgeUsage: { ...e.judgeUsage } },
+      timing: { ticks: [...tickDelays.current], judgeMs: [...e.judgeLatencies], judgeLog: [...e.judgeLog], judgeUsage: { ...e.judgeUsage } },
       partId: partMode && partId ? partId : undefined,
       finalPassDone: false,
     };

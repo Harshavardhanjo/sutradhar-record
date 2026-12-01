@@ -846,10 +846,13 @@ export function createSttSession(opts: { provider?: SttProvider; keyterms: strin
 /**
  * Keyterms for STT boosting from a checklist, plus the right-hand side of mishearings the creator taught with
  * "I said it" (N3: "glow lap" → GlowLab boosts "GlowLab"). Hand-made rows (the demo's nimbo → nimbu) are not
- * sent, so existing projects get exactly the keyterms they got before. Deduplicated; the server caps at 40.
+ * sent. Then the creator's own topic labels ("Live ticks", "A 2-day MVP"), as phrases: in the demo shoot (30 Nov)
+ * Deepgram heard "live ticks" as "live text / live tech / tics" six times and "MVP" as "MPP" twice, which left
+ * "Live ticks" at ? in both 3-minute runs. Brand lines come first so the server's 40-term cap never drops one.
+ * Deduplicated. (Deepgram: phrases allowed, ≤ 500 tokens a request, 20–50 terms advised; see DECISIONS.)
  */
 export function keytermsFor(
-  items: { matchMode: string; textRequired: string; aliases: string[] }[],
+  items: { matchMode: string; textRequired: string; aliases: string[]; short?: string; segmentId?: string; fromScript?: boolean; id?: string }[],
   confusions: { heard?: string; canonical: string; taught?: boolean }[] = [],
 ) {
   const out: string[] = [];
@@ -859,5 +862,11 @@ export function keytermsFor(
     for (const t of [i.textRequired, ...i.aliases]) add(t);
   }
   for (const c of confusions) if (c.taught) add(c.canonical.trim());
+  for (const i of items) {
+    const own = i.matchMode === "semantic" && !!i.segmentId && (i.fromScript ?? /^s\d+-/.test(i.id ?? ""));
+    // "Points, not scripts" → "Points not scripts"; a leading article adds nothing ("A 2-day MVP" → "2-day MVP").
+    const label = own ? i.short?.replace(/[,;:!?"“”]/g, "").replace(/^(a|an|the)\s+/i, "").trim() : "";
+    if (label && label.split(/\s+/).length <= 4) add(label);
+  }
   return out;
 }

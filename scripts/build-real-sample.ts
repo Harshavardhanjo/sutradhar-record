@@ -60,7 +60,7 @@ async function main() {
   writeFileSync(
     "lib/samples/real.events.json",
     JSON.stringify(
-      { note: "Recorded by scripts/build-real-sample.ts: real shoot-prep AI + real engine + live AI judge (claude-haiku-5-5) per part take, on the clip's caption words.", recordedAt: new Date().toISOString(), finalLagMs: FINAL_LAG, prep: { parts: prepParts }, events: out },
+      { note: "Recorded by scripts/build-real-sample.ts: real shoot-prep AI + real engine + live AI judge (MODEL_FAST) per part take, on the clip's caption words.", recordedAt: new Date().toISOString(), finalLagMs: FINAL_LAG, prep: { parts: prepParts }, events: out },
       null,
       1,
     ) + "\n",

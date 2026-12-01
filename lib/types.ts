@@ -109,6 +109,8 @@ export type Coverage = Record<string, ItemCoverage>;
 export type TakeTiming = {
   ticks: { itemId: string; ms: number; via: string }[];
   judgeMs: number[];
+  /** Each live check: take time of the last word it saw, its ms, and the ids it called high / medium. */
+  judgeLog?: { atMs: number; ms: number; high: string[]; medium: string[] }[];
   judgeUsage?: UsageTally;
   finalUsage?: UsageTally;
   finalMs?: number;

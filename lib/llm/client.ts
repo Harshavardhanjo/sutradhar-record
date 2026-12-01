@@ -4,7 +4,9 @@ import type { z } from "zod";
 import { logCall, type CallCtx } from "../budget";
 
 export const MODEL_SMART = "claude-sonnet-5-5"; // brief extraction, final pass, plan
-export const MODEL_FAST = "claude-haiku-5-5"; // live judging
+// Live judging. Was claude-haiku-5-5; Sonnet 5.5 with thinking off got 31/33 real demo-shoot moments right vs
+// Haiku 23/33, at a similar p50 (scripts/judge-model-bench.ts, 2 Dec). Opus 5.5 scored the same at twice the price.
+export const MODEL_FAST = "claude-sonnet-5-5";
 
 let client: Anthropic | null = null;
 export function llmAvailable() {
@@ -16,6 +18,14 @@ function getClient() {
 }
 
 export class LlmError extends Error {}
+
+/**
+ * "Thinking off" differs by model: Haiku 5.5 takes `disabled` (effort ≤ high); Sonnet 5.5 rejects `disabled`
+ * with a 400 and turns thinking off with `between_tools` instead (effort ≤ high, no other field alongside it).
+ */
+function thinkingOff(model: string) {
+  return model.startsWith("claude-sonnet-5-5") ? ({ type: "between_tools" } as const) : ({ type: "disabled" } as const);
+}
 
 /**
  * Structured call validated with zod. On validation failure, retries once with the
@@ -56,7 +66,7 @@ export async function structured<T extends z.ZodType>(opts: {
         system: opts.cacheSystem ? [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }] : opts.system,
         messages: [{ role: "user", content: userMsg }],
         output_config: { format: zodOutputFormat(opts.schema), effort: opts.effort ?? "low" },
-        ...(opts.noThinking ? { thinking: { type: "disabled" as const } } : {}),
+        ...(opts.noThinking ? { thinking: thinkingOff(opts.model) } : {}),
       },
       {
         timeout: opts.timeoutMs ?? 60_000,

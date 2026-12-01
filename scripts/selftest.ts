@@ -772,6 +772,27 @@ eq(parseProject({ id: "00000000-0000-4000-8000-000000000000", title: "t", items:
   all.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, all.text);
   all.applyJudge({ covered: [], forbiddenHits: [], currentBeatId: null, nextItemId: "s2-p3" }, all.text);
   eq(seen[seen.length - 1], "s2-p3", "context: the next-topic pick reaches the screen");
+
+  // Demo shoot, 30 Nov: "Points, not scripts" (the item's own wording has a "not") came back ? when the "not"
+  // and "script" had words between them. Own points may have the gap; a flipped claim still never ticks.
+  const pts = { id: "s3-p2", kind: "talking_point", short: "Points, not scripts", aliases: [], required: true, matchMode: "semantic", segmentId: "s3", fromScript: true, sourceQuote: "Talking points, not a script to read", spokenForms: [], textRequired: "Talking points, not a script to read" } as unknown as MustSayItem;
+  for (const [q, want] of [
+    ["it's going to give you point by point thing, not an entire script that you look at and recite", "said"],
+    ["it gives you cues or points to talk about, and it's not going to give you an entire script that you read out", "said"],
+    ["it gives you small cues or points not a script", "said"],
+    ["it doesn't give you points, it gives you a full script to read", "not said"],
+  ] as const) {
+    const p = new CoverageEngine({ items: [pts] });
+    p.addFinal({ id: "a", text: q, startMs: 0, endMs: 5000, isFinal: true });
+    p.applyJudge({ covered: [{ itemId: "s3-p2", evidenceQuote: q, confidence: "high" }], forbiddenHits: [], currentBeatId: null }, p.text);
+    eq(p.coverage["s3-p2"]?.status === "said" ? "said" : "not said", want, `own 'not' point: ${q.slice(0, 50)}`);
+  }
+  // Brand lines keep the strict rule: the absence must be restated right after the negator.
+  const nas = { id: "nas", kind: "claim", short: "No added sugar", aliases: [], required: true, matchMode: "semantic", sourceQuote: "No added sugar", spokenForms: [], textRequired: "No added sugar" } as unknown as MustSayItem;
+  const bn = new CoverageEngine({ items: [nas] });
+  bn.addFinal({ id: "a", text: "it is not true that we put in a lot of added sugar", startMs: 0, endMs: 4000, isFinal: true });
+  bn.applyJudge({ covered: [{ itemId: "nas", evidenceQuote: "it is not true that we put in a lot of added sugar", confidence: "high" }], forbiddenHits: [], currentBeatId: null }, bn.text);
+  eq(bn.coverage["nas"]?.status === "said", false, "brand 'no added sugar': a far-off 'not' never ticks");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

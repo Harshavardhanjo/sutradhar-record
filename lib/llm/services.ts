@@ -143,7 +143,7 @@ export async function judgeLive(
   const t0 = Date.now();
   const fast = opts.provider === "claude" ? null : fastJudgeProvider();
   let out: z.infer<typeof JudgeOut> | null = null;
-  let used = "claude-haiku-5-5";
+  let used: string = MODEL_FAST;
   if (fast) {
     try {
       out = await fastJudge(fast, judgeSystem, judgeUser(req), Math.min(3000, ctx?.timeoutMs ?? 3000), ctx);

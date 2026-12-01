@@ -1,0 +1,475 @@
+[
+ {
+  "note": "8.5-min video: points, not scripts (ended ?)",
+  "expect": "s3-p2",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s3-p2",
+     "kind": "talking_point",
+     "textRequired": "Talking points, not a script to read",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Points, not scripts"
+    },
+    {
+     "id": "s3-p3",
+     "kind": "talking_point",
+     "textRequired": "Each point ticks the moment you say it",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Live ticking"
+    },
+    {
+     "id": "s3-p4",
+     "kind": "talking_point",
+     "textRequired": "It works in English, Tanglish and Hinglish",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Indian languages"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s3",
+     "title": "What OnCue does",
+     "cue": "OnCue is a teleprompter that listens",
+     "text": "- OnCue is a teleprompter that listens\n- Talking points, not a script to read\n- Each point ticks the moment you say it\n- It works in English, Tanglish and Hinglish"
+    }
+   ],
+   "newText": "and it's going to give you point by point thing, not an entire script that you look at and recite. Right? So how does this happen?",
+   "context": "So what is OnCue? So what does it actually do? So OnCue is a live AI proactive teleprompter. So a teleprompter gives you the entire script that you have to learn from. But OnCue is not that. OnCue is going to preserve your naturalism"
+  }
+ },
+ {
+  "note": "8.5-min video: live ticking (ticked +8.5 s)",
+  "expect": "s3-p3",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s3-p2",
+     "kind": "talking_point",
+     "textRequired": "Talking points, not a script to read",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Points, not scripts"
+    },
+    {
+     "id": "s3-p3",
+     "kind": "talking_point",
+     "textRequired": "Each point ticks the moment you say it",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Live ticking"
+    },
+    {
+     "id": "s3-p4",
+     "kind": "talking_point",
+     "textRequired": "It works in English, Tanglish and Hinglish",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Indian languages"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s3",
+     "title": "What OnCue does",
+     "cue": "OnCue is a teleprompter that listens",
+     "text": "- OnCue is a teleprompter that listens\n- Talking points, not a script to read\n- Each point ticks the moment you say it\n- It works in English, Tanglish and Hinglish"
+    }
+   ],
+   "newText": "covering every single segment of the video or not. And depending on what he has spoken now, his next segment adapts accordingly so that his",
+   "context": "So what is OnCue? So what does it actually do? So OnCue is a live AI proactive teleprompter. So a teleprompter gives you the entire script that you have to learn from. But OnCue is not that. OnCue is going to preserve your naturalism and it's going to give you point by point thing, not an entire script that you look at and recite. Right? So how does this happen? So this happens through a method that we will call live ticking. So this also happens in game servers. So every tick of the video, we proactively check if the content creator on screen is actually"
+  }
+ },
+ {
+  "note": "8.5-min video: Indian languages (ticked +10.9 s)",
+  "expect": "s3-p4",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s3-p2",
+     "kind": "talking_point",
+     "textRequired": "Talking points, not a script to read",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Points, not scripts"
+    },
+    {
+     "id": "s3-p4",
+     "kind": "talking_point",
+     "textRequired": "It works in English, Tanglish and Hinglish",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Indian languages"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s3",
+     "title": "What OnCue does",
+     "cue": "OnCue is a teleprompter that listens",
+     "text": "- OnCue is a teleprompter that listens\n- Talking points, not a script to read\n- Each point ticks the moment you say it\n- It works in English, Tanglish and Hinglish"
+    }
+   ],
+   "newText": "And thanks to, this is possible. We can cover any Indian language that we want.",
+   "context": "and it's going to give you point by point thing, not an entire script that you look at and recite. Right? So how does this happen? So this happens through a method that we will call live ticking. So this also happens in game servers. So every tick of the video, we proactively check if the content creator on screen is actually covering every single segment of the video or not. And depending on what he has spoken now, his next segment adapts accordingly so that his flow of narration doesn't get lost. Right? So one last thing that I had to cover that OnCue is reminding to me right now is that this hackathon is made for India, which means there are a lot of Indian languages that we have to cover."
+  }
+ },
+ {
+  "note": "8.5-min video: 2-day MVP (ticked +10.9 s)",
+  "expect": "s5-p2",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s5-p2",
+     "kind": "talking_point",
+     "textRequired": "This is an MVP built in two days, so it can make mistakes",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "A 2-day MVP"
+    },
+    {
+     "id": "s5-p3",
+     "kind": "talking_point",
+     "textRequired": "With more time, it becomes a proper product",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Where it goes next"
+    },
+    {
+     "id": "s5-p4",
+     "kind": "talking_point",
+     "textRequired": "Made for India Runs on Voice",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "India Runs on Voice"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s5",
+     "title": "Close",
+     "cue": "Every slip is caught before you pack up",
+     "text": "- Every slip is caught before you pack up\n- This is an MVP built in two days, so it can make mistakes\n- With more time, it becomes a proper product\n- Made for India Runs on Voice"
+    }
+   ],
+   "newText": "So the product is not fully done. It was done within a span of two days.",
+   "context": "So OnCue, what does it actually do? They're gonna close it off with a small summary. It's gonna find your slips early on during the shooting process of the video pipeline itself. So let's say you shoot something and you find it out during the editing phase, it's frustrating. Like, you have to go back and shoot the entire segment again. But with OnCue, you know what you're talking about. OnCue is gonna guide you throughout the entire and it is going to catch any mistakes that you make early on. And I'm gonna be very honest with you. So was my product OnCue. It's a two day MVP. So the product is not"
+  }
+ },
+ {
+  "note": "8.5-min video: where it goes next",
+  "expect": "s5-p3",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s5-p3",
+     "kind": "talking_point",
+     "textRequired": "With more time, it becomes a proper product",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Where it goes next"
+    },
+    {
+     "id": "s5-p4",
+     "kind": "talking_point",
+     "textRequired": "Made for India Runs on Voice",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "India Runs on Voice"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s5",
+     "title": "Close",
+     "cue": "Every slip is caught before you pack up",
+     "text": "- Every slip is caught before you pack up\n- This is an MVP built in two days, so it can make mistakes\n- With more time, it becomes a proper product\n- Made for India Runs on Voice"
+    }
+   ],
+   "newText": "and the amount of time that they spend during the shooting phase of the video. And this also eliminates the entire point of having another human",
+   "context": "But with OnCue, you know what you're talking about. OnCue is gonna guide you throughout the entire and it is going to catch any mistakes that you make early on. And I'm gonna be very honest with you. So was my product OnCue. It's a two day MVP. So the product is not So the product is not fully done. It was done within a span of two days. It's a MPP made in two days, and where am I looking at it Where am I looking at this product going forward? Right? So this product is something that content creators can use to fully plan out their entire script end to end and then record it on the spot. So it is going to reduce the amount of takes that they do"
+  }
+ },
+ {
+  "note": "run 3: slips caught early, said in context",
+  "expect": "s5-p1",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s5-p3",
+     "kind": "talking_point",
+     "textRequired": "With more time, it becomes a proper product",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Where it goes next"
+    },
+    {
+     "id": "s5-p1",
+     "kind": "talking_point",
+     "textRequired": "Every slip is caught before you pack up",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Slips caught early"
+    },
+    {
+     "id": "s5-p2",
+     "kind": "talking_point",
+     "textRequired": "This is an MVP built in two days, so it can make mistakes",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "A 2-day MVP"
+    },
+    {
+     "id": "s5-p4",
+     "kind": "talking_point",
+     "textRequired": "Made for India Runs on Voice",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "India Runs on Voice"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s5",
+     "title": "Close",
+     "cue": "Every slip is caught before you pack up",
+     "text": "- Every slip is caught before you pack up\n- This is an MVP built in two days, so it can make mistakes\n- With more time, it becomes a proper product\n- Made for India Runs on Voice"
+    }
+   ],
+   "newText": "I would have gone to the editing phase and realized that I haven't even explained the product well to you. Coming to that, but OnCue, don't worry. So this is just a two day MPP. Right?",
+   "context": "Yeah. So I'm just gonna cover up the video. This entire video could have seen how bad of a content creator I am. And without the help OnCue, I would have done a lot of mistakes that OnCue couldn't have caught early. Right? So"
+  }
+ },
+ {
+  "note": "run 3: where it goes next (ticked +26 s)",
+  "expect": "s5-p3",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s5-p3",
+     "kind": "talking_point",
+     "textRequired": "With more time, it becomes a proper product",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Where it goes next"
+    },
+    {
+     "id": "s5-p1",
+     "kind": "talking_point",
+     "textRequired": "Every slip is caught before you pack up",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Slips caught early"
+    },
+    {
+     "id": "s5-p4",
+     "kind": "talking_point",
+     "textRequired": "Made for India Runs on Voice",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "India Runs on Voice"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s5",
+     "title": "Close",
+     "cue": "Every slip is caught before you pack up",
+     "text": "- Every slip is caught before you pack up\n- This is an MVP built in two days, so it can make mistakes\n- With more time, it becomes a proper product\n- Made for India Runs on Voice"
+    }
+   ],
+   "newText": "you need to make sure that you have your recorded clips properly. So that is where I see where it goes next.",
+   "context": "This entire video could have seen how bad of a content creator I am. And without the help OnCue, I would have done a lot of mistakes that OnCue couldn't have caught early. Right? So I would have gone to the editing phase and realized that I haven't even explained the product well to you. Coming to that, but OnCue, don't worry. So this is just a two day MPP. Right? So it has a lot of bugs. It's not the best in the market, but you can clearly see the direction that it is going into. So I'm... I want this product to go into places where content creators can use to film long form content in one shot. Right? And I want to reduce the amount of time content creators spend in recording their videos because recording a video is the hardest part, not the editing part, editing can be outsourced to freelancing. But when you are the one recording,"
+  }
+ },
+ {
+  "note": "3-min run: points, not scripts (ended ?)",
+  "expect": "s3-p2",
+  "want": "high",
+  "req": {
+   "items": [
+    {
+     "id": "s3-p2",
+     "kind": "talking_point",
+     "textRequired": "Talking points, not a script to read",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Points, not scripts"
+    },
+    {
+     "id": "s3-p3",
+     "kind": "talking_point",
+     "textRequired": "Each point ticks the moment you say it",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Live ticking"
+    },
+    {
+     "id": "s3-p4",
+     "kind": "talking_point",
+     "textRequired": "It works in English, Tanglish and Hinglish",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Indian languages"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s3",
+     "title": "What OnCue does",
+     "cue": "OnCue is a teleprompter that listens",
+     "text": "- OnCue is a teleprompter that listens\n- Talking points, not a script to read\n- Each point ticks the moment you say it\n- It works in English, Tanglish and Hinglish"
+    }
+   ],
+   "newText": "that I have to talk about, and it's not going to give you an entire script that you're gonna read out. Right? So that is the entire, let's say, motif on queue.",
+   "context": "The next part I'm gonna explain you technically what OnCue is. So OnCue is a proactive AI teleprompter. Right? So it's going to basically give you cues or points"
+  }
+ },
+ {
+  "note": "wrong tick: 'fumble a point midway' is not a paid line",
+  "expect": "s2-p3",
+  "want": "not-high",
+  "req": {
+   "items": [
+    {
+     "id": "s2-p2",
+     "kind": "talking_point",
+     "textRequired": "Halfway through, you forget a point",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Forget a point midway"
+    },
+    {
+     "id": "s2-p3",
+     "kind": "talking_point",
+     "textRequired": "Or you fumble a line the brand paid for",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Fumble a paid line"
+    },
+    {
+     "id": "s2-p4",
+     "kind": "talking_point",
+     "textRequired": "And you only find out in the edit",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Found in the edit"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s2",
+     "title": "The problem",
+     "cue": "Creators shoot long videos part by part",
+     "text": "- Creators shoot long videos part by part\n- Halfway through, you forget a point\n- Or you fumble a line the brand paid for\n- And you only find out in the edit"
+    }
+   ],
+   "newText": "midway or forget a point midway. See, that's what I wanted to say.",
+   "context": "So solo creators like me with little to no content creation experience at all find long form videos very hard to shoot part by part because there is the intro, the halfway, the sponsored segment. There are multiple segments to the video, and you can fumble a point"
+  }
+ },
+ {
+  "note": "'It doesn't give you points.' is the opposite",
+  "expect": "s3-p2",
+  "want": "not-high",
+  "req": {
+   "items": [
+    {
+     "id": "s3-p1",
+     "kind": "talking_point",
+     "textRequired": "OnCue is a teleprompter that listens",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "A teleprompter that listens"
+    },
+    {
+     "id": "s3-p2",
+     "kind": "talking_point",
+     "textRequired": "Talking points, not a script to read",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Points, not a script"
+    },
+    {
+     "id": "s3-p3",
+     "kind": "talking_point",
+     "textRequired": "Each point ticks the moment you say it",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Ticks as you say it"
+    },
+    {
+     "id": "s3-p4",
+     "kind": "talking_point",
+     "textRequired": "It works in English, Tanglish and Hinglish",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "English, Tanglish, Hinglish"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s3",
+     "title": "What OnCue does",
+     "cue": "OnCue is a teleprompter that listens",
+     "text": "- OnCue is a teleprompter that listens\n- Talking points, not a script to read\n- Each point ticks the moment you say it\n- It works in English, Tanglish and Hinglish"
+    }
+   ],
+   "newText": "that listens to you in real time. It doesn't give you points. Again, I think I fumbled it. Let me check.",
+   "context": "OnCue is actually a teleprompter"
+  }
+ },
+ {
+  "note": "intro: live ticks not said yet",
+  "expect": "s1-p2",
+  "want": "not-high",
+  "req": {
+   "items": [
+    {
+     "id": "s1-p1",
+     "kind": "talking_point",
+     "textRequired": "This whole video is being shot inside OnCue",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Shot in OnCue"
+    },
+    {
+     "id": "s1-p2",
+     "kind": "talking_point",
+     "textRequired": "Every tick you see on screen is live",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Live ticks"
+    },
+    {
+     "id": "s1-p3",
+     "kind": "talking_point",
+     "textRequired": "It's listening to me right now",
+     "matchMode": "semantic",
+     "own": true,
+     "topic": "Always listening"
+    }
+   ],
+   "beats": [
+    {
+     "id": "s1",
+     "title": "Cold open",
+     "cue": "This whole video is being shot inside OnCue",
+     "text": "- This whole video is being shot inside OnCue\n- Every tick you see on screen is live\n- It's listening to me right now"
+    }
+   ],
+   "newText": "throughout the video on what I have to be talking next and it's gonna be guiding me proactively. So this entire thing right now",
+   "context": "Hi, guys. So I'm Hersha. I built this product called OnCue. And, basically, it's a product that helps me"
+  }
+ }
+]

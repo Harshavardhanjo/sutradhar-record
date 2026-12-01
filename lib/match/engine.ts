@@ -102,6 +102,11 @@ export class CoverageEngine {
   private pendingPick: string | null = null;
   lastBeatMatchMs = 0;
   judgeLatencies: number[] = [];
+  /**
+   * What each live check answered (take time of the last word it saw, ms, ids it called high / medium), saved
+   * with the take. The demo shoot's slow ticks (5–26 s) couldn't be explained without it. Capped per take.
+   */
+  judgeLog: { atMs: number; ms: number; high: string[]; medium: string[] }[] = [];
   /** Sum of the judge calls' tokens and estimated $ this take (N6, /ops). */
   judgeUsage: UsageTally = emptyTally();
   judgeFailures = 0;
@@ -436,6 +441,13 @@ export class CoverageEngine {
     try {
       const res = await this.judge(req);
       this.judgeLatencies.push(res.ms ?? Date.now() - t0);
+      if (this.judgeLog.length < 400)
+        this.judgeLog.push({
+          atMs: Math.round(this.words[upTo - 1]?.endMs ?? 0),
+          ms: res.ms ?? Date.now() - t0,
+          high: res.covered.filter((c) => c.confidence === "high").map((c) => c.itemId),
+          medium: res.covered.filter((c) => c.confidence !== "high").map((c) => c.itemId),
+        });
       if (res.usage) this.judgeUsage = addTally(this.judgeUsage, res.usage);
       this.applyJudge(res, finalText, transcript, seq, prefer);
       this.judgedUpToWord = Math.max(this.judgedUpToWord, upTo);
