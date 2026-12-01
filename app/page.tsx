@@ -153,7 +153,9 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="relative">
+          <div>
+            {/* The stickers hang off the frame itself, not the caption below it (on a phone the caption wraps and a sticker anchored to the block's bottom sat on it). */}
+            <div className="relative">
             <Link href="/sample" aria-label="See the walkthrough" className="block rotate-[1.2deg] transition-transform hover:rotate-0">
               <div className="nb-card stage overflow-hidden !rounded-[22px] p-2.5" style={{ boxShadow: "10px 10px 0 #111", borderColor: "#111" }}>
                 <SampleFrame snap={snap} replay={replay} ytRef={yt} muted />
@@ -166,7 +168,8 @@ export default function Home() {
               catches a missed point!
             </span>
             <span className="sticker pointer-events-none absolute -right-3 top-1/3 hidden rotate-6 bg-zinc-900 text-xs text-zinc-100 lg:inline-flex">her screen, live</span>
-            <p className="mt-9 text-xs text-zinc-500">
+            </div>
+            <p className="mt-12 text-xs text-zinc-500">
               Real creator footage: &ldquo;My First YouTube Video&rdquo; by Michelle Manuel (CC BY), with OnCue&apos;s overlay. Not affiliated with or endorsed by
               the creator.
             </p>
